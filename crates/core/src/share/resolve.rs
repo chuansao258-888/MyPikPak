@@ -1,7 +1,7 @@
 //! Share-code resolution and reconciliation of uncertain outcomes.
 
 use mypikpak_domain::{
-    drive::{EntryId, MutationOutcome, MutationReceiptId},
+    drive::{DrivePage, EntryId, MutationOutcome, MutationReceiptId},
     error::DomainError,
     share::ShareStatus,
 };
@@ -10,7 +10,7 @@ use crate::drive::ReconcileOutcome;
 
 use crate::share::{
     state::{Observation, ResolvedShare, Settlement},
-    views::{SHARE_LIST_OPERATION, SHARE_RESOLVE_OPERATION},
+    views::{SHARE_BROWSE_OPERATION, SHARE_LIST_OPERATION, SHARE_RESOLVE_OPERATION},
 };
 
 use crate::share::service::{
@@ -35,6 +35,22 @@ impl ShareService {
                 outcome,
             })
         })
+    }
+
+    pub async fn browse(
+        &self,
+        session: &str,
+        handle: &str,
+        parent: Option<&EntryId>,
+        cursor: Option<&str>,
+    ) -> Result<DrivePage, DomainError> {
+        let remote = self.remote(SHARE_BROWSE_OPERATION)?;
+        if handle.is_empty() || handle.contains(':') {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account(session)?;
+        let result = remote.browse(&account, handle, parent, cursor).await;
+        self.scoped(session, Some(epoch), |_, _, _| result)
     }
 
     pub async fn reconcile(

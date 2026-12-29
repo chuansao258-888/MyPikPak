@@ -106,6 +106,7 @@
     "allow-share-revoke",
     "allow-share-reconcile-mutation",
     "allow-share-resolve-code",
+    "allow-share-browse",
     "allow-share-save",
     "allow-session-logout",
     "allow-session-subscribe",

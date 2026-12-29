@@ -3,7 +3,7 @@
 use mypikpak_domain::{
     drive::{EntryId, MutationOutcome},
     error::DomainError,
-    share::{ResolveOutcome, SaveTarget},
+    share::{ResolveOutcome, SaveTarget, SharedRef},
 };
 
 use crate::share::SavedShare;
@@ -14,11 +14,18 @@ use crate::share::{
 };
 
 use crate::share::service::{
-    ShareService, batch_item, normalize_code, normalize_ids, sorted, validate_passcode,
+    ShareService, batch_item, normalize_code, normalize_save_ids, sorted, validate_passcode,
     validate_text,
 };
 
+fn plain_id(id: &EntryId) -> String {
+    SharedRef::parse(id)
+        .map(|reference| reference.file_id)
+        .unwrap_or_else(|| id.0.clone())
+}
+
 impl ShareService {
+    #[allow(clippy::too_many_arguments)]
     pub async fn save(
         &self,
         session: &str,
@@ -26,17 +33,22 @@ impl ShareService {
         code: &str,
         passcode: Option<&str>,
         ids: Vec<String>,
+        item_names: Option<Vec<String>>,
         target: SaveTarget,
     ) -> Result<SavedShare, DomainError> {
         let remote = self.remote(SHARE_SAVE_OPERATION)?;
         let code = normalize_code(code)?;
         validate_passcode(passcode)?;
-        let ids = normalize_ids(ids)?;
+        let (ids, supplied_names) = normalize_save_ids(ids, item_names)?;
         if let SaveTarget::Folder(id) = &target {
             validate_text(&id.0)?;
         }
+        let plain_ids: Vec<String> = ids
+            .iter()
+            .map(|id| plain_id(&EntryId(id.clone())))
+            .collect();
         let digest = Digest::Save(
-            sorted(&ids),
+            sorted(&plain_ids),
             target.clone(),
             crate::shared::ids::stable_tag(b"share-save", &[&code, passcode.unwrap_or("")]),
         );
@@ -57,16 +69,24 @@ impl ShareService {
             None
         };
         let mut items = Vec::with_capacity(ids.len());
-        for id in &ids {
+        for (id, supplied_name) in ids.iter().zip(supplied_names.iter()) {
+            let shared_ref = SharedRef::parse(&EntryId(id.clone()));
+            let raw_id = shared_ref
+                .as_ref()
+                .map(|reference| reference.file_id.as_str())
+                .unwrap_or(id.as_str());
             let name = match &snapshot {
-                Some(snapshot) => snapshot
-                    .items
-                    .iter()
-                    .find(|item| &item.id == id)
-                    .ok_or(DomainError::InvalidInput)?
-                    .name
-                    .clone(),
-                None => String::new(),
+                Some(snapshot) => match snapshot.items.iter().find(|item| {
+                    let item_raw = SharedRef::parse(&EntryId(item.id.clone()))
+                        .map(|reference| reference.file_id)
+                        .unwrap_or_else(|| item.id.clone());
+                    item_raw == raw_id
+                }) {
+                    Some(item) => item.name.clone(),
+                    None if shared_ref.is_some() => supplied_name.clone().unwrap_or_default(),
+                    None => return Err(DomainError::InvalidInput),
+                },
+                None => supplied_name.clone().unwrap_or_default(),
             };
             items.push(batch_item(
                 EntryId(id.clone()),
@@ -101,10 +121,10 @@ impl ShareService {
             (name, "全部文件".into())
         };
         // PV3-09 (PV-18): adapter results may arrive with blank names;
-        // settle them against the names the resolve snapshot captured above.
-        let captured: Vec<(EntryId, String)> = items
+        // settle them against the names the resolve snapshot or caller captured above.
+        let captured: Vec<(String, String)> = items
             .iter()
-            .map(|item| (item.entry_id.clone(), item.name.clone()))
+            .map(|item| (plain_id(&item.entry_id), item.name.clone()))
             .collect();
         let before = self
             .observe_landing(session, epoch)
@@ -126,10 +146,11 @@ impl ShareService {
                     if item.outcome == MutationOutcome::Unknown {
                         item.receipt = Some(receipt.clone());
                     }
+                    let item_plain = plain_id(&item.entry_id);
                     if item.name.is_empty()
                         && let Some((_, name)) = captured
                             .iter()
-                            .find(|(id, name)| *id == item.entry_id && !name.is_empty())
+                            .find(|(id, name)| *id == item_plain && !name.is_empty())
                     {
                         item.name = name.clone();
                     }

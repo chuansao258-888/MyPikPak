@@ -1,6 +1,6 @@
 # Share
 
-All ten commands accept an `input` object with `expectedSessionId`. Only the workspace window is authorized. The capability catalog gates each remote operation independently. Times in share records use RFC 3339 or null, missing metrics and counts are null, and cursor references are bound to session, status filter and sort key. Root folder selection uses an explicit null.
+All eleven commands accept an `input` object with `expectedSessionId`. Only the workspace window is authorized. The capability catalog gates each remote operation independently. Times in share records use RFC 3339 or null, missing metrics and counts are null, and cursor references are bound to session, status filter and sort key. Root folder selection uses an explicit null.
 
 | Command | Additional input | Result | Capability |
 | --- | --- | --- | --- |
@@ -12,8 +12,9 @@ All ten commands accept an `input` object with `expectedSessionId`. Only the wor
 | `share_issue_revoke_confirmation` | `shareIds` | `confirmationToken`, sorted unique `shareIds` | Session |
 | `share_revoke` | `confirmationToken` | Per-item `results` | `share.revoke` |
 | `share_reconcile_mutation` | `mutationReceiptId` | `status` (`resolved` or `unresolved`) and per-item `results` | Uses the observed resource's read capability |
-| `share_resolve_code` | `shareCode`, optional `passcode` | `shareCode` plus `status` of `ok` with `snapshot`, `passcode_required`, or `unavailable` with `reason` | `share.resolve` |
-| `share_save` | `shareCode`, optional `passcode`, `itemIds`, `targetFolderId`, optional `stayInShared` (default false), `requestId` | `results`, `savedCount`, `targetPathLabel`, `createdIds`, `landedFolder`, `moveFailed` | `share.save` |
+| `share_resolve_code` | `shareCode`, optional `passcode` | `shareCode` plus `status` of `ok` with `snapshot` (`handle`, `titleLabel`, `DriveEntryDto[]` items), `passcode_required`, or `unavailable` with `reason` | `share.resolve` |
+| `share_browse` | `handle`, optional `parentId`, optional `cursor` | `items` (`DriveEntryDto[]`), `nextCursor` | `share.browse` |
+| `share_save` | `shareCode`, optional `passcode`, `itemIds`, optional `itemNames`, `targetFolderId`, optional `stayInShared` (default false), `requestId` | `results`, `savedCount`, `targetPathLabel`, `createdIds`, `landedFolder`, `moveFailed` | `share.save` |
 
 `shareCode` in `share_resolve_code` and `share_save` accepts a bare code, a whitelisted PikPak share link (with optional query/fragment), or text containing such a link, and normalizes it to the bare code (`share_resolve_code` returns the normalized `shareCode`); foreign hosts return `invalid_input` without a provider request. `expiration` is either `{ "kind": "forever" }` or `{ "kind": "days", "days": 7 }`. Integral days must be in 1–365. Filters are `all`, `active`, or `expired`, and sort is `created` (default, descending) or `modified` (descending). External unavailability reasons are `expired`, `revoked`, and `not_found`. A wrong provided code uses `passcode_invalid`; a missing code needed by a save uses `passcode_required`. A password-only clipboard action uses an empty `shareUrl` and a non-empty `passcode`.
 

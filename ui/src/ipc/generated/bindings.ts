@@ -119,6 +119,7 @@ export const commands = {
 	shareRevoke: (input: ShareRevokeInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("share_revoke", { input }, options),
 	shareReconcileMutation: (input: ReconcileInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ReconcileResultDto_Serialize>("share_reconcile_mutation", { input }, options),
 	shareResolveCode: (input: ShareResolveInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareResolveDto_Serialize>("share_resolve_code", { input }, options),
+	shareBrowse: (input: ShareBrowseInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("share_browse", { input }, options),
 	shareSave: (input: ShareSaveInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareSavedDto_Serialize>("share_save", { input }, options),
 	sessionStartLogin: (input: SessionStartInput, onEvent: Channel<LoginAttemptEvent_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<StartedLoginDto>("session_start_login", { input, onEvent }, options),
 	sessionSubmitLoginCode: (input: SessionSubmitLoginCodeInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("session_submit_login_code", { input }, options),
@@ -1757,13 +1758,15 @@ export type ExternalPlayerDto = {
 export type ExternalShareSnapshotDto = ExternalShareSnapshotDto_Serialize | ExternalShareSnapshotDto_Deserialize;
 
 export type ExternalShareSnapshotDto_Deserialize = {
+	handle?: string | null,
 	titleLabel?: string | null,
-	items: SharedFileItemDto_Deserialize[],
+	items: DriveEntryDto_Deserialize[],
 };
 
 export type ExternalShareSnapshotDto_Serialize = {
+	handle: string | null,
 	titleLabel: string | null,
-	items: SharedFileItemDto_Serialize[],
+	items: DriveEntryDto_Serialize[],
 };
 
 export type ExternalUnavailableReason = "expired" | "revoked" | "not_found";
@@ -3327,12 +3330,14 @@ export type PlaybackBootstrapResultDto_Deserialize = {
 	opened: OpenedPlaybackDto_Deserialize,
 	expectedSessionId: string,
 	hostActions: ViewerHostActionNameDto[],
+	shared: boolean,
 };
 
 export type PlaybackBootstrapResultDto_Serialize = {
 	opened: OpenedPlaybackDto_Serialize,
 	expectedSessionId: string,
 	hostActions: ViewerHostActionNameDto[],
+	shared: boolean,
 };
 
 export type PlaybackCloseResultDto = {
@@ -4096,6 +4101,22 @@ export type SettingsWallpaperFromEntryInputDto = {
 	entryId: string,
 };
 
+export type ShareBrowseInputDto = ShareBrowseInputDto_Serialize | ShareBrowseInputDto_Deserialize;
+
+export type ShareBrowseInputDto_Deserialize = {
+	handle: string,
+	parentId?: string | null,
+	cursor?: string | null,
+	expectedSessionId: string,
+};
+
+export type ShareBrowseInputDto_Serialize = {
+	handle: string,
+	parentId: string | null,
+	cursor: string | null,
+	expectedSessionId: string,
+};
+
 export type ShareCopiedDto = {
 	copied: boolean,
 };
@@ -4271,6 +4292,7 @@ export type ShareSaveInputDto_Deserialize = {
 	shareCode: string,
 	passcode?: string | null,
 	itemIds: string[],
+	itemNames?: string[] | null,
 	targetFolderId: string | null,
 	stayInShared?: boolean,
 	requestId: string,
@@ -4281,6 +4303,7 @@ export type ShareSaveInputDto_Serialize = {
 	shareCode: string,
 	passcode: string | null,
 	itemIds: string[],
+	itemNames: string[] | null,
 	targetFolderId: string | null,
 	stayInShared: boolean,
 	requestId: string,
@@ -4347,22 +4370,6 @@ export type ShareUpdatedDto_Deserialize = {
 
 export type ShareUpdatedDto_Serialize = {
 	record: ShareRecordDto_Serialize,
-};
-
-export type SharedFileItemDto = SharedFileItemDto_Serialize | SharedFileItemDto_Deserialize;
-
-export type SharedFileItemDto_Deserialize = {
-	id: string,
-	name: string,
-	kind: string,
-	sizeBytes?: number | null,
-};
-
-export type SharedFileItemDto_Serialize = {
-	id: string,
-	name: string,
-	kind: string,
-	sizeBytes: number | null,
 };
 
 export type SignedOutReasonDto = "explicit_logout";
@@ -5126,9 +5133,9 @@ export type VariantLabel = "原画" | "720p" | "480p";
 
 export type ViewType = "grid" | "list";
 
-export type ViewerHostAction = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | "unpackTar" | { keepLongEdge: boolean };
+export type ViewerHostAction = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | "unpackTar" | "saveShared" | { keepLongEdge: boolean };
 
-export type ViewerHostActionNameDto = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | "unpackTar" | "keepLongEdge";
+export type ViewerHostActionNameDto = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | "unpackTar" | "saveShared" | "keepLongEdge";
 
 export type WallpaperSelection = { kind: "default" } | { kind: "builtin"; id: string } | { kind: "custom"; token: string; display_name: string };
 

@@ -1,13 +1,13 @@
 use mypikpak_core::share::{ShareFuture, ShareRemote};
 use mypikpak_core::sync;
 use mypikpak_domain::{
-    drive::{BatchItemResult, DriveEntry, EntryCategory, EntryId, EntryKind},
+    drive::{BatchItemResult, DriveEntry, DrivePage, EntryCategory, EntryId, EntryKind},
     error::DomainError,
     session::AccountScope,
     share::{
         CreatedShare, ResolveOutcome, ShareDetail, ShareExpiration, ShareId, ShareListCounts,
         ShareListLink, ShareListPage, ShareListQuery, ShareRecord, ShareSort, ShareStatus,
-        ShareStatusFilter, SharedSave,
+        ShareStatusFilter, SharedRef, SharedSave,
     },
 };
 use std::sync::atomic::Ordering::Relaxed;
@@ -290,10 +290,13 @@ impl ShareRemote for FakeShare {
             let mut created = Vec::new();
             let mut items = Vec::new();
             for (index, id) in ids.iter().enumerate() {
+                let raw_id = SharedRef::parse(&EntryId(id.clone()))
+                    .map(|reference| reference.file_id)
+                    .unwrap_or_else(|| id.clone());
                 let item = snapshot
                     .items
                     .iter()
-                    .find(|item| item.id == *id)
+                    .find(|item| item.id == raw_id)
                     .ok_or(DomainError::InvalidInput)?;
                 if (self.scenario == ShareScenario::SavePartialFail && index == 1)
                     || (self.scenario == ShareScenario::SaveTimeoutUnknown && index > 0)
@@ -343,6 +346,106 @@ impl ShareRemote for FakeShare {
             Ok(SharedSave {
                 results: items,
                 created,
+            })
+        })
+    }
+
+    // reuse-ignore: trait impl returning fake DrivePage entries; indexed_from_drive_entry builds search index rows
+    fn browse<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        handle: &'a str,
+        parent: Option<&'a EntryId>,
+        _cursor: Option<&'a str>,
+    ) -> ShareFuture<'a, DrivePage> {
+        let handle = handle.to_owned();
+        let parent_raw = parent.map(|id| {
+            SharedRef::parse(id)
+                .map(|reference| reference.file_id)
+                .unwrap_or_else(|| id.0.clone())
+        });
+        Box::pin(async move {
+            if !handle.starts_with("fake-") {
+                return Err(DomainError::ShareNotFound);
+            }
+            let wrap = |file_id: &str| {
+                SharedRef::new(&handle, file_id)
+                    .map(|reference| reference.entry_id())
+                    .unwrap_or_else(|| EntryId(file_id.to_owned()))
+            };
+            let entry = |id: &str,
+                         name: &str,
+                         kind: EntryKind,
+                         category: EntryCategory,
+                         size: Option<u64>| {
+                DriveEntry {
+                    width: (category == EntryCategory::Image || category == EntryCategory::Video)
+                        .then_some(1920),
+                    height: (category == EntryCategory::Image || category == EntryCategory::Video)
+                        .then_some(1080),
+                    id: wrap(id),
+                    name: name.to_owned(),
+                    kind,
+                    category,
+                    size_bytes: size,
+                    content_hash: None,
+                    modified_at: Some(NOW.into()),
+                    created_at: Some(NOW.into()),
+                    starred: false,
+                }
+            };
+            let items = match parent_raw.as_deref() {
+                None | Some("") => vec![
+                    entry(
+                        "shared-1",
+                        "行程计划.pdf",
+                        EntryKind::File,
+                        EntryCategory::Doc,
+                        Some(1024),
+                    ),
+                    entry(
+                        "shared-2",
+                        "旅行照片",
+                        EntryKind::Folder,
+                        EntryCategory::Folder,
+                        None,
+                    ),
+                ],
+                Some("shared-2") => vec![
+                    entry(
+                        "shared-2-sub",
+                        "海边",
+                        EntryKind::Folder,
+                        EntryCategory::Folder,
+                        None,
+                    ),
+                    entry(
+                        "shared-2-img",
+                        "sunset.jpg",
+                        EntryKind::File,
+                        EntryCategory::Image,
+                        Some(204_800),
+                    ),
+                    entry(
+                        "shared-2-vid",
+                        "wave.mp4",
+                        EntryKind::File,
+                        EntryCategory::Video,
+                        Some(4_096_000),
+                    ),
+                ],
+                Some("shared-2-sub") => vec![entry(
+                    "shared-2-sub-img",
+                    "beach.png",
+                    EntryKind::File,
+                    EntryCategory::Image,
+                    Some(102_400),
+                )],
+                Some(_) => return Err(DomainError::DriveNotFound),
+            };
+            Ok(DrivePage {
+                items,
+                next_cursor: None,
             })
         })
     }

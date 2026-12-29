@@ -67,6 +67,7 @@ export function ViewerBootstrapShell({
         opened: PlaybackBootstrapResult["opened"];
         expectedSessionId: string;
         capabilities?: Partial<Record<ViewerHostAction, boolean>>;
+        shared?: boolean;
       }
     | { status: "closed"; code: string }
   >({ status: "loading" });
@@ -111,6 +112,7 @@ export function ViewerBootstrapShell({
               opened: res.opened,
               expectedSessionId: res.expectedSessionId,
               capabilities: res.capabilities,
+              shared: res.shared ?? res.opened.shared,
             });
           }
         },
@@ -300,6 +302,7 @@ export function ViewerBootstrapShell({
         initialPosterUrl={initialPosterUrl}
         classifyFailure={classifyViewerFailure}
         capabilities={state.capabilities}
+        shared={state.shared}
         onClose={onCloseWindow}
         onSessionChanged={(err) => {
           const code = (err as { code?: string })?.code ?? "session_changed";
@@ -331,6 +334,7 @@ export function ViewerBootstrapShell({
       sessionId={state.expectedSessionId}
       initialOpened={state.opened}
       capabilities={state.capabilities}
+      shared={state.shared}
       onClose={onCloseWindow}
       onSessionChanged={(err) => {
         const code = (err as { code?: string })?.code ?? "session_changed";

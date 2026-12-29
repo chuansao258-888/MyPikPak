@@ -517,6 +517,8 @@ pub enum ViewerHostAction {
     OpenDefaultApp,
     // LC-55: turns the shown `.tar` back into a folder.
     UnpackTar,
+    // LC-116: asks the share page in the workspace to save this shared entry.
+    SaveShared,
     KeepLongEdge(bool),
 }
 

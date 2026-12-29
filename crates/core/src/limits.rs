@@ -148,6 +148,7 @@ pub const MAX_LEDGER: usize = 512;
 pub const MAX_TICKETS: usize = 128;
 pub const OBSERVATION_MAX_PAGES: usize = 4097;
 pub const SHARE_BATCH_MAX: usize = 128;
+pub const SHARE_SAVE_MAX: usize = 2_000;
 
 // shared
 pub const MAX_CHAINS: usize = 16;

@@ -68,6 +68,7 @@ const makeBootstrap = (dto = makeOpenedDto()) => ({
   opened: dto,
   expectedSessionId: "sess-1",
   hostActions: ["showDetails" as const],
+  shared: false,
 });
 
 const K1 = { playbackId: "pb-1", windowId: "viewer-a", generation: 1 };

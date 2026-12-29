@@ -5,5 +5,6 @@ import type { ViewerHostAction } from "./types";
 export function hostActionNotice(action: ViewerHostAction, answer: { accepted: boolean; route: string }): string | null {
   if (!answer.accepted) return zhCN.viewer.hostActionFailed;
   if (answer.route !== "workspace") return null;
+  if (action === "saveShared") return zhCN.viewer.saveSharedQueued;
   return action === "download" ? zhCN.viewer.downloadQueued : zhCN.viewer.hostActionAccepted;
 }

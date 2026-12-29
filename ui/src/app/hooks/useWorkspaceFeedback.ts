@@ -9,6 +9,7 @@ import {
 } from "../../ipc/playbackAdapter";
 import { sendPlaybackTimelineMark } from "../../ipc/playbackTimeline";
 import { zhCN } from "../../locales/zh-CN";
+import { shares as shareCopy } from "../../locales/zh-CN/shares";
 import type { PlaybackOrder } from "../../domain/playback";
 import type { AppRoute } from "../routes";
 
@@ -18,12 +19,18 @@ export interface HostActionRequest {
   entry: DriveEntry;
 }
 
+export interface SaveSharedRequest {
+  token: number;
+  entryId: string;
+}
+
 export interface UseWorkspaceFeedbackOptions {
   sessionId: string | undefined;
   activeSessionIdRef: RefObject<string | null>;
   workspacePlayback?: WorkspacePlaybackPort;
   drivePort: DrivePort;
   setActivePage: (page: AppRoute) => void;
+  externalShareOpen?: boolean;
   onShare: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onDownload: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   publishFeedback: (message: string, icon?: IconName) => void;
@@ -57,6 +64,7 @@ export function useWorkspaceFeedback({
   workspacePlayback,
   drivePort,
   setActivePage,
+  externalShareOpen,
   onShare,
   onDownload,
   publishFeedback,
@@ -64,6 +72,7 @@ export function useWorkspaceFeedback({
   onContentChanged,
 }: UseWorkspaceFeedbackOptions) {
   const [hostActionRequest, setHostActionRequest] = useState<HostActionRequest | null>(null);
+  const [saveSharedRequest, setSaveSharedRequest] = useState<SaveSharedRequest | null>(null);
   const [historyReloadToken, setHistoryReloadToken] = useState(0);
   const tokenRef = useRef(0);
   const openRequestTokenRef = useRef(0);
@@ -85,9 +94,12 @@ export function useWorkspaceFeedback({
   onSessionChangedRef.current = onSessionChanged;
   const setActivePageRef = useRef(setActivePage);
   setActivePageRef.current = setActivePage;
+  const externalShareOpenRef = useRef(externalShareOpen);
+  externalShareOpenRef.current = externalShareOpen;
 
   useEffect(() => {
     setHostActionRequest(null);
+    setSaveSharedRequest(null);
     setHistoryReloadToken(0);
     openRequestTokenRef.current += 1;
     pendingOpenRef.current = null;
@@ -111,6 +123,15 @@ export function useWorkspaceFeedback({
           const entryId = event.entryId;
           if (!action || !entryId) {
             publishRef.current(zhCN.viewer.hostEntryMissingNotice, "alert");
+            return;
+          }
+          if (action === "saveShared") {
+            if (externalShareOpenRef.current === false) {
+              publishRef.current(shareCopy.external.closedForSave, "alert");
+              return;
+            }
+            setActivePageRef.current("external");
+            setSaveSharedRequest({ token: ++tokenRef.current, entryId });
             return;
           }
           if (action === "openDefaultApp") {
@@ -284,10 +305,16 @@ export function useWorkspaceFeedback({
     setHostActionRequest(null);
   }, []);
 
+  const consumeSaveSharedRequest = useCallback(() => {
+    setSaveSharedRequest(null);
+  }, []);
+
   return {
     hostActionRequest,
+    saveSharedRequest,
     historyReloadToken,
     openMediaEntry,
     consumeHostActionRequest,
+    consumeSaveSharedRequest,
   };
 }

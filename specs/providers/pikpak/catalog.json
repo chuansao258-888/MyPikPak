@@ -234,6 +234,22 @@
       "implementedInModule": "M6"
     },
     {
+      "operationId": "share.browse",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
+      "implementedInModule": "M6"
+    },
+    {
+      "operationId": "share.file",
+      "capabilityFamily": "PK-SHARE",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
+      "implementedInModule": "M6"
+    },
+    {
       "operationId": "cloud.task.create",
       "capabilityFamily": "PK-CLOUD",
       "surface": "HTTP",

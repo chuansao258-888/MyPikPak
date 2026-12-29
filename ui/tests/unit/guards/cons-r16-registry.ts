@@ -189,6 +189,7 @@ export const COMPONENT_SHEETS: Readonly<Record<string, readonly string[]>> = {
   "components/Dialog.tsx": ["components/styles/components/shared-controls.css"],
   "components/DriveMenu.tsx": ["components/styles/components/menu.css"],
   "components/FileList.tsx": ["components/styles/components/file-list.css"],
+  "components/FilesBreadcrumbs.tsx": ["components/styles/components/content.css", "components/styles/components/shared-controls.css"],
   "components/FormField.tsx": ["components/styles/components/dialog.css", "components/styles/components/notice-card.css", "components/styles/components/shared-controls.css"],
   "components/InlineNotice.tsx": ["components/styles/components/notice-card.css"],
   "components/NavIndicator.tsx": ["components/styles/components/sidebar.css"],
@@ -206,6 +207,7 @@ export const COMPONENT_SHEETS: Readonly<Record<string, readonly string[]>> = {
   "components/TrayAction.tsx": ["components/styles/components/selection-bar.css", "components/styles/components/shared-controls.css"],
   "components/states/LoadingState.tsx": ["components/styles/components/states.css"],
   "components/states/PageState.tsx": ["components/styles/components/content.css"],
+  "components/usePathFolded.ts": ["components/styles/components/content.css"],
   "components/works/CoverImage.tsx": ["components/styles/components/works.css"],
   "components/works/PosterWall.tsx": ["components/styles/components/works.css"],
 };

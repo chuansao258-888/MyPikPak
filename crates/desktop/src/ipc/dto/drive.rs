@@ -261,6 +261,61 @@ pub struct DriveEntryDto {
     pub preview_children: Vec<DrivePreviewChildDto>,
 }
 
+impl DriveEntryDto {
+    /// LC-116: maps a first-level shared snapshot item into the same row shape
+    /// returned by `share_browse` and `drive_list`, so the page and thumbnails
+    /// share one contract.
+    pub fn from_shared_item(
+        id: String,
+        name: String,
+        kind: &str,
+        size_bytes: Option<u64>,
+    ) -> Result<Self, DomainError> {
+        let entry_kind = if kind == "folder" || kind == "drive#folder" {
+            EntryKind::Folder
+        } else {
+            EntryKind::File
+        };
+        let category = if entry_kind == EntryKind::Folder {
+            EntryCategory::Folder
+        } else {
+            shared_item_category(&name)
+        };
+        Ok(Self {
+            width: None,
+            height: None,
+            id,
+            name,
+            kind: entry_kind,
+            category,
+            size_bytes: size_bytes.map(safe_integer).transpose()?,
+            modified_at: None,
+            starred: false,
+            preview_children: Vec::new(),
+        })
+    }
+}
+
+// reuse-ignore: maps shared file extension to EntryCategory; uses_large_thumbnail_for_view decides thumbnail size
+fn shared_item_category(name: &str) -> EntryCategory {
+    let Some((_, ext)) = name.rsplit_once('.') else {
+        return EntryCategory::Other;
+    };
+    match ext.to_ascii_lowercase().as_str() {
+        "mp4" | "mkv" | "avi" | "mov" | "wmv" | "flv" | "webm" | "m4v" | "ts" | "m2ts" | "mpg"
+        | "mpeg" | "3gp" => EntryCategory::Video,
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "heic" | "heif" | "avif"
+        | "tif" | "tiff" => EntryCategory::Image,
+        "mp3" | "flac" | "wav" | "aac" | "ogg" | "opus" | "m4a" | "wma" => EntryCategory::Audio,
+        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "zst" => EntryCategory::Archive,
+        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "txt" | "md" | "csv"
+        | "json" | "xml" | "html" | "srt" | "ass" | "vtt" | "nfo" | "log" | "epub" => {
+            EntryCategory::Doc
+        }
+        _ => EntryCategory::Other,
+    }
+}
+
 impl TryFrom<DriveEntry> for DriveEntryDto {
     type Error = DomainError;
 

@@ -45,6 +45,7 @@ pub enum ViewerHostActionNameDto {
     MoveToTrash,
     OpenDefaultApp,
     UnpackTar,
+    SaveShared,
     KeepLongEdge,
 }
 
@@ -54,6 +55,7 @@ pub struct PlaybackBootstrapResultDto {
     pub opened: OpenedPlaybackDto,
     pub expected_session_id: String,
     pub host_actions: Vec<ViewerHostActionNameDto>,
+    pub shared: bool,
 }
 
 impl PlaybackBootstrapResultDto {
@@ -61,10 +63,17 @@ impl PlaybackBootstrapResultDto {
         value: BootstrappedPlayback,
         host_actions: Vec<ViewerHostActionNameDto>,
     ) -> Self {
+        let shared = value
+            .opened
+            .film
+            .items
+            .get(value.opened.film.index as usize)
+            .is_some_and(|item| item.entry_id.is_shared());
         Self {
             opened: OpenedPlaybackDto::from(value.opened),
             expected_session_id: value.expected_session_id,
             host_actions,
+            shared,
         }
     }
 }
@@ -406,5 +415,56 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(parts.order, Some(PlaybackOrderDto::Parts));
+    }
+
+    #[test]
+    fn lc116_the_viewer_knows_a_shared_file() {
+        use mypikpak_domain::playback::{MediaCategory, MediaEntryRef};
+
+        let make = |entry_id: &str| BootstrappedPlayback {
+            opened: OpenedPlayback {
+                key: SessionKey {
+                    playback_id: PlaybackId("pb-1".into()),
+                    window_label: WindowLabel("viewer-1".into()),
+                    generation: 1,
+                },
+                state: PlaybackState::default(),
+                film: FilmQueue {
+                    items: vec![MediaEntryRef {
+                        width: None,
+                        height: None,
+                        entry_id: EntryId(entry_id.into()),
+                        entry_name: "photo.jpg".into(),
+                        category: MediaCategory::Image,
+                        parent_id: None,
+                        size_bytes: None,
+                        modified_at: None,
+                    }],
+                    index: 0,
+                    total: 1,
+                    truncated: false,
+                },
+                variants: Vec::new(),
+                resume_from_ms: None,
+            },
+            expected_session_id: "session-a".into(),
+        };
+
+        let shared = PlaybackBootstrapResultDto::from_bootstrapped(
+            make("shared:handle1:file1"),
+            vec![ViewerHostActionNameDto::SaveShared],
+        );
+        assert!(shared.shared);
+        assert_eq!(
+            serde_json::to_value(&shared).unwrap().get("shared"),
+            Some(&json!(true))
+        );
+
+        let own = PlaybackBootstrapResultDto::from_bootstrapped(make("own-file-1"), Vec::new());
+        assert!(!own.shared);
+        assert_eq!(
+            serde_json::to_value(&own).unwrap().get("shared"),
+            Some(&json!(false))
+        );
     }
 }

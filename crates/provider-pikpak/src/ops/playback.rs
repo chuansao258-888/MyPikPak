@@ -14,14 +14,17 @@ use mypikpak_domain::{
     drive::EntryId,
     error::DomainError,
     playback::{MediaCategory, MediaEntryRef, ServerSubtitleMatch, StreamGrant, VariantLabel},
+    share::SharedRef,
     time::parse_rfc3339_utc_ms,
 };
 
 use crate::{
     auth::{ClockSec, SystemClock},
     ops::{
-        client::{Client, filters, request},
+        client::{Client, filters},
+        file_source,
         media_content::ContentGrantResolver,
+        shared_files::{SharedFiles, share_detail_files},
         subtitle,
     },
     transport::{ApiTransport, Sleeper, TokioSleeper},
@@ -45,6 +48,7 @@ pub struct PikPakPlayback<T: ApiTransport, S: Sleeper = TokioSleeper> {
     token_source: TokenSource,
     clock: Arc<dyn ClockSec>,
     grants: Mutex<VecDeque<Grant>>,
+    shared_files: Arc<SharedFiles>,
 }
 
 impl<T: ApiTransport> PikPakPlayback<T, TokioSleeper> {
@@ -54,6 +58,7 @@ impl<T: ApiTransport> PikPakPlayback<T, TokioSleeper> {
             token_source,
             clock: Arc::new(SystemClock),
             grants: Mutex::default(),
+            shared_files: Arc::new(SharedFiles::new()),
         }
     }
 }
@@ -77,7 +82,13 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
             token_source,
             clock,
             grants: Mutex::default(),
+            shared_files: Arc::new(SharedFiles::new()),
         }
+    }
+
+    pub fn with_shared_files(mut self, shares: Arc<SharedFiles>) -> Self {
+        self.shared_files = shares;
+        self
     }
 
     fn is_expiring(&self, expires_at_secs: Option<u64>) -> bool {
@@ -143,12 +154,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         entry: &EntryId,
         usage: Option<&str>,
     ) -> Result<serde_json::Value, DomainError> {
-        let mut req = request("GET", "/drive/v1/files", Vec::new(), None);
-        req.push_segment(&entry.0);
-        if let Some(usage) = usage {
-            req.query.push(("usage".into(), usage.into()));
-        }
-        Ok(self.client.read(req).await?.body)
+        let query = usage
+            .map(|value| vec![("usage".into(), value.into())])
+            .unwrap_or_default();
+        file_source::file_detail(&self.client, &self.shared_files, entry, query).await
     }
 
     fn decode_file_entry(
@@ -160,22 +169,32 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
     }
 
     fn metadata_from_decoded(
+        entry: &EntryId,
         file: &FileWire,
         drive: &mypikpak_domain::drive::DriveEntry,
     ) -> Result<MediaEntryRef, DomainError> {
         let category = MediaCategory::of_entry(drive.category, &drive.name)
             .ok_or(DomainError::UnsupportedCapability)?;
+        let shared = SharedRef::parse(entry);
+        let entry_id = if shared.is_some() {
+            entry.clone()
+        } else {
+            drive.id.clone()
+        };
+        let parent_id = file.parent_id.as_ref().filter(|v| !v.is_empty()).map(|v| {
+            shared
+                .as_ref()
+                .and_then(|s| SharedRef::new(&s.handle, v.as_str()))
+                .map(|r| r.entry_id())
+                .unwrap_or_else(|| EntryId(v.clone()))
+        });
         let item = MediaEntryRef {
             width: drive.width,
             height: drive.height,
-            entry_id: drive.id.clone(),
+            entry_id,
             entry_name: drive.name.clone(),
             category,
-            parent_id: file
-                .parent_id
-                .as_ref()
-                .filter(|v| !v.is_empty())
-                .map(|v| EntryId(v.clone())),
+            parent_id,
             size_bytes: drive.size_bytes,
             modified_at: drive.modified_at.clone(),
         };
@@ -185,7 +204,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
     async fn metadata(&self, entry: &EntryId) -> Result<MediaEntryRef, DomainError> {
         let value = self.fetch(entry, None).await?;
         let (file, drive) = Self::decode_file_entry(&value)?;
-        Self::metadata_from_decoded(&file, &drive)
+        Self::metadata_from_decoded(entry, &file, &drive)
     }
 
     async fn media(
@@ -194,7 +213,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
     ) -> Result<(MediaEntryRef, MediaDescriptor, Vec<crate::wire::MediaLink>), DomainError> {
         let value = self.fetch(entry, Some("ALL")).await?;
         let (file, drive) = Self::decode_file_entry(&value)?;
-        let item = Self::metadata_from_decoded(&file, &drive)?;
+        let item = Self::metadata_from_decoded(entry, &file, &drive)?;
         let (descriptor, links) = decode_media(&value, drive.category)?;
         Ok((item, descriptor, links))
     }
@@ -255,7 +274,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
     ) -> Result<Option<ResolvedOpen>, DomainError> {
         let value = self.fetch(entry, Some("ALL")).await?;
         let (file, drive) = Self::decode_file_entry(&value)?;
-        let item = Self::metadata_from_decoded(&file, &drive)?;
+        let item = Self::metadata_from_decoded(entry, &file, &drive)?;
         match item.category {
             // LC-57: the window shows a card only, so no link is kept for it.
             MediaCategory::NoPreview => Ok(Some(ResolvedOpen {
@@ -401,11 +420,23 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
         cursor: Option<&'a str>,
     ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
         Box::pin(async move {
-            let parent_id = parent.map_or("", |id| id.0.as_str());
-            let (files, next, _) = self
-                .client
-                .list_files(parent_id, 100, filters(Some(false), None, None)?, cursor)
-                .await?;
+            let (files, next, shared_handle) =
+                if let Some(shared) = parent.and_then(SharedRef::parse) {
+                    let target = self
+                        .shared_files
+                        .lookup(&shared.handle)
+                        .ok_or(DomainError::ShareNotFound)?;
+                    let (files, _, next) =
+                        share_detail_files(&self.client, &target, &shared.file_id, cursor).await?;
+                    (files, next, Some(shared.handle))
+                } else {
+                    let parent_id = parent.map_or("", |id| id.0.as_str());
+                    let (files, next, _) = self
+                        .client
+                        .list_files(parent_id, 100, filters(Some(false), None, None)?, cursor)
+                        .await?;
+                    (files, next, None)
+                };
             if cursor.is_some_and(|cursor| next.as_deref() == Some(cursor)) {
                 return Err(DomainError::DriveInvalidResponse);
             }
@@ -415,19 +446,30 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
                 .filter_map(|file| {
                     let entry = decode_entry(file).ok()?;
                     (Some(wanted) == MediaCategory::of_entry(entry.category, &entry.name)).then(
-                        || MediaEntryRef {
-                            width: entry.width,
-                            height: entry.height,
-                            entry_id: entry.id,
-                            entry_name: entry.name,
-                            category: wanted,
-                            parent_id: file
-                                .parent_id
-                                .clone()
-                                .filter(|v| !v.is_empty())
-                                .map(EntryId),
-                            size_bytes: entry.size_bytes,
-                            modified_at: entry.modified_at,
+                        || {
+                            let entry_id = shared_handle
+                                .as_deref()
+                                .and_then(|handle| SharedRef::new(handle, entry.id.0.as_str()))
+                                .map(|r| r.entry_id())
+                                .unwrap_or(entry.id);
+                            let parent_id =
+                                file.parent_id.clone().filter(|v| !v.is_empty()).map(|v| {
+                                    shared_handle
+                                        .as_deref()
+                                        .and_then(|handle| SharedRef::new(handle, v.as_str()))
+                                        .map(|r| r.entry_id())
+                                        .unwrap_or_else(|| EntryId(v))
+                                });
+                            MediaEntryRef {
+                                width: entry.width,
+                                height: entry.height,
+                                entry_id,
+                                entry_name: entry.name,
+                                category: wanted,
+                                parent_id,
+                                size_bytes: entry.size_bytes,
+                                modified_at: entry.modified_at,
+                            }
                         },
                     )
                 })

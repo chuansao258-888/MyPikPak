@@ -77,6 +77,8 @@ pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     /// THC-S15: probes still detached in the runtime; the test hook waits on
     /// this instead of racing the global diag ring.
     pub(crate) dead_link_probes_in_flight: Arc<AtomicUsize>,
+    /// LC-116: in-memory external share handles shared with playback/media.
+    pub(crate) shared_files: Arc<crate::ops::shared_files::SharedFiles>,
 }
 
 impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
@@ -92,6 +94,7 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
             last_purge: Mutex::new(HashMap::new()),
             dead_link_probes: Mutex::new(HashMap::new()),
             dead_link_probes_in_flight: Arc::new(AtomicUsize::new(0)),
+            shared_files: Arc::new(crate::ops::shared_files::SharedFiles::new()),
         }
     }
 }
@@ -123,12 +126,18 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             last_purge: Mutex::new(HashMap::new()),
             dead_link_probes: Mutex::new(HashMap::new()),
             dead_link_probes_in_flight: Arc::new(AtomicUsize::new(0)),
+            shared_files: Arc::new(crate::ops::shared_files::SharedFiles::new()),
         }
     }
 
     /// THC-B12: attach the persisted-link store (wiring only).
     pub fn with_link_store(mut self, store: Option<Arc<dyn ThumbnailLinkStore>>) -> Self {
         self.link_store = store;
+        self
+    }
+
+    pub fn with_shared_files(mut self, shares: Arc<crate::ops::shared_files::SharedFiles>) -> Self {
+        self.shared_files = shares;
         self
     }
 

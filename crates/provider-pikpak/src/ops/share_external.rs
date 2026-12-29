@@ -4,16 +4,18 @@
 use std::collections::BTreeSet;
 
 use mypikpak_domain::{
-    drive::{BatchItemResult, EntryId, MutationOutcome},
+    drive::{BatchItemResult, DrivePage, EntryId, MutationOutcome},
     error::DomainError,
     share::{
         ExternalShareSnapshot, ExternalUnavailableReason, ResolveOutcome, SharedFileItem,
-        SharedSave,
+        SharedRef, SharedSave,
     },
 };
 use serde_json::json;
 
 use crate::ops::client::{WRITE_BATCH_IDS_MAX, definite_error_code, failed_item, request};
+use crate::ops::row_skip::entries_and_reasons;
+use crate::ops::shared_files::share_detail_files;
 use crate::ops::task_wait::{TaskOutcome, wait_for_task_with_wire};
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::FileWire;
@@ -22,6 +24,8 @@ use crate::wire::share::{
 };
 
 use super::drive_read::PikPakDrive;
+
+const OP_SHARE_BROWSE: &str = "share.browse";
 
 /// SHR-10 files pages are read to exhaustion during resolve, bounded by
 /// this cap; a share still paginating after it is an invalid upstream
@@ -47,11 +51,23 @@ struct OpenedShare {
     pass_code_token: Option<String>,
 }
 
-fn snapshot(opened: OpenedShare) -> ExternalShareSnapshot {
+fn snapshot_with(handle: String, mut opened: OpenedShare) -> ExternalShareSnapshot {
+    for item in &mut opened.items {
+        if let Some(reference) = SharedRef::new(&handle, item.id.as_str()) {
+            item.id = reference.entry_id().0;
+        }
+    }
     ExternalShareSnapshot {
+        handle: Some(handle),
         title_label: opened.title.filter(|title| !title.is_empty()),
         items: opened.items,
     }
+}
+
+fn plain_shared_file_id(id: &str) -> String {
+    SharedRef::parse(&EntryId(id.to_owned()))
+        .map(|reference| reference.file_id)
+        .unwrap_or_else(|| id.to_owned())
 }
 
 fn save_item(id: &str, name: String, outcome: MutationOutcome) -> BatchItemResult {
@@ -198,13 +214,19 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
 
     pub(crate) async fn share_resolve(
         &self,
+        account: &str,
         code: &str,
         passcode: Option<&str>,
     ) -> Result<ResolveOutcome, DomainError> {
-        let Some((_, opened)) = self.open_code(code, passcode, true).await? else {
+        let Some((share_id, opened)) = self.open_code(code, passcode, true).await? else {
             return Ok(ResolveOutcome::Unavailable {
                 reason: ExternalUnavailableReason::NotFound,
             });
+        };
+        // LC-116: whatever is listed can be opened later through its handle.
+        let snapshot = |opened: OpenedShare| {
+            let token = opened.pass_code_token.clone().unwrap_or_default();
+            snapshot_with(self.shared_files.insert(account, share_id, token), opened)
         };
         Ok(match opened.status {
             ShareStatusCode::Ok => ResolveOutcome::Ok(snapshot(opened)),
@@ -225,6 +247,54 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             _ => ResolveOutcome::Unavailable {
                 reason: ExternalUnavailableReason::NotFound,
             },
+        })
+    }
+
+    pub(crate) async fn share_browse(
+        &self,
+        account: &str,
+        handle: &str,
+        parent: Option<&EntryId>,
+        cursor: Option<&str>,
+    ) -> Result<DrivePage, DomainError> {
+        let target = self
+            .shared_files
+            .get(account, handle)
+            .ok_or(DomainError::ShareNotFound)?;
+        let parent_id = match parent {
+            None => "",
+            Some(id) => match SharedRef::parse(id) {
+                Some(reference) if reference.handle == handle => {
+                    return self
+                        .browse_parent(&target, handle, &reference.file_id, cursor)
+                        .await;
+                }
+                Some(_) => return Err(DomainError::ShareNotFound),
+                None => id.0.as_str(),
+            },
+        };
+        self.browse_parent(&target, handle, parent_id, cursor).await
+    }
+
+    async fn browse_parent(
+        &self,
+        target: &crate::ops::shared_files::SharedTarget,
+        handle: &str,
+        parent_id: &str,
+        cursor: Option<&str>,
+    ) -> Result<DrivePage, DomainError> {
+        let (files, rejected, next) =
+            share_detail_files(&self.client, target, parent_id, cursor).await?;
+        let (mut items, reasons) = entries_and_reasons(&files, rejected);
+        self.row_skips.record(OP_SHARE_BROWSE, &reasons);
+        for item in &mut items {
+            if let Some(reference) = SharedRef::new(handle, item.id.0.as_str()) {
+                item.id = reference.entry_id();
+            }
+        }
+        Ok(DrivePage {
+            items,
+            next_cursor: next,
         })
     }
 
@@ -269,7 +339,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             item.name = name_of(&entry.0);
             item
         };
-        let entries: Vec<EntryId> = ids.iter().map(|id| EntryId(id.clone())).collect();
+        let entries: Vec<EntryId> = ids
+            .iter()
+            .map(|id| EntryId(plain_shared_file_id(id)))
+            .collect();
         let mut results = Vec::with_capacity(ids.len());
         let mut created = Vec::new();
         let mut chunks = entries.chunks(WRITE_BATCH_IDS_MAX);

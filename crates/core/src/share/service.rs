@@ -20,7 +20,7 @@ use crate::drive::ReconcileOutcome;
 use crate::share::{
     ports::{ShareClock, ShareRemote},
     state::{Digest, Observation, Settlement, ShareState},
-    views::{SHARE_BATCH_MAX, TokenSource},
+    views::{SHARE_BATCH_MAX, SHARE_SAVE_MAX, TokenSource},
 };
 
 pub struct ShareService {
@@ -218,6 +218,41 @@ pub(in crate::share) fn normalize_ids(ids: Vec<String>) -> Result<Vec<String>, D
         return Err(DomainError::InvalidInput);
     }
     Ok(normalized)
+}
+
+pub(in crate::share) fn normalize_save_ids(
+    ids: Vec<String>,
+    item_names: Option<Vec<String>>,
+) -> Result<(Vec<String>, Vec<Option<String>>), DomainError> {
+    let names = match item_names {
+        Some(names) => {
+            if names.len() != ids.len() {
+                return Err(DomainError::InvalidInput);
+            }
+            Some(names)
+        }
+        None => None,
+    };
+    let mut seen = HashSet::new();
+    let mut normalized_ids = Vec::new();
+    let mut normalized_names = Vec::new();
+    for (index, id) in ids.into_iter().enumerate() {
+        validate_text(&id)?;
+        if seen.insert(id.clone()) {
+            normalized_ids.push(id);
+            normalized_names.push(
+                // A name only helps to find the new entry; an odd one never refuses the save.
+                names
+                    .as_ref()
+                    .map(|list| list[index].clone())
+                    .filter(|name| validate_text(name).is_ok()),
+            );
+        }
+    }
+    if normalized_ids.is_empty() || normalized_ids.len() > SHARE_SAVE_MAX {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok((normalized_ids, normalized_names))
 }
 
 pub(in crate::share) fn sorted(values: &[String]) -> Vec<String> {

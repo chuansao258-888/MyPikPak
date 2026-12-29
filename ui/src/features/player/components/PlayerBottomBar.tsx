@@ -14,6 +14,8 @@ export interface PlayerBottomBarProps {
   hasFullscreen: boolean;
   hasPrev: boolean;
   hasNext: boolean;
+  showExternalPlayer?: boolean;
+  onSaveShared?: () => void;
   qualityBtnRef: RefObject<HTMLButtonElement | null>;
   rateBtnRef: RefObject<HTMLButtonElement | null>;
   subtitleBtnRef: RefObject<HTMLButtonElement | null>;
@@ -42,6 +44,8 @@ export function PlayerBottomBar({
   hasFullscreen,
   hasPrev,
   hasNext,
+  showExternalPlayer = true,
+  onSaveShared,
   qualityBtnRef,
   rateBtnRef,
   subtitleBtnRef,
@@ -208,7 +212,17 @@ export function PlayerBottomBar({
           >
             <Icon name="settings" size={18} />
           </IconButton>
-          {externalPlayers.length > 0 ? (
+          {onSaveShared ? (
+            <Button
+              variant="primary"
+              size="sm"
+              tabIndex={hiddenTabIndex}
+              onClick={onSaveShared}
+            >
+              {zhCN.viewer.saveShared}
+            </Button>
+          ) : null}
+          {showExternalPlayer && externalPlayers.length > 0 ? (
             <IconButton appearance="overlay" label={zhCN.player.externalPlayerButton}
               className="mp-player-icon-btn mp-player-external-btn"
               aria-haspopup="dialog"

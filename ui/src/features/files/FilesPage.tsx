@@ -15,8 +15,7 @@ import { createSelectionActionGroups, SelectionBar } from "./components/Selectio
 
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
-import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
-import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, IconButton, PageHeader, SelectAllButton, SelectionActionMenuItems, SelectionSummary, useActivationEpoch, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
+import { Button, CollectionRecentSubmenu, ContentHeaderTools, FilesBreadcrumbs, Icon, IconButton, PageHeader, SelectAllButton, SelectionActionMenuItems, SelectionSummary, useActivationEpoch, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { DropOverlay, useFileDrop, type DropPort, type UploadDroppedEvent, type UploadTarget } from "../uploads";
 import { toCollectionEntry } from "./format";
@@ -459,6 +458,7 @@ export function FilesPage({
       >
         {isRoot ? null : (
           <FilesBreadcrumbs segments={state.breadcrumbs} label={zhCN.files.breadcrumbNavLabel}
+            foldedLabel={zhCN.files.collapsedAncestorsLabel} menuLabel={zhCN.files.collapsedMenuLabel}
             onNavigate={nav.handleNavigateCrumb} />
         )}
       </PageHeader>

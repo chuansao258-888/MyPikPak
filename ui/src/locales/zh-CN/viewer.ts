@@ -50,6 +50,8 @@ export const viewer = {
   menuRename: "重命名",
   menuTrash: "移到回收站",
   menuKeepLongEdge: "窗口尺寸 · 保持较长边",
+  saveShared: "转存",
+  saveSharedQueued: "已转交分享页转存",
   hostActionAccepted: "已转交工作区处理",
   downloadQueued: "已加入下载队列",
   starredUpdated: (starred: boolean) => (starred ? "已加星标" : "已取消星标"),

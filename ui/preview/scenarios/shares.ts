@@ -10,9 +10,26 @@ function expirationLabel(expiration: ShareExpiration): string {
 }
 
 const externalItems: SharedFile[] = [
-  { id: "item-1", name: "行程计划.pdf", kind: "file", sizeBytes: 1024 },
-  { id: "item-2", name: "旅行照片", kind: "folder", sizeBytes: null },
+  { id: "shared:preview:item-2", name: "旅行照片", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: "2026-11-21T10:00:00+08:00", starred: false },
+  { id: "shared:preview:item-3", name: "灯塔远眺.mp4", kind: "file", category: "video", sizeBytes: 245_366_784, modifiedAt: "2026-11-22T10:00:00+08:00", starred: false },
+  { id: "shared:preview:item-4", name: "海湾清晨.jpg", kind: "file", category: "image", sizeBytes: 7_864_320, modifiedAt: "2026-11-22T09:00:00+08:00", starred: false },
+  { id: "shared:preview:item-1", name: "行程计划.pdf", kind: "file", category: "doc", sizeBytes: 1024, modifiedAt: "2026-11-21T08:00:00+08:00", starred: false },
 ];
+
+const externalChildren: Record<string, SharedFile[]> = {
+  "shared:preview:item-2": [
+    { id: "shared:preview:item-2-sub", name: "海边", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: "2026-11-21T11:00:00+08:00", starred: false },
+    { id: "shared:preview:item-2-pic", name: "礁石长曝光.jpg", kind: "file", category: "image", sizeBytes: 14_155_776, modifiedAt: "2026-11-20T18:00:00+08:00", starred: false },
+  ],
+  "shared:preview:item-2-sub": [
+    { id: "shared:preview:item-2-sub-pic", name: "黄昏全景.jpg", kind: "file", category: "image", sizeBytes: 19_293_798, modifiedAt: "2026-11-20T19:00:00+08:00", starred: false },
+  ],
+};
+
+function findExternalItem(id: string): SharedFile | undefined {
+  return externalItems.find((item) => item.id === id)
+    ?? Object.values(externalChildren).flat().find((item) => item.id === id);
+}
 
 export function createSyntheticShare(
   mode: string,
@@ -132,13 +149,19 @@ export function createSyntheticShare(
         if (passcode !== "2468") throw { code: "passcode_invalid", messageKey: "share.passcode_invalid", retry: "manual" };
       }
       if (mode === "space-full") {
-        const [file, folder] = externalItems;
+        const pdf = externalItems.find((item) => item.name.endsWith(".pdf"))!;
+        const folder = externalItems.find((item) => item.kind === "folder")!;
         return {
           status: "ok",
-          snapshot: { titleLabel: "分享文件", items: [{ ...file!, sizeBytes: 70 * 1024 ** 3 }, folder!] },
+          snapshot: { handle: "preview", titleLabel: "夏日旅行", items: [{ ...pdf, sizeBytes: 70 * 1024 ** 3 }, folder] },
         };
       }
-      return { status: "ok", snapshot: { titleLabel: "分享文件", items: mode === "single-own" ? externalItems.slice(0, 1) : externalItems } };
+      const items = mode === "single-own" ? externalItems.filter((item) => item.name.endsWith(".pdf")) : externalItems;
+      return { status: "ok", snapshot: { handle: "preview", titleLabel: "夏日旅行", items } };
+    },
+    async browse({ parentId }) {
+      const items = !parentId ? externalItems : (externalChildren[parentId] ?? []);
+      return { items, nextCursor: null };
     },
     async save({ itemIds, targetFolderId, requestId }) {
       calls.save.push({ requestId, itemIds });
@@ -146,7 +169,7 @@ export function createSyntheticShare(
       if (mode === "space-full") {
         return {
           results: itemIds.map((id) => ({
-            entryId: id, name: externalItems.find((item) => item.id === id)!.name,
+            entryId: id, name: findExternalItem(id)?.name ?? id,
             outcome: "failed" as const, code: "drive_space_full",
           })),
           savedCount: 0,
@@ -156,7 +179,7 @@ export function createSyntheticShare(
       saveAttempts++;
       const firstAttemptSucceeds = mode === "move-failed" || mode === "normal-save";
       const results: BatchItemResult[] = itemIds.map((id, index) => ({
-        entryId: id, name: externalItems.find((item) => item.id === id)!.name,
+        entryId: id, name: findExternalItem(id)?.name ?? id,
         outcome: !firstAttemptSucceeds && saveAttempts === 1 && index === 1 ? "failed" : "succeeded",
       }));
       if (mode === "save-timeout" && saveAttempts === 1) {

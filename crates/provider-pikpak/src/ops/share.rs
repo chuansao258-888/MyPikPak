@@ -357,11 +357,11 @@ impl<T: ApiTransport, S: Sleeper> ShareRemote for PikPakDrive<T, S> {
     }
     fn resolve<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         code: &'a str,
         passcode: Option<&'a str>,
     ) -> ShareFuture<'a, mypikpak_domain::share::ResolveOutcome> {
-        Box::pin(async move { self.share_resolve(code, passcode).await })
+        Box::pin(async move { self.share_resolve(account, code, passcode).await })
     }
     fn save<'a>(
         &'a self,
@@ -371,5 +371,14 @@ impl<T: ApiTransport, S: Sleeper> ShareRemote for PikPakDrive<T, S> {
         ids: &'a [String],
     ) -> ShareFuture<'a, mypikpak_domain::share::SharedSave> {
         Box::pin(async move { self.share_save(code, passcode, ids).await })
+    }
+    fn browse<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        handle: &'a str,
+        parent: Option<&'a EntryId>,
+        cursor: Option<&'a str>,
+    ) -> ShareFuture<'a, mypikpak_domain::drive::DrivePage> {
+        Box::pin(async move { self.share_browse(account, handle, parent, cursor).await })
     }
 }

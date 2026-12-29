@@ -25,6 +25,42 @@ impl std::fmt::Debug for SharedSave {
     }
 }
 
+const SHARED_PREFIX: &str = "shared:";
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SharedRef {
+    pub handle: String,
+    pub file_id: String,
+}
+
+impl SharedRef {
+    pub fn new(handle: impl Into<String>, file_id: impl Into<String>) -> Option<Self> {
+        let handle = handle.into();
+        let file_id = file_id.into();
+        if handle.is_empty() || file_id.is_empty() || handle.contains(':') || file_id.contains(':')
+        {
+            return None;
+        }
+        Some(Self { handle, file_id })
+    }
+
+    pub fn entry_id(&self) -> EntryId {
+        EntryId(format!("{SHARED_PREFIX}{}:{}", self.handle, self.file_id))
+    }
+
+    pub fn parse(id: &EntryId) -> Option<Self> {
+        let rest = id.0.strip_prefix(SHARED_PREFIX)?;
+        let (handle, file_id) = rest.split_once(':')?;
+        Self::new(handle, file_id)
+    }
+}
+
+impl EntryId {
+    pub fn is_shared(&self) -> bool {
+        SharedRef::parse(self).is_some()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShareId(pub String);
 
@@ -231,6 +267,7 @@ pub struct SharedFileItem {
 }
 #[derive(Clone, PartialEq, Eq)]
 pub struct ExternalShareSnapshot {
+    pub handle: Option<String>,
     pub title_label: Option<String>,
     pub items: Vec<SharedFileItem>,
 }
@@ -333,5 +370,30 @@ mod tests {
             .valid_on(CalendarDate::new(2026, 1, 1)),
             "invalid calendar date must be rejected"
         );
+    }
+
+    #[test]
+    fn lc116_a_shared_id_survives_the_round_trip_and_refuses_colons() {
+        let reference = super::SharedRef::new("handle-1", "file-2").unwrap();
+        let id = reference.entry_id();
+        assert!(id.is_shared());
+        assert_eq!(super::SharedRef::parse(&id), Some(reference));
+
+        let plain = crate::drive::EntryId("file-2".into());
+        assert!(!plain.is_shared());
+        assert_eq!(super::SharedRef::parse(&plain), None);
+
+        assert_eq!(super::SharedRef::new("bad:handle", "file-2"), None);
+        assert_eq!(super::SharedRef::new("handle-1", "bad:file"), None);
+        assert_eq!(super::SharedRef::new("", "file-2"), None);
+        assert_eq!(super::SharedRef::new("handle-1", ""), None);
+
+        let colon_id = crate::drive::EntryId("shared:handle-1:bad:file".into());
+        assert!(!colon_id.is_shared());
+        assert_eq!(super::SharedRef::parse(&colon_id), None);
+
+        let missing_part = crate::drive::EntryId("shared:only-handle".into());
+        assert!(!missing_part.is_shared());
+        assert_eq!(super::SharedRef::parse(&missing_part), None);
     }
 }

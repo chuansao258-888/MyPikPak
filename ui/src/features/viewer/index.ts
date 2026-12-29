@@ -5,6 +5,7 @@ export {
   type EventDisposition,
 } from "./state/sessionHelpers";
 export { hostActionNotice } from "./state/hostActionNotice";
+export { resolveViewerControls, type ViewerControlPolicy } from "./state/shared";
 export { openFailureText, type ViewerFailureClass } from "./state/openFailureText";
 export { ViewerPage, type ViewerPageProps } from "./ViewerPage";
 export { TextReaderPage, type TextReaderPageProps } from "./TextReaderPage";

@@ -69,6 +69,9 @@ impl PlaybackService {
             }
             (record.current_entry(), record.current_state())
         };
+        if entry.entry_id.is_shared() {
+            return;
+        }
         let mut candidates = embedded_candidates(&state.tracks);
         let local = self.local_film_source.as_ref().and_then(|source| {
             source.folder_film(
@@ -109,7 +112,9 @@ impl PlaybackService {
 
         // Step 1: remembered choice. A remembered server choice is resolved
         // after the dwell, once the server list exists.
-        let remembered = if let Some(store) = self.subtitle_choice_store.as_ref() {
+        let remembered = if entry.entry_id.is_shared() {
+            None
+        } else if let Some(store) = self.subtitle_choice_store.as_ref() {
             let store = Arc::clone(store);
             let account = record.account.clone();
             let entry_id = entry.entry_id.clone();

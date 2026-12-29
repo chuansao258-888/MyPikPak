@@ -229,6 +229,9 @@ impl PlaybackService {
         entry_id: &mypikpak_domain::playback::EntryId,
         choice: RememberedSubtitleChoice,
     ) {
+        if entry_id.is_shared() {
+            return;
+        }
         if let Some(store) = self.subtitle_choice_store.as_ref() {
             let store = Arc::clone(store);
             let account = account.to_owned();

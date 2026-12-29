@@ -236,58 +236,107 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         // load (read pool); a load error is treated as all-missing.
         // TL-PR-8: rows must be fresher than now + skew; memory is seeded
         // with the stored expiry. COL-3g: persisted rows are grid links only.
+        // LC-116: SharedRef ids are transient and never enter the drive table.
         let mut store_loaded = 0usize;
         if !skip_store
             && size == ThumbnailSize::Grid
             && let Some(store) = self.link_store.as_ref().map(Arc::clone)
         {
-            let ids: Vec<String> = missing.iter().map(|id| id.0.clone()).collect();
-            let account_id = account.clone();
-            let load_now = now.saturating_add(EXPIRY_SKEW_SECS);
-            if let Ok(Ok(rows)) = mypikpak_core::tasks::spawn_blocking(move || {
-                store.load(&account_id, &ids, load_now)
-            })
-            .await
-            {
-                store_loaded = rows.len();
-                let satisfied: HashSet<String> =
-                    rows.iter().map(|row| row.entry_id.clone()).collect();
+            let ids: Vec<String> = missing
+                .iter()
+                .filter(|id| !id.is_shared())
+                .map(|id| id.0.clone())
+                .collect();
+            if !ids.is_empty() {
+                let account_id = account.clone();
+                let load_now = now.saturating_add(EXPIRY_SKEW_SECS);
+                if let Ok(Ok(rows)) = mypikpak_core::tasks::spawn_blocking(move || {
+                    store.load(&account_id, &ids, load_now)
+                })
+                .await
                 {
-                    let mut cache = lock(&self.thumbnail_links);
-                    for row in &rows {
-                        self.remember_link(
-                            &mut cache,
-                            account,
-                            &row.entry_id,
-                            &row.url,
-                            Some(row.expires_at.to_string()),
-                            ThumbnailSize::Grid,
-                        );
+                    store_loaded = rows.len();
+                    let satisfied: HashSet<String> =
+                        rows.iter().map(|row| row.entry_id.clone()).collect();
+                    {
+                        let mut cache = lock(&self.thumbnail_links);
+                        for row in &rows {
+                            self.remember_link(
+                                &mut cache,
+                                account,
+                                &row.entry_id,
+                                &row.url,
+                                Some(row.expires_at.to_string()),
+                                ThumbnailSize::Grid,
+                            );
+                        }
                     }
-                }
-                for row in rows {
-                    resolved.insert(row.entry_id, SecretText::new(row.url));
-                }
-                // THC-B17: the ids the persisted store satisfied are resolved
-                // now (exactly the loaded rows, D8c); release their tiles
-                // without waiting for the DRV-05 chunks.
-                if let Some(progress) = progress
-                    && !satisfied.is_empty()
-                {
-                    let released: Vec<EntryId> = missing
-                        .iter()
-                        .filter(|id| satisfied.contains(&id.0))
-                        .cloned()
-                        .collect();
-                    if !released.is_empty() {
-                        progress(&released);
+                    for row in rows {
+                        resolved.insert(row.entry_id, SecretText::new(row.url));
                     }
-                }
-                missing.retain(|id| !satisfied.contains(&id.0));
-                if missing.is_empty() {
-                    return Ok(resolved);
+                    // THC-B17: the ids the persisted store satisfied are resolved
+                    // now (exactly the loaded rows, D8c); release their tiles
+                    // without waiting for the DRV-05 chunks.
+                    if let Some(progress) = progress
+                        && !satisfied.is_empty()
+                    {
+                        let released: Vec<EntryId> = missing
+                            .iter()
+                            .filter(|id| satisfied.contains(&id.0))
+                            .cloned()
+                            .collect();
+                        if !released.is_empty() {
+                            progress(&released);
+                        }
+                    }
+                    missing.retain(|id| !satisfied.contains(&id.0));
+                    if missing.is_empty() {
+                        return Ok(resolved);
+                    }
                 }
             }
+        }
+        let (shared_missing, drive_missing): (Vec<EntryId>, Vec<EntryId>) =
+            missing.iter().cloned().partition(|id| id.is_shared());
+        let mut first_other: Option<DomainError> = None;
+        for id in &shared_missing {
+            let query = vec![(
+                "thumbnail_size".to_owned(),
+                wire_thumbnail_size(size).to_owned(),
+            )];
+            match crate::ops::file_source::file_detail(&self.client, &self.shared_files, id, query)
+                .await
+            {
+                Ok(value) => {
+                    let url = value
+                        .get("thumbnail_link")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    {
+                        let mut cache = lock(&self.thumbnail_links);
+                        self.remember_link(&mut cache, account, &id.0, url, None, size);
+                    }
+                    resolved.insert(id.0.clone(), SecretText::new(url));
+                    if let Some(progress) = progress {
+                        progress(std::slice::from_ref(id));
+                    }
+                }
+                Err(error) => {
+                    if matches!(error, DomainError::SessionChanged | DomainError::AuthDenied) {
+                        return Err(error);
+                    }
+                    if first_other.is_none() {
+                        first_other = Some(error);
+                    }
+                }
+            }
+        }
+        let missing = drive_missing;
+        if missing.is_empty() {
+            if let Some(error) = first_other {
+                return Err(error);
+            }
+            return Ok(resolved);
         }
         let still_missing = missing.len();
         let memory_expired = missing
@@ -346,7 +395,6 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .collect()
             .await;
         // Error precedence: a session or auth break wins over any chunk error.
-        let mut first_other: Option<DomainError> = None;
         for result in results {
             if let Err(error) = result {
                 if matches!(error, DomainError::SessionChanged | DomainError::AuthDenied) {
@@ -388,7 +436,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         size: ThumbnailSize,
         dead_url: &str,
     ) {
-        if size != ThumbnailSize::Grid {
+        if size != ThumbnailSize::Grid || entry_id.is_shared() {
             return;
         }
         retire_link_row(
@@ -766,6 +814,7 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
                         Some(url) => {
                             known.push((id.clone(), DomainSecret::new(url.expose().to_owned())))
                         }
+                        None if id.is_shared() => {}
                         None => rest.push(id.clone()),
                     }
                 }

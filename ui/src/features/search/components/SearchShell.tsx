@@ -54,6 +54,7 @@ interface SearchShellProps {
     token: number;
     onBack: () => void;
   }) => ReactNode;
+  onExternalShareChange?: (open: boolean) => void;
   /** CLIP-1b: a new object opens 查看分享码 prefilled (转存 from the clipboard bar). */
   clipboardSharePrefill?: { code: string; passcode: string | null } | null;
   children?: ReactNode;
@@ -94,6 +95,7 @@ export function SearchShell({
   now,
   displayModes,
   renderExternalShare,
+  onExternalShareChange,
   clipboardSharePrefill,
   children,
 }: SearchShellProps) {
@@ -111,6 +113,11 @@ export function SearchShell({
   useEffect(() => {
     onRegisterSidebarSearchClear?.(workspace.clearSearchForSidebarNavigation);
   }, [onRegisterSidebarSearchClear, workspace.clearSearchForSidebarNavigation]);
+
+  const hasExternalShare = workspace.externalShare !== null;
+  useEffect(() => {
+    onExternalShareChange?.(hasExternalShare);
+  }, [hasExternalShare, onExternalShareChange]);
 
   // SHR-UI-R2: the share detail's 查看分享文件 link enters the existing ExternalSharePage resolve flow.
   useEffect(() => {

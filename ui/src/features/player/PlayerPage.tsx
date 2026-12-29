@@ -5,6 +5,7 @@ import { zhCN } from "../../locales/zh-CN";
 import {
   Filmstrip,
   hostActionNotice,
+  resolveViewerControls,
   ViewerClosedCard,
   openFailureText,
   ViewerMoreMenu,
@@ -36,6 +37,7 @@ export interface PlayerPageProps {
   initialPosterUrl?: string | null;
   portrait?: boolean;
   capabilities?: Partial<Record<ViewerHostAction, boolean>>;
+  shared?: boolean;
   onClose?: () => void;
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
   /** LC-74: picks the text of the code that ended the session. */
@@ -52,6 +54,7 @@ export function PlayerPage({
   initialPosterUrl = null,
   portrait = false,
   capabilities,
+  shared,
   onClose,
   onSessionChanged,
   classifyFailure,
@@ -188,9 +191,13 @@ export function PlayerPage({
     currentItem.height > 0,
   );
   const baseCapabilities = capabilities ?? opened?.capabilities;
+  const controlPolicy = resolveViewerControls(
+    shared ?? opened?.shared ?? false,
+    baseCapabilities,
+  );
   const mergedCapabilities = hasVideoSize
-    ? baseCapabilities
-    : { ...baseCapabilities, keepLongEdge: false };
+    ? controlPolicy.capabilities
+    : { ...controlPolicy.capabilities, keepLongEdge: false };
   const hasFullscreen = Boolean(playerPort?.setFullscreen);
 
   const handleToggleCollapse = useCallback(() => {
@@ -405,6 +412,8 @@ export function PlayerPage({
           hasFullscreen={hasFullscreen}
           hasPrev={hasPrev}
           hasNext={hasNext}
+          showExternalPlayer={controlPolicy.showExternalPlayer}
+          onSaveShared={controlPolicy.showSaveShared ? () => void handleMoreSelect("saveShared") : undefined}
           qualityBtnRef={qualityBtnRef}
           rateBtnRef={rateBtnRef}
           subtitleBtnRef={subtitleBtnRef}

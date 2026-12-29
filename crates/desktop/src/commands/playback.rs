@@ -577,7 +577,7 @@ pub async fn playback_request_host_action<R: Runtime>(
     .await
 }
 
-const CAPABILITY_HOST_ACTIONS: [(&str, ViewerHostActionNameDto); 10] = [
+const CAPABILITY_HOST_ACTIONS: [(&str, ViewerHostActionNameDto); 11] = [
     (
         mypikpak_core::share::SHARE_CREATE_OPERATION,
         ViewerHostActionNameDto::Share,
@@ -618,6 +618,10 @@ const CAPABILITY_HOST_ACTIONS: [(&str, ViewerHostActionNameDto); 10] = [
         mypikpak_core::cloud::TAR_UNPACK_OPERATION,
         ViewerHostActionNameDto::UnpackTar,
     ),
+    (
+        mypikpak_core::share::SHARE_SAVE_OPERATION,
+        ViewerHostActionNameDto::SaveShared,
+    ),
 ];
 
 fn available_host_actions(state: &AppState) -> Vec<ViewerHostActionNameDto> {
@@ -644,6 +648,7 @@ fn require_host_action_capability(
         ViewerHostAction::MoveToTrash => mypikpak_core::trash::TRASH_REMOVE_OPERATION,
         ViewerHostAction::OpenDefaultApp => mypikpak_core::playback::STREAM_RESOLVE_OPERATION,
         ViewerHostAction::UnpackTar => mypikpak_core::cloud::TAR_UNPACK_OPERATION,
+        ViewerHostAction::SaveShared => mypikpak_core::share::SHARE_SAVE_OPERATION,
         ViewerHostAction::KeepLongEdge(_) => return Ok(()),
     };
     state.require_capability(op)

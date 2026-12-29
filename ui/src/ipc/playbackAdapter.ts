@@ -214,6 +214,7 @@ const ALL_VIEWER_HOST_ACTIONS: readonly ViewerHostAction[] = [
   "trash",
   "openDefaultApp",
   "unpackTar",
+  "saveShared",
   "keepLongEdge",
 ];
 
@@ -259,9 +260,10 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     activeSessionId = res.expectedSessionId;
     stateCache.setFromOpened(res.opened);
     return {
-      opened: mapOpenedPlayback(res.opened),
+      opened: { ...mapOpenedPlayback(res.opened), shared: Boolean(res.shared) },
       expectedSessionId: res.expectedSessionId,
       capabilities: mapHostActionsToCapabilities(res.hostActions),
+      shared: Boolean(res.shared),
     };
   };
 

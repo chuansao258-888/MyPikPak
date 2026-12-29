@@ -107,6 +107,7 @@ fn main() {
             "share_revoke",
             "share_reconcile_mutation",
             "share_resolve_code",
+            "share_browse",
             "share_save",
             "session_start_login",
             "session_submit_login_code",

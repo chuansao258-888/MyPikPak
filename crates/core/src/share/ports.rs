@@ -1,5 +1,5 @@
 use mypikpak_domain::{
-    drive::{BatchItemResult, EntryId},
+    drive::{BatchItemResult, DrivePage, EntryId},
     error::DomainError,
     session::AccountScope,
     share::{
@@ -53,4 +53,11 @@ pub trait ShareRemote: Send + Sync {
         pass: Option<&'a str>,
         ids: &'a [String],
     ) -> ShareFuture<'a, SharedSave>;
+    fn browse<'a>(
+        &'a self,
+        a: &'a AccountScope,
+        handle: &'a str,
+        parent: Option<&'a EntryId>,
+        cursor: Option<&'a str>,
+    ) -> ShareFuture<'a, DrivePage>;
 }

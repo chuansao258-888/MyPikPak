@@ -455,3 +455,81 @@ fn external_resolve_and_save_preserve_discriminants_and_partial_results() {
         assert_eq!(remote.write_calls(), 1);
     });
 }
+
+#[test]
+fn lc116_the_browse_command_needs_the_workspace_and_a_handle() {
+    scenario(async {
+        let (app, _) = app(Some(ShareScenario::SavePartialFail));
+        let login = window(&app, "login");
+        let viewer = window(&app, "viewer");
+        let workspace = window(&app, "workspace");
+        let session = drive_session(&workspace).await;
+        let browse_input = json!({"handle":"fake-DEMO-external","parentId":null,"cursor":null});
+
+        for origin in [&login, &viewer] {
+            acl_denied(
+                "share_browse",
+                call(origin, &session, "share_browse", browse_input.clone())
+                    .await
+                    .unwrap_err(),
+            );
+            let mut input = browse_input.clone();
+            input["expectedSessionId"] = session.clone();
+            let error = mypikpak_desktop::commands::share::share_browse(
+                origin.clone(),
+                app.state(),
+                serde_json::from_value(input).unwrap(),
+            )
+            .await
+            .err()
+            .unwrap();
+            assert_eq!(error.code, "permission_denied");
+        }
+
+        let resolved = call(
+            &workspace,
+            &session,
+            "share_resolve_code",
+            json!({"shareCode":"DEMO-external"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(resolved["status"], "ok");
+        let handle = resolved["snapshot"]["handle"]
+            .as_str()
+            .expect("resolved snapshot carries a handle");
+        assert!(!handle.is_empty());
+        assert!(resolved["snapshot"]["items"][0]["category"].is_string());
+
+        let missing = call(
+            &workspace,
+            &session,
+            "share_browse",
+            json!({"handle":"","parentId":null}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(missing["code"], "invalid_input");
+
+        let unknown = call(
+            &workspace,
+            &session,
+            "share_browse",
+            json!({"handle":"unknown-handle","parentId":null}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(unknown["code"], "share_not_found");
+
+        let page = call(
+            &workspace,
+            &session,
+            "share_browse",
+            json!({"handle":handle,"parentId":null}),
+        )
+        .await
+        .unwrap();
+        assert!(!page["items"].as_array().unwrap().is_empty());
+        assert!(page["items"][0]["category"].is_string());
+    });
+}

@@ -51,6 +51,7 @@ const MISSING_ENTRY_CODES = new Set(["drive_not_found", "not_found"]);
 const SESSION_CHANGED_CODES = new Set(["session_changed"]);
 const REFUSED_INPUT_CODES = new Set(["invalid_input"]);
 const OPERATION_GONE_CODES = new Set(["operation_not_found"]);
+const SHARE_GONE_CODES = new Set(["share_not_found"]);
 
 /** True when a port failure says the drive entry no longer exists. */
 export function isMissingEntryError(raw: unknown): boolean {
@@ -60,6 +61,11 @@ export function isMissingEntryError(raw: unknown): boolean {
 /** True when a port failure says the signed-in session is no longer the current one. */
 export function isSessionChangedError(raw: unknown): boolean {
   return SESSION_CHANGED_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}
+
+/** True when the host no longer knows the share behind a handle. */
+export function isShareGoneError(raw: unknown): boolean {
+  return SHARE_GONE_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
 }
 
 /** True when the core no longer knows the job or the write that was asked for. */

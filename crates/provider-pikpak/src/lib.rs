@@ -46,7 +46,7 @@ pub use ops::upload::PikPakUpload;
 pub use ops::upload::stats as upload_diag;
 pub use ops::upload_session::{UPLOAD_PARTS_MAX, WHOLE_UPLOAD_MAX_BYTES, upload_plan};
 pub use ops::{Client, PikPakDrive, TaskOutcome, WRITE_BATCH_IDS_MAX};
-pub use ops::{GRANT_MAP_CAP, PikPakAccount, PikPakPlayback};
+pub use ops::{GRANT_MAP_CAP, PikPakAccount, PikPakPlayback, SharedFiles};
 pub use transport::content_http::HttpContentTransport;
 pub use transport::http::HttpApiTransport;
 pub use transport::oss::{OssHttpPort, OssObjectStorage};

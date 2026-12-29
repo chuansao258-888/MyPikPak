@@ -10,9 +10,12 @@ mod common;
 use common::{Fake, drive, resp, share_open, share_open_with, shared_file};
 use mypikpak_core::share::ShareRemote;
 use mypikpak_domain::{
+    drive::EntryId,
     error::DomainError,
     session::AccountScope,
-    share::{ExternalShareSnapshot, ExternalUnavailableReason, ResolveOutcome, SharedFileItem},
+    share::{
+        ExternalShareSnapshot, ExternalUnavailableReason, ResolveOutcome, SharedFileItem, SharedRef,
+    },
 };
 use mypikpak_provider_pikpak::{ApiHost, RESOLVE_PAGE_CAP};
 use serde_json::json;
@@ -25,6 +28,7 @@ const SHARE_ID: &str = "SHAREID1234SHAREID1234";
 
 fn snapshot(items: Vec<SharedFileItem>) -> ExternalShareSnapshot {
     ExternalShareSnapshot {
+        handle: None,
         title_label: Some("synthetic-title".into()),
         items,
     }
@@ -41,6 +45,38 @@ fn expected_ok() -> ResolveOutcome {
         kind: "file".into(),
         size_bytes: Some(1234),
     }]))
+}
+
+fn assert_snapshot_matches(
+    got_snap: &ExternalShareSnapshot,
+    expected_snap: &ExternalShareSnapshot,
+) {
+    let handle = got_snap
+        .handle
+        .as_deref()
+        .expect("resolved snapshot must carry a handle");
+    assert!(!handle.is_empty());
+    assert_eq!(got_snap.title_label, expected_snap.title_label);
+    assert_eq!(got_snap.items.len(), expected_snap.items.len());
+    for (got, expected) in got_snap.items.iter().zip(&expected_snap.items) {
+        let parsed = SharedRef::parse(&EntryId(got.id.clone()))
+            .expect("resolved item id must be a SharedRef");
+        assert_eq!(parsed.handle, handle);
+        assert_eq!(parsed.file_id, expected.id);
+        assert_eq!(got.name, expected.name);
+        assert_eq!(got.kind, expected.kind);
+        assert_eq!(got.size_bytes, expected.size_bytes);
+    }
+}
+
+fn assert_expected_ok(outcome: &ResolveOutcome) {
+    let ResolveOutcome::Ok(got_snap) = outcome else {
+        panic!("expected ResolveOutcome::Ok, got {outcome:?}");
+    };
+    let ResolveOutcome::Ok(expected_snap) = expected_ok() else {
+        unreachable!();
+    };
+    assert_snapshot_matches(got_snap, &expected_snap);
 }
 
 #[tokio::test]
@@ -114,6 +150,9 @@ async fn resolve_every_documented_status() {
         let (d, _delays) = drive(fake.clone());
         let result = d.resolve(&scope(), SHARE_ID, None).await;
         match (expected, result) {
+            (Ok(ResolveOutcome::Ok(expected_snap)), Ok(ResolveOutcome::Ok(got_snap))) => {
+                assert_snapshot_matches(&got_snap, &expected_snap);
+            }
             (Ok(outcome), Ok(got)) => assert_eq!(got, outcome, "share_status {status}"),
             (Ok(_), Err(got)) => {
                 panic!("share_status {status}: unexpected failure {got:?}")
@@ -166,7 +205,7 @@ async fn resolve_passcode_required_then_ok() {
     let first = d.resolve(&scope(), SHARE_ID, None).await.unwrap();
     assert_eq!(first, ResolveOutcome::PasscodeRequired);
     let second = d.resolve(&scope(), SHARE_ID, Some("4321")).await.unwrap();
-    assert_eq!(second, expected_ok());
+    assert_expected_ok(&second);
     let requests = fake.requests();
     assert_eq!(requests[0].query.len(), 3);
     assert_eq!(
@@ -204,7 +243,9 @@ async fn resolve_reads_all_file_pages() {
         snapshot
             .items
             .iter()
-            .map(|item| item.id.clone())
+            .map(|item| SharedRef::parse(&EntryId(item.id.clone()))
+                .expect("item id must be SharedRef")
+                .file_id)
             .collect::<Vec<_>>(),
         vec![
             "f1".to_owned(),
@@ -259,7 +300,7 @@ async fn resolve_phrase_code_path() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let outcome = d.resolve(&scope(), "kick-2026", None).await.unwrap();
-    assert_eq!(outcome, expected_ok());
+    assert_expected_ok(&outcome);
     let requests = fake.requests();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].host, ApiHost::Drive);
@@ -323,7 +364,7 @@ async fn id_with_dash_and_underscore_uses_the_share_path() {
     let fake = Fake::ok(vec![share_open("OK", one_file(), "")]);
     let (d, _delays) = drive(fake.clone());
     let outcome = d.resolve(&scope(), code, None).await.unwrap();
-    assert_eq!(outcome, expected_ok());
+    assert_expected_ok(&outcome);
     assert_eq!(fake.count(), 1);
     assert_eq!(fake.requests()[0].path, "/drive/v1/share");
     assert_eq!(
@@ -343,7 +384,7 @@ async fn short_phrase_uses_the_phrase_path() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let outcome = d.resolve(&scope(), "hi-9", None).await.unwrap();
-    assert_eq!(outcome, expected_ok());
+    assert_expected_ok(&outcome);
     let requests = fake.requests();
     assert_eq!(requests[0].path, "/phrase/v1/content/list");
     assert_eq!(requests[1].path, "/drive/v1/share");
@@ -365,7 +406,7 @@ async fn long_phrase_falls_back_to_phrase_once() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let outcome = d.resolve(&scope(), code, None).await.unwrap();
-    assert_eq!(outcome, expected_ok());
+    assert_expected_ok(&outcome);
     let requests = fake.requests();
     let paths: Vec<_> = requests
         .iter()
@@ -403,7 +444,7 @@ async fn short_id_falls_back_to_share_once() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let outcome = d.resolve(&scope(), code, None).await.unwrap();
-    assert_eq!(outcome, expected_ok());
+    assert_expected_ok(&outcome);
     let requests = fake.requests();
     let paths: Vec<_> = requests
         .iter()

@@ -80,6 +80,7 @@ describe("playbackAdapter & bindings contract", () => {
       opened: sampleDto,
       expectedSessionId: "sess-1",
       hostActions: ["share", "keepLongEdge"],
+      shared: false,
     });
     vi.spyOn(commands, "playbackControl").mockResolvedValue({
       ...sampleDto,
@@ -107,6 +108,7 @@ describe("playbackAdapter & bindings contract", () => {
       trash: false,
       openDefaultApp: false,
       unpackTar: false,
+      saveShared: false,
       keepLongEdge: true,
     });
     expect(boot.opened.film.items[0]).toMatchObject({ width: 1920, height: 1080 });

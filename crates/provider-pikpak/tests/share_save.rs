@@ -288,3 +288,49 @@ async fn save_uses_the_answer_map_without_a_task() {
     assert_eq!(saved.created, vec![("f1".into(), EntryId("new-f1".into()))]);
     assert_eq!(fake.count(), 2);
 }
+
+#[tokio::test]
+async fn lc116_restore_sends_plain_ids_and_maps_them_back() {
+    let fake = Fake::ok(vec![
+        opened_ok(),
+        resp(
+            200,
+            json!({
+                "restore_task_id": "T1",
+                "params": { "trace_file_ids": "{\"f1\":\"new-f1\",\"f2\":\"new-f2\"}" }
+            }),
+        ),
+        resp(200, json!({"id": "T1", "phase": "PHASE_TYPE_COMPLETE"})),
+    ]);
+    let (d, _) = drive(fake.clone());
+    let saved = d
+        .save(
+            &scope(),
+            SHARE_ID,
+            None,
+            &["shared:h1:f1".to_owned(), "shared:h1:f2".to_owned()],
+        )
+        .await
+        .unwrap();
+    let requests = fake.requests();
+    let restore = requests
+        .iter()
+        .find(|request| request.path == "/drive/v1/share/restore")
+        .expect("restore sent");
+    let body = restore.body.as_ref().expect("restore body");
+    assert_eq!(body["file_ids"], json!(["f1", "f2"]));
+    assert_eq!(body["params"]["trace_file_ids"], json!("f1,f2"));
+    assert!(!body.to_string().contains("shared:"));
+    assert_eq!(
+        saved.created,
+        vec![
+            ("f1".into(), EntryId("new-f1".into())),
+            ("f2".into(), EntryId("new-f2".into())),
+        ]
+    );
+    assert_eq!(saved.results.len(), 2);
+    assert_eq!(saved.results[0].entry_id, EntryId("f1".into()));
+    assert_eq!(saved.results[0].outcome, MutationOutcome::Succeeded);
+    assert_eq!(saved.results[1].entry_id, EntryId("f2".into()));
+    assert_eq!(saved.results[1].outcome, MutationOutcome::Succeeded);
+}

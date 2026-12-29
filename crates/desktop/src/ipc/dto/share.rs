@@ -1,4 +1,5 @@
 use super::common::{BatchItemResultDto, required_nullable, safe_integer};
+use super::drive::DriveEntryDto;
 use mypikpak_core::share::ResolvedShare;
 use mypikpak_domain::drive::EntryKind;
 use mypikpak_domain::error::DomainError;
@@ -92,11 +93,24 @@ pub struct ShareResolveInputDto {
 
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareBrowseInputDto {
+    pub handle: String,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    #[serde(default)]
+    pub cursor: Option<String>,
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShareSaveInputDto {
     pub share_code: String,
     #[serde(default)]
     pub passcode: Option<String>,
     pub item_ids: Vec<String>,
+    #[serde(default)]
+    pub item_names: Option<Vec<String>>,
     #[serde(deserialize_with = "required_nullable")]
     #[specta(type = Option<String>)]
     pub target_folder_id: Option<String>,
@@ -264,17 +278,9 @@ pub enum ShareResolveDto {
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalShareSnapshotDto {
+    pub handle: Option<String>,
     title_label: Option<String>,
-    items: Vec<SharedFileItemDto>,
-}
-#[derive(Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-struct SharedFileItemDto {
-    id: String,
-    name: String,
-    kind: String,
-    #[specta(type = Option<Number>)]
-    size_bytes: Option<u64>,
+    pub items: Vec<DriveEntryDto>,
 }
 impl TryFrom<ResolvedShare> for ShareResolveDto {
     type Error = DomainError;
@@ -284,17 +290,18 @@ impl TryFrom<ResolvedShare> for ShareResolveDto {
             ResolveOutcome::Ok(snapshot) => Self::Ok {
                 share_code,
                 snapshot: ExternalShareSnapshotDto {
+                    handle: snapshot.handle,
                     title_label: snapshot.title_label,
                     items: snapshot
                         .items
                         .into_iter()
-                        .map(|item| -> Result<_, DomainError> {
-                            Ok(SharedFileItemDto {
-                                id: item.id,
-                                name: item.name,
-                                kind: item.kind,
-                                size_bytes: item.size_bytes.map(safe_integer).transpose()?,
-                            })
+                        .map(|item| {
+                            DriveEntryDto::from_shared_item(
+                                item.id,
+                                item.name,
+                                &item.kind,
+                                item.size_bytes,
+                            )
                         })
                         .collect::<Result<_, _>>()?,
                 },

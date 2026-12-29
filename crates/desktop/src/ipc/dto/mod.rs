@@ -109,11 +109,11 @@ pub use settings::{
     SettingsUpdateInputDto, SettingsWallpaperFromEntryInputDto, WallpaperSelectionDto,
 };
 pub use share::{
-    ExternalShareSnapshotDto, ShareCopiedDto, ShareCopyInputDto, ShareCreateInputDto,
-    ShareCreatedDto, ShareDetailDto, ShareGetInputDto, ShareIssueInputDto, ShareListInputDto,
-    ShareListPageDto, ShareRecordDto, ShareResolveDto, ShareResolveInputDto, ShareRevokeInputDto,
-    ShareSaveInputDto, ShareSavedDto, ShareSnapshotInputDto, ShareTicketDto, ShareUpdateInputDto,
-    ShareUpdatedDto,
+    ExternalShareSnapshotDto, ShareBrowseInputDto, ShareCopiedDto, ShareCopyInputDto,
+    ShareCreateInputDto, ShareCreatedDto, ShareDetailDto, ShareGetInputDto, ShareIssueInputDto,
+    ShareListInputDto, ShareListPageDto, ShareRecordDto, ShareResolveDto, ShareResolveInputDto,
+    ShareRevokeInputDto, ShareSaveInputDto, ShareSavedDto, ShareSnapshotInputDto, ShareTicketDto,
+    ShareUpdateInputDto, ShareUpdatedDto,
 };
 pub use transfers::{
     ControlResultDto, DestinationDescriptorDto, EnqueueResultDto, FailedFileDeleteDto,

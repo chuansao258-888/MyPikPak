@@ -19,6 +19,7 @@ export type ViewerHostAction =
   | "trash"
   | "openDefaultApp"
   | "unpackTar"
+  | "saveShared"
   | "keepLongEdge";
 
 export type ViewerLoadStatus = "loading" | "ready" | "failed" | "unsupported";
@@ -68,6 +69,7 @@ export interface OpenedPlayback {
   film: FilmQueue;
   resumeFromMs?: number | null;
   starred?: boolean;
+  shared?: boolean;
   capabilities?: Partial<Record<ViewerHostAction, boolean>>;
 }
 
@@ -106,6 +108,7 @@ export interface PlaybackBootstrapResult {
   opened: OpenedPlayback;
   expectedSessionId: string;
   capabilities?: Partial<Record<ViewerHostAction, boolean>>;
+  shared?: boolean;
 }
 
 export interface PlaybackPort {

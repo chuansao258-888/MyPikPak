@@ -1,6 +1,6 @@
 use mypikpak_core::share::{
-    SHARE_CREATE_OPERATION, SHARE_GET_OPERATION, SHARE_LIST_OPERATION, SHARE_RESOLVE_OPERATION,
-    SHARE_REVOKE_OPERATION, SHARE_SAVE_OPERATION, SHARE_UPDATE_OPERATION,
+    SHARE_BROWSE_OPERATION, SHARE_CREATE_OPERATION, SHARE_GET_OPERATION, SHARE_LIST_OPERATION,
+    SHARE_RESOLVE_OPERATION, SHARE_REVOKE_OPERATION, SHARE_SAVE_OPERATION, SHARE_UPDATE_OPERATION,
 };
 use mypikpak_domain::{
     drive::EntryId,
@@ -14,12 +14,13 @@ use crate::{
     ipc::{
         command::{WindowScope, reconcile_mutation_command, require_scope, timed_command},
         dto::{
-            BatchResultsDto, ReconcileInputDto, ReconcileResultDto, ShareCopiedDto,
-            ShareCopyInputDto, ShareCreateInputDto, ShareCreatedDto, ShareDetailDto,
-            ShareGetInputDto, ShareIssueInputDto, ShareListInputDto, ShareListPageDto,
-            ShareRecordDto, ShareResolveDto, ShareResolveInputDto, ShareRevokeInputDto,
-            ShareSaveInputDto, ShareSavedDto, ShareSnapshotInputDto, ShareTicketDto,
-            ShareUpdateInputDto, ShareUpdatedDto, batch_results,
+            BatchResultsDto, DrivePageDto, ReconcileInputDto, ReconcileResultDto,
+            ShareBrowseInputDto, ShareCopiedDto, ShareCopyInputDto, ShareCreateInputDto,
+            ShareCreatedDto, ShareDetailDto, ShareGetInputDto, ShareIssueInputDto,
+            ShareListInputDto, ShareListPageDto, ShareRecordDto, ShareResolveDto,
+            ShareResolveInputDto, ShareRevokeInputDto, ShareSaveInputDto, ShareSavedDto,
+            ShareSnapshotInputDto, ShareTicketDto, ShareUpdateInputDto, ShareUpdatedDto,
+            batch_results,
         },
         error::IpcError,
     },
@@ -368,6 +369,28 @@ pub async fn share_resolve_code<R: Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn share_browse<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: ShareBrowseInputDto,
+) -> Result<DrivePageDto, IpcError> {
+    require_scope(&window, WindowScope::Workspace)?;
+    let parent = input.parent_id.map(EntryId);
+    state
+        .share
+        .browse(
+            &input.expected_session_id,
+            &input.handle,
+            parent.as_ref(),
+            input.cursor.as_deref(),
+        )
+        .await
+        .and_then(DrivePageDto::try_from)
+        .map_err(|error| IpcError::share(error, SHARE_BROWSE_OPERATION, "share.resolve_failed"))
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn share_save<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
@@ -383,6 +406,7 @@ pub async fn share_save<R: Runtime>(
                 &input.share_code,
                 input.passcode.as_deref(),
                 input.item_ids,
+                input.item_names,
                 if input.stay_in_shared {
                     mypikpak_domain::share::SaveTarget::Landing
                 } else {

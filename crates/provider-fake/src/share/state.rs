@@ -164,6 +164,7 @@ impl FakeShare {
             })
             .collect();
         Ok(ResolveOutcome::Ok(ExternalShareSnapshot {
+            handle: Some(format!("fake-{code}")),
             title_label: Some("分享文件".into()),
             items,
         }))

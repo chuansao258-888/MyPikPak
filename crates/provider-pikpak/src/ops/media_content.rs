@@ -17,9 +17,11 @@ use mypikpak_domain::{
 };
 use serde_json::Value;
 
-use crate::ops::client::{Client, request};
+use crate::ops::client::Client;
 use crate::ops::download::{expired_status, parse_content_range};
+use crate::ops::file_source;
 use crate::ops::media_parallel::{PARALLEL_THRESHOLD_BYTES, download_parallel};
+use crate::ops::shared_files::SharedFiles;
 use crate::transport::{
     ApiTransport, ContentBody, ContentTransport, SecretText, Sleeper, TokioSleeper,
 };
@@ -75,6 +77,7 @@ pub struct PikPakMediaContent<
     client: Client<T, S>,
     content: Arc<CT>,
     grant_resolver: Option<Arc<dyn ContentGrantResolver>>,
+    shared_files: Arc<SharedFiles>,
 }
 
 impl<T: ApiTransport, CT: ContentTransport + ?Sized> PikPakMediaContent<T, CT, TokioSleeper> {
@@ -89,11 +92,17 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
             client: Client::with_sleeper(transport, sleeper),
             content,
             grant_resolver: None,
+            shared_files: Arc::new(SharedFiles::new()),
         }
     }
 
     pub fn with_grant_resolver(mut self, resolver: Arc<dyn ContentGrantResolver>) -> Self {
         self.grant_resolver = Some(resolver);
+        self
+    }
+
+    pub fn with_shared_files(mut self, shares: Arc<SharedFiles>) -> Self {
+        self.shared_files = shares;
         self
     }
 
@@ -241,13 +250,11 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
             Purpose::LargeThumbnail => vec![("thumbnail_size".to_owned(), "SIZE_LARGE".to_owned())],
             Purpose::Text => vec![("usage".to_owned(), "ALL".to_owned())],
         };
-        let mut request = request("GET", "/drive/v1/files", query, None);
-        request.push_segment(&entry.0);
-        let response = self.client.read(request).await?;
+        let body = file_source::file_detail(&self.client, &self.shared_files, entry, query).await?;
         match purpose {
-            Purpose::Image => image_link(&response.body),
-            Purpose::Thumbnail | Purpose::LargeThumbnail => thumbnail_link(&response.body, purpose),
-            Purpose::Text => text_link(&response.body),
+            Purpose::Image => image_link(&body),
+            Purpose::Thumbnail | Purpose::LargeThumbnail => thumbnail_link(&body, purpose),
+            Purpose::Text => text_link(&body),
         }
     }
 

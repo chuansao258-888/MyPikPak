@@ -250,6 +250,7 @@ fn host_action_message_key(action: &ViewerHostAction) -> &'static str {
         ViewerHostAction::MoveToTrash => "playback.host_action.trash",
         ViewerHostAction::OpenDefaultApp => "playback.host_action.open_default_app",
         ViewerHostAction::UnpackTar => "playback.host_action.unpack_tar",
+        ViewerHostAction::SaveShared => "playback.host_action.save_shared",
         ViewerHostAction::KeepLongEdge(_) => "playback.host_action.keep_long_edge",
     }
 }

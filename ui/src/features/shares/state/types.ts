@@ -70,12 +70,22 @@ export interface SharePage {
 export interface SharedFile {
   id: string;
   name: string;
-  kind: string;
+  kind: "folder" | "file";
+  category?: "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
   sizeBytes: number | null;
+  modifiedAt?: string | null;
+  starred?: boolean;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface SharedFolderPage {
+  items: SharedFile[];
+  nextCursor: string | null;
 }
 
 export type ResolveShare =
-  | { status: "ok"; shareCode?: string; snapshot: { titleLabel: string | null; items: SharedFile[] } }
+  | { status: "ok"; shareCode?: string; snapshot: { handle?: string | null; titleLabel: string | null; items: SharedFile[] } }
   | { status: "passcode_required"; shareCode?: string }
   | { status: "unavailable"; shareCode?: string; reason: "expired" | "revoked" | "not_found" };
 
@@ -91,7 +101,8 @@ export interface SharePort {
   revoke?(input: SessionInput & { confirmationToken: string }): Promise<{ results: BatchItemResult[] }>;
   reconcile(input: SessionInput & { mutationReceiptId: string }): Promise<ReconcileResult>;
   resolve?(input: ResolveInput): Promise<ResolveShare>;
-  save?(input: ResolveInput & WriteInput & { itemIds: string[]; targetFolderId: string | null; stayInShared?: boolean }): Promise<ShareSaved>;
+  browse?(input: SessionInput & { handle: string; parentId?: string | null; cursor?: string | null }): Promise<SharedFolderPage>;
+  save?(input: ResolveInput & WriteInput & { itemIds: string[]; itemNames?: string[] | null; targetFolderId: string | null; stayInShared?: boolean }): Promise<ShareSaved>;
 }
 
 export type ShareFolderList = (input: DriveListFoldersInput) => Promise<{

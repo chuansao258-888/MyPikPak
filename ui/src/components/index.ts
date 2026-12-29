@@ -45,6 +45,7 @@ export { LoadingState, LOADING_STATE_DELAY_MS, type LoadingStateProps } from "./
 export { PagedListFooter, type PagedListFooterLabels, type PagedListFooterProps } from "./PagedListFooter";
 export { FileCard, type CollectionEntry, type CollectionMembershipBadge, type EntryCategory, type FileCardProps } from "./FileCard";
 export { FileList, type FileListLabels, type FileListProps } from "./FileList";
+export { FilesBreadcrumbs } from "./FilesBreadcrumbs";
 export { FileRow, type FileRowProps } from "./FileRow";
 export { FilterChips, FilterChip, type FilterChipProps } from "./FilterChips";
 export {

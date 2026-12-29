@@ -184,3 +184,6 @@ pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000;
 
 /// Per-message byte cap before a diagnostic log line is truncated.
 pub const DIAG_MAX_MESSAGE_BYTES: usize = 512;
+
+/// Per-account in-memory external share handle cap (LC-116).
+pub const SHARED_HANDLE_CAP: usize = 16;

@@ -87,7 +87,35 @@ function BootstrapLoadingProbe({ setup }: { setup: ReturnType<typeof createSynth
   );
 }
 
-if (raw === "player-bootstrap-loading") {
+if (raw === "shared-image") {
+  const setup = createSyntheticPlaybackPort("viewer-image-ok");
+  createRoot(element).render(
+    <ViewerPage
+      port={setup.port}
+      entryId={setup.initialEntryId}
+      sessionId="preview-session"
+      portrait={setup.portrait}
+      shared
+    />,
+  );
+} else if (raw === "shared-video") {
+  const setup = createSyntheticPlayerPorts("player-landscape-playing");
+  createRoot(element).render(
+    <>
+      <div className="mp-preview-player-stage-bg" aria-hidden="true" />
+      <PlayerPage
+        port={setup.playbackPort}
+        playerPort={setup.playerPort}
+        entryId={setup.initialOpened.entryId}
+        sessionId="preview-session"
+        initialOpened={setup.initialOpened}
+        initialPlayerState={setup.initialPlayerState}
+        portrait={setup.portrait}
+        shared
+      />
+    </>,
+  );
+} else if (raw === "player-bootstrap-loading") {
   createRoot(element).render(
     <BootstrapLoadingProbe setup={createSyntheticPlayerPorts("player-landscape-playing")} />,
   );

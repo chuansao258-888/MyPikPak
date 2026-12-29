@@ -1,11 +1,18 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { ActionButton, Icon, IconButton, MenuItem, useDismissOnOutsideClick, type BreadcrumbItem } from "../../../components";
-import { zhCN } from "../../../locales/zh-CN";
-import { usePathFolded } from "../hooks/usePathFolded";
+import { ActionButton } from "./ActionButton";
+import type { BreadcrumbItem } from "./ContentHeader";
+import { Icon } from "./Icon";
+import { IconButton } from "./IconButton";
+import { MenuItem } from "./MenuItem";
+import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
+import { usePathFolded } from "./usePathFolded";
 
-export function FilesBreadcrumbs({ segments, label, onNavigate }: {
+// reuse-ignore: breadcrumb path bar with overflow menu; TaskRow renders a transfer task row
+export function FilesBreadcrumbs({ segments, label, foldedLabel, menuLabel, onNavigate }: {
   segments: readonly BreadcrumbItem[];
   label: string;
+  foldedLabel: string;
+  menuLabel: string;
   onNavigate: (segment: BreadcrumbItem) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -51,7 +58,7 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
   return <nav ref={row} className="mp-breadcrumb-row" aria-label={label}>
     <div className="mp-crumb-path">
       {hidden.length > 0 ? <div className="mp-crumb-overflow-wrap">
-        <IconButton label={zhCN.files.collapsedAncestorsLabel} className="mp-crumb-btn" aria-haspopup="menu"
+        <IconButton label={foldedLabel} className="mp-crumb-btn" aria-haspopup="menu"
           aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={(event) => {
             trigger.current = event.currentTarget;
             setOpen((value) => !value);
@@ -59,7 +66,7 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
           <Icon name="ellipsis" size={16} />
         </IconButton>
         <span aria-hidden="true">/</span>
-        {open ? <div ref={menu} id={menuId} role="menu" aria-label={zhCN.files.collapsedMenuLabel} className="mp-crumb-popover mp-glass mp-glass-menu"
+        {open ? <div ref={menu} id={menuId} role="menu" aria-label={menuLabel} className="mp-crumb-popover mp-glass mp-glass-menu"
           onKeyDown={handleMenuKeyDown}>
           {hidden.map((segment) => <MenuItem key={segment.id ?? "__root__"} className="mp-crumb-menu-item"
             onClick={() => { setOpen(false); onNavigate(segment); }}>

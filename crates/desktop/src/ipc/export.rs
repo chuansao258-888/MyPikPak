@@ -112,6 +112,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::share::share_revoke::<tauri::Wry>,
             crate::commands::share::share_reconcile_mutation::<tauri::Wry>,
             crate::commands::share::share_resolve_code::<tauri::Wry>,
+            crate::commands::share::share_browse::<tauri::Wry>,
             crate::commands::share::share_save::<tauri::Wry>,
             crate::commands::session::session_start_login::<tauri::Wry>,
             crate::commands::session::session_submit_login_code::<tauri::Wry>,

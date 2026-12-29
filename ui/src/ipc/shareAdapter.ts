@@ -22,6 +22,7 @@ export function createShareAdapter(capabilities: CapabilitySnapshotDto) {
     revoke: canRevoke ? (input) => callIpc("share_revoke", () => commands.shareRevoke(input)) : undefined,
     reconcile: (input) => callIpc("share_reconcile_mutation", () => commands.shareReconcileMutation(input)),
     resolve: hasCapability(capabilities, "share.resolve") ? (input) => callIpc("share_resolve_code", () => commands.shareResolveCode(input)) : undefined,
+    browse: hasCapability(capabilities, "share.browse") ? (input) => callIpc("share_browse", () => commands.shareBrowse(input)) : undefined,
     save: hasCapability(capabilities, "share.save") ? (input) => callIpc("share_save", () => commands.shareSave(input)) : undefined,
   };
   return { sharePort };

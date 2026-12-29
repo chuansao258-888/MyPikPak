@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { FilesBreadcrumbs } from "../../src/features/files/components/FilesBreadcrumbs";
+import { FilesBreadcrumbs } from "../../src/components/FilesBreadcrumbs";
+import { zhCN } from "../../src/locales/zh-CN";
 import { breadcrumbWidths } from "./breadcrumb-helpers";
 import { addStylesheets } from "./stylesheet-helpers";
 
 const path = (...names: string[]) => names.map((name, index) => ({ id: index === 0 ? null : name, name }));
 const bar = (segments: ReturnType<typeof path>, onNavigate = vi.fn()) =>
-  <FilesBreadcrumbs segments={segments} label="目录路径" onNavigate={onNavigate} />;
+  <FilesBreadcrumbs segments={segments} label="目录路径"
+    foldedLabel={zhCN.files.collapsedAncestorsLabel} menuLabel={zhCN.files.collapsedMenuLabel} onNavigate={onNavigate} />;
 const fold = () => screen.queryByRole("button", { name: "展开上级目录" });
 const crumbs = () => within(screen.getByRole("navigation")).getAllByRole("listitem").map((item) => item.textContent);
 

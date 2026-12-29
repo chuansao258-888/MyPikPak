@@ -7,7 +7,7 @@ use mypikpak_core::{
 };
 use mypikpak_provider_pikpak::{
     ApiTransport, ContentTransport, ObjectStorage, PikPakAccount, PikPakArchive, PikPakCloud,
-    PikPakDownload, PikPakDrive, PikPakMediaContent, PikPakPlayback, PikPakUpload,
+    PikPakDownload, PikPakDrive, PikPakMediaContent, PikPakPlayback, PikPakUpload, SharedFiles,
 };
 
 use super::{
@@ -115,10 +115,12 @@ pub fn build_pikpak_state_with_catalog(
 ) -> Result<AppState, CatalogError> {
     let (session_slot, api) = super::restore_gate::wrap_api_transport(ports.api);
     let token_source: TokenSource = Arc::new(crate::platform::token::confirmation_token);
+    let shared_files = Arc::new(SharedFiles::with_token_source(token_source.clone()));
     let drive = Arc::new(
         PikPakDrive::new(api.clone())
             .with_local_offset(Arc::new(PikPakLocalOffset))
             .with_content(ports.content.clone())
+            .with_shared_files(shared_files.clone())
             // THC-B12: harvest-persist and store read-through (plan A).
             .with_link_store(host.thumbnail_link_store.clone()),
     );
@@ -147,13 +149,19 @@ pub fn build_pikpak_state_with_catalog(
     )));
     let subtitle_links: Arc<dyn crate::platform::server_subtitle::SubtitleLinkReader> =
         Arc::new(ContentLinkReader(ports.content.clone()));
-    let playback = Arc::new(PikPakPlayback::new(api.clone(), token_source.clone()));
+    let playback = Arc::new(
+        PikPakPlayback::new(api.clone(), token_source.clone())
+            .with_shared_files(shared_files.clone()),
+    );
     // SCRX R5: this Arc is shared with the subtitle source after the assembly
     // moves its own reference into the playback services.
     let subtitle_remote: Arc<dyn mypikpak_core::playback::PlaybackRemote> = playback.clone();
     let stream_proxy = super::stream_proxy::StreamProxy::start(ports.content.clone());
-    let media_content =
-        Arc::new(PikPakMediaContent::new(api, ports.content).with_grant_resolver(playback.clone()));
+    let media_content = Arc::new(
+        PikPakMediaContent::new(api, ports.content)
+            .with_grant_resolver(playback.clone())
+            .with_shared_files(shared_files),
+    );
 
     let transfers = TransferAssembly {
         remote: Some(download),

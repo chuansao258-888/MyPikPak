@@ -7,7 +7,7 @@ use super::{
 use mypikpak_domain::{
     drive::{BatchItemResult, DriveEntry, EntryId, EntryKind, MutationOutcome},
     error::DomainError,
-    share::{SaveTarget, SharedSave},
+    share::{SaveTarget, SharedRef, SharedSave},
 };
 
 pub const SAVED_SHARES_FOLDER: &str = "Pack From Shared";
@@ -120,25 +120,30 @@ impl ShareService {
         if let Some(destination) = destination
             && !ids.is_empty()
         {
-            match self
-                .drive
-                .move_entries(
-                    session,
-                    &format!("share-place:{request}"),
-                    ids.clone(),
-                    destination,
-                )
-                .await
-            {
-                Ok(results)
-                    if results.len() == ids.len()
-                        && results
-                            .iter()
-                            .all(|item| item.outcome == MutationOutcome::Succeeded)
-                        && ids.iter().all(|id| {
-                            results.iter().filter(|item| &item.entry_id == id).count() == 1
-                        }) => {}
-                _ => move_failed = true,
+            for (index, chunk) in ids.chunks(crate::limits::WRITE_BATCH_MAX).enumerate() {
+                match self
+                    .drive
+                    .move_entries(
+                        session,
+                        &format!("share-place:{request}:{index}"),
+                        chunk.to_vec(),
+                        destination.clone(),
+                    )
+                    .await
+                {
+                    Ok(results)
+                        if results.len() == chunk.len()
+                            && results
+                                .iter()
+                                .all(|item| item.outcome == MutationOutcome::Succeeded)
+                            && chunk.iter().all(|id| {
+                                results.iter().filter(|item| &item.entry_id == id).count() == 1
+                            }) => {}
+                    _ => {
+                        move_failed = true;
+                        break;
+                    }
+                }
             }
         }
         let landed = if matches!(target, SaveTarget::Landing) || move_failed {
@@ -176,9 +181,17 @@ fn created_ids(
         .iter()
         .filter(|item| item.outcome == MutationOutcome::Succeeded)
     {
+        let item_plain = SharedRef::parse(&item.entry_id)
+            .map(|reference| reference.file_id)
+            .unwrap_or_else(|| item.entry_id.0.clone());
         let mapped: Vec<_> = created
             .iter()
-            .filter(|(shared, _)| shared == &item.entry_id.0)
+            .filter(|(shared, _)| {
+                let shared_plain = SharedRef::parse(&EntryId(shared.clone()))
+                    .map(|reference| reference.file_id)
+                    .unwrap_or_else(|| shared.clone());
+                shared_plain == item_plain
+            })
             .collect();
         let id = if mapped.len() == 1 {
             Some(mapped[0].1.clone())

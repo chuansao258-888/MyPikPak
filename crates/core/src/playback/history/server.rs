@@ -344,6 +344,9 @@ impl HistoryService {
         expected_session_id: &str,
         entry_id: &str,
     ) -> Option<u64> {
+        if mypikpak_domain::drive::EntryId(entry_id.to_owned()).is_shared() {
+            return None;
+        }
         let (account, epoch) = self.fence(expected_session_id).ok()?;
         let (cached, first_page_loaded) = {
             let cache = crate::shared::sync::lock(&self.play_cache);
@@ -401,7 +404,7 @@ impl HistoryService {
             let Some(state) = sessions.get_mut(key) else {
                 return;
             };
-            if state.stale {
+            if state.stale || mypikpak_domain::drive::EntryId(state.entry_id.clone()).is_shared() {
                 return;
             }
             let now = self.clock.now_ms().max(0) as u64;
@@ -590,6 +593,52 @@ mod tests {
                 .expect("session state")
                 .trailing_scheduled,
             "cancelled history trailing task resets trailing_scheduled"
+        );
+    }
+
+    #[tokio::test]
+    async fn lc116_nothing_of_a_share_reaches_the_history() {
+        let capability = Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../../specs/providers/pikpak/catalog.json"),
+                &[],
+            )
+            .expect("catalog"),
+        );
+        let session = Arc::new(SessionService::new(
+            "shared-history-test".into(),
+            capability,
+            None,
+            Arc::new(StubCredentialStore::default()),
+        ));
+        let clock: Arc<dyn PlaybackClock> = Arc::new(FixedClock(1_000));
+        let token_source: TokenSource = Arc::new(|| Some("token".into()));
+        let history = Arc::new(HistoryService::new(clock, token_source, session));
+        let shared = mypikpak_domain::share::SharedRef::new("h1", "file-1")
+            .expect("shared ref")
+            .entry_id();
+        let key = SessionKey {
+            playback_id: mypikpak_domain::playback::PlaybackId("p-shared".into()),
+            window_label: mypikpak_domain::playback::WindowLabel("viewer-1".into()),
+            generation: 0,
+        };
+        history
+            .begin_session(key.clone(), "acct", &shared.0)
+            .expect("begin_session ignores shared entries");
+        assert!(crate::shared::sync::lock(&history.sessions).is_empty());
+        history
+            .report_server_progress(
+                &key,
+                MediaCategory::Video,
+                15_000,
+                60_000,
+                ProgressReason::Pause,
+            )
+            .await;
+        assert!(crate::shared::sync::lock(&history.play_cache).is_empty());
+        assert_eq!(
+            history.resume_position_ms("any-session", &shared.0).await,
+            None
         );
     }
 }

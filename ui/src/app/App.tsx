@@ -84,6 +84,7 @@ function WorkspaceApp({
   clipboardPort, collectionsPort, collectionWorksPort, libraryPort, duplicatesPort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
+  const [externalShareOpen, setExternalShareOpen] = useState(false);
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
   const [transitionKey, setTransitionKey] = useState<string>("root");
   const [currentFilesFolderId, setCurrentFilesFolderId] = useState<string | null>(null);
@@ -337,6 +338,7 @@ function WorkspaceApp({
     (error) => publishError(resolveMessage(parseDrivePortError(error).messageKey)));
   const mediaFeedback = useWorkspaceFeedback({
     sessionId, activeSessionIdRef, workspacePlayback, drivePort, setActivePage,
+    externalShareOpen,
     onShare: (entries, origin) => setShareRequest({ sessionId: sessionId!, entries, origin }),
     onDownload: (entries) => transfers.handleDownload(entries),
     publishFeedback: feedback.publishFeedback,
@@ -504,6 +506,7 @@ function WorkspaceApp({
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
         displayModes={displayModes}
+        onExternalShareChange={setExternalShareOpen}
         renderExternalShare={({ code, passcode, token, onBack }) => (
           <ExternalSharePage
             key={`${session.sessionId}:external:${token}`}
@@ -513,6 +516,9 @@ function WorkspaceApp({
             port={sharePort!}
             listFolders={drivePort.listFolders}
             moveEntries={drivePort.moveEntries}
+            onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category ?? "other") : undefined}
+            saveSharedRequest={mediaFeedback.saveSharedRequest}
+            onSaveSharedRequestConsumed={mediaFeedback.consumeSaveSharedRequest}
             onOpenFolder={(folderId, folderName) => {
               setFilesSearchOrigin({ folderId });
               if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); setActivePage("files"); return; }

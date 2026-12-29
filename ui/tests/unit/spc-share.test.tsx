@@ -28,7 +28,9 @@ function renderShare(items: SharedFile[], save: ReturnType<typeof refusingSave>,
 }
 
 async function saveSelected() {
-  fireEvent.click(await screen.findByRole("button", { name: "保存到网盘" }));
+  const button = await screen.findByRole("button", { name: "保存到网盘" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
   const picker = within(await screen.findByRole("dialog", { name: "保存到网盘" }));
   fireEvent.click(picker.getByRole("option", { name: "全部文件" }));
   fireEvent.click(picker.getByRole("button", { name: "保存到此处" }));
@@ -47,11 +49,12 @@ function refusingSave() {
 it("spc_b04_share_page_shows_the_space_notice_and_keeps_the_selection", async () => {
   const save = refusingSave();
   const { openQuota } = renderShare([huge], save);
-  const item = await screen.findByRole("button", { name: /大文件/ });
-  expect(item).toHaveAttribute("aria-pressed", "true");
+  const item = await screen.findByRole("option", { name: /大文件/ });
+  fireEvent.click(item);
+  expect(item).toHaveAttribute("aria-selected", "true");
   await saveSelected();
   expect(await screen.findByText("云盘空间不足，1 项未保存")).toBeVisible();
-  expect(screen.getByRole("button", { name: /大文件/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("option", { name: /大文件/ })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("button", { name: "查看空间" }));
   expect(openQuota).toHaveBeenCalledTimes(1);
 });
@@ -65,12 +68,12 @@ it("spc_b03_share_partial_save_keeps_only_failed_entries_selected", async () => 
     targetPathLabel: "全部文件", createdIds: [], landedFolder: null, moveFailed: false,
   }));
   renderShare([huge, folder], save as unknown as ReturnType<typeof refusingSave>);
-  fireEvent.click(await screen.findByRole("button", { name: /大文件/ }));
-  fireEvent.click(screen.getByRole("button", { name: /旅行照片/ }));
+  fireEvent.click(await screen.findByRole("option", { name: /大文件/ }));
+  fireEvent.click(screen.getByRole("option", { name: /旅行照片/ }), { ctrlKey: true });
   await saveSelected();
   expect(await screen.findByText("云盘空间不足，1 项未保存")).toBeVisible();
-  expect(screen.getByRole("button", { name: /大文件/ })).toHaveAttribute("aria-pressed", "false");
-  expect(screen.getByRole("button", { name: /旅行照片/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("option", { name: /大文件/ })).toHaveAttribute("aria-selected", "false");
+  expect(screen.getByRole("option", { name: /旅行照片/ })).toHaveAttribute("aria-selected", "true");
 });
 
 it("spc_b05_share_page_shows_the_shortfall_only_when_every_size_is_known", async () => {
@@ -81,7 +84,7 @@ it("spc_b05_share_page_shows_the_shortfall_only_when_every_size_is_known", async
 
 it("spc_b05_share_page_has_no_shortfall_line_for_an_unknown_folder_size", async () => {
   renderShare([folder], vi.fn() as unknown as ReturnType<typeof refusingSave>);
-  expect(await screen.findByRole("button", { name: /旅行照片/ })).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("option", { name: /旅行照片/ })).toBeVisible();
   expect(screen.queryByText(/可能放不下全部文件/)).toBeNull();
   expect(screen.getByRole("button", { name: "保存到网盘" })).toBeEnabled();
 });
@@ -89,7 +92,7 @@ it("spc_b05_share_page_has_no_shortfall_line_for_an_unknown_folder_size", async 
 it("spc_b06_share_page_rereads_space_once_after_a_refusal", async () => {
   const save = refusingSave();
   const { refreshSpace } = renderShare([huge], save);
-  await screen.findByRole("button", { name: /大文件/ });
+  await screen.findByRole("option", { name: /大文件/ });
   await saveSelected();
   await screen.findByText("云盘空间不足，1 项未保存");
   await waitFor(() => expect(refreshSpace).toHaveBeenCalledTimes(1));

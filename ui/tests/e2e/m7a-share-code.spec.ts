@@ -62,7 +62,7 @@ test("a valid code routes to the 155 preview and the save flow completes (deskto
   await dialog.getByRole("button", { name: "查看分享" }).click();
   await expect(page.getByText("分享链接 · 预览，不会自动转存")).toBeVisible();
   // Reuse of the M6 preview + transfer-save pipeline from the formal entry.
-  await page.getByRole("button", { name: /行程计划/ }).click();
+  await page.getByRole("option", { name: /行程计划/ }).click();
   await page.getByRole("button", { name: "保存到网盘" }).click();
   const picker = page.getByRole("dialog", { name: "保存到网盘" });
   await picker.getByRole("option", { name: /旅行照片/ }).click();

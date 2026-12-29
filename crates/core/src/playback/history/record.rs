@@ -139,6 +139,9 @@ impl HistoryService {
         {
             return Err(DomainError::InvalidInput);
         }
+        if EntryId(entry_id.to_owned()).is_shared() {
+            return Ok(());
+        }
         crate::shared::sync::lock(&self.sessions).insert(
             key,
             SessionState {

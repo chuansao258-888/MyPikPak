@@ -3528,6 +3528,7 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     "cloud_subscribe",
     "cloud_tasks_snapshot",
     // share
+    "share_browse",
     "share_get",
     "share_list",
     "share_resolve_code",

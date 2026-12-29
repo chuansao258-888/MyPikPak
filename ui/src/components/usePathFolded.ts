@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { BreadcrumbItem } from "../../../components";
+import type { BreadcrumbItem } from "./ContentHeader";
 
 function naturalWidth(list: HTMLElement): number {
   list.classList.add("mp-crumb-measure");

@@ -12,6 +12,7 @@ import { ViewerUnsupportedCard } from "./components/ViewerUnsupportedCard";
 import { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
 import { useViewerSession } from "./hooks/useViewerSession";
 import { hostActionNotice } from "./state/hostActionNotice";
+import { resolveViewerControls } from "./state/shared";
 import { fitPlaceholder, getEffectiveScale } from "./state/transform";
 import type { OpenedPlayback, PlaybackPort, ViewerHostAction } from "./state/types";
 
@@ -22,6 +23,7 @@ export interface ViewerPageProps {
   initialOpened?: OpenedPlayback;
   portrait?: boolean;
   capabilities?: Partial<Record<ViewerHostAction, boolean>>;
+  shared?: boolean;
   onClose?: () => void;
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
 }
@@ -33,6 +35,7 @@ export function ViewerPage({
   initialOpened,
   portrait = false,
   capabilities,
+  shared,
   onClose,
   onSessionChanged,
 }: ViewerPageProps) {
@@ -65,6 +68,7 @@ export function ViewerPage({
   const [filmstripCollapsed, setFilmstripCollapsed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [savingShared, setSavingShared] = useState(false);
   const [chromeHidden, setChromeHidden] = useState(false);
   /** VWR-B04b: the original that has loaded in the page and may cover the small picture. */
   const [loadedImageUrl, setLoadedImageUrl] = useState<string | null>(null);
@@ -80,7 +84,11 @@ export function ViewerPage({
   const currentIndex = opened?.film.currentIndex ?? 0;
   const currentItem = items[currentIndex];
   const displayName = opened?.name ?? currentItem?.name ?? zhCN.viewer.regionLabel;
-  const mergedCapabilities = capabilities ?? opened?.capabilities;
+  const controlPolicy = resolveViewerControls(
+    shared ?? opened?.shared ?? false,
+    capabilities ?? opened?.capabilities,
+  );
+  const mergedCapabilities = controlPolicy.capabilities;
 
   const revealChrome = useCallback(() => {
     setChromeHidden(false);
@@ -170,6 +178,10 @@ export function ViewerPage({
         if (downloading) return;
         setDownloading(true);
       }
+      if (action === "saveShared") {
+        if (savingShared) return;
+        setSavingShared(true);
+      }
       try {
         const res = await triggerHostAction(action);
         const notice = hostActionNotice(action, res);
@@ -178,9 +190,10 @@ export function ViewerPage({
         else if (notice) setActionNotice(notice);
       } finally {
         if (action === "download") setDownloading(false);
+        if (action === "saveShared") setSavingShared(false);
       }
     },
-    [closeViewer, downloading, triggerHostAction, setActionNotice],
+    [closeViewer, downloading, savingShared, triggerHostAction, setActionNotice],
   );
 
   useShortcut("viewer.prev", "ArrowLeft", (context) => {
@@ -477,12 +490,24 @@ export function ViewerPage({
             >
               <Icon name="rotate-cw" size={18} />
             </IconButton>
-            <IconButton appearance="overlay" label={zhCN.viewer.menuDownload} className="mp-viewer-icon-btn"
-              pending={downloading}
-              disabled={mergedCapabilities?.download === false || downloading}
-              onClick={() => void handleMoreSelect("download")}>
-              <Icon name="download" size={18} />
-            </IconButton>
+            {controlPolicy.showSaveShared ? (
+              <Button
+                variant="primary"
+                size="sm"
+                pending={savingShared}
+                disabled={mergedCapabilities?.saveShared === false || savingShared}
+                onClick={() => void handleMoreSelect("saveShared")}
+              >
+                {zhCN.viewer.saveShared}
+              </Button>
+            ) : (
+              <IconButton appearance="overlay" label={zhCN.viewer.menuDownload} className="mp-viewer-icon-btn"
+                pending={downloading}
+                disabled={mergedCapabilities?.download === false || downloading}
+                onClick={() => void handleMoreSelect("download")}>
+                <Icon name="download" size={18} />
+              </IconButton>
+            )}
             <span className="mp-viewer-resolution">
               {hasReadyImage && image ? zhCN.viewer.resolution(image.width, image.height) : "—"}
             </span>

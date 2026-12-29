@@ -7,6 +7,8 @@ pub struct Probe {
     pub listed_parents: Mutex<Vec<Option<EntryId>>>,
     pub no_map: AtomicBool,
     pub move_fail: AtomicBool,
+    pub fail_move_call: AtomicUsize,
+    pub move_batch_sizes: Mutex<Vec<usize>>,
     pub same_name: AtomicBool,
     pub fail_get: AtomicBool,
     pub lists: AtomicUsize,
@@ -95,8 +97,12 @@ impl DriveRemote for Probe {
         _: Option<&'a EntryId>,
     ) -> DriveFuture<'a, Vec<BatchItemResult>> {
         Box::pin(async move {
-            self.moves.fetch_add(1, SeqCst);
-            if self.move_fail.load(SeqCst) {
+            let call = self.moves.fetch_add(1, SeqCst) + 1;
+            self.move_batch_sizes.lock().unwrap().push(ids.len());
+            if self.move_fail.load(SeqCst)
+                || (self.fail_move_call.load(SeqCst) != 0
+                    && call == self.fail_move_call.load(SeqCst))
+            {
                 return Err(MutationUnknown);
             }
             Ok(ids
@@ -250,6 +256,7 @@ impl ShareRemote for Probe {
     ) -> ShareFuture<'a, ResolveOutcome> {
         Box::pin(async {
             Ok(ResolveOutcome::Ok(ExternalShareSnapshot {
+                handle: Some("probe-handle".into()),
                 title_label: Some("隐私标题".into()),
                 items: ["first", "second"]
                     .into_iter()
@@ -308,6 +315,20 @@ impl ShareRemote for Probe {
                         .map(|id| (id.clone(), EntryId(format!("new-{id}"))))
                         .collect()
                 },
+            })
+        })
+    }
+    fn browse<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        _: &'a str,
+        _: Option<&'a EntryId>,
+        _: Option<&'a str>,
+    ) -> ShareFuture<'a, mypikpak_domain::drive::DrivePage> {
+        Box::pin(async {
+            Ok(mypikpak_domain::drive::DrivePage {
+                items: vec![],
+                next_cursor: None,
             })
         })
     }

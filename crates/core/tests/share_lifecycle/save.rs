@@ -21,6 +21,7 @@ async fn save_retains_failed_and_successful_items_and_replays_without_writing() 
                     "DEMO-external",
                     Some("test-code"),
                     ids(&["first", "second"]),
+                    None,
                     SaveTarget::Landing
                 )
                 .await,
@@ -36,6 +37,7 @@ async fn save_retains_failed_and_successful_items_and_replays_without_writing() 
                 "DEMO-external",
                 Some("different"),
                 ids(&["first", "second"]),
+                None,
                 SaveTarget::Landing
             )
             .await,
@@ -61,6 +63,7 @@ async fn save_retains_failed_and_successful_items_and_replays_without_writing() 
                     "DEMO-external",
                     None,
                     ids(&["second"]),
+                    None,
                     SaveTarget::Landing
                 )
                 .await
@@ -85,6 +88,7 @@ async fn save_fills_blank_result_names() {
             "DEMO-external",
             None,
             ids(&["first", "second"]),
+            None,
             SaveTarget::Landing,
         )
         .await
@@ -127,6 +131,7 @@ async fn lc25_resolve_and_save_accept_links_and_reject_foreign_hosts() {
             "https://mypikpak.com/s/DEMO-external?x=1",
             None,
             ids(&["first"]),
+            None,
             SaveTarget::Landing,
         )
         .await
@@ -154,6 +159,7 @@ async fn lc25_resolve_and_save_accept_links_and_reject_foreign_hosts() {
                         bad,
                         None,
                         ids(&["first"]),
+                        None,
                         SaveTarget::Landing,
                     )
                     .await,
@@ -177,6 +183,7 @@ async fn lc117_new_files_move_to_the_chosen_folder() {
             "DEMO-external",
             None,
             ids(&["first"]),
+            None,
             SaveTarget::Folder(EntryId("destination".into())),
         )
         .await
@@ -202,6 +209,7 @@ async fn lc117_the_landing_folder_needs_no_move() {
             "DEMO-external",
             None,
             ids(&["first"]),
+            None,
             SaveTarget::Landing,
         )
         .await
@@ -224,6 +232,7 @@ async fn lc117_without_a_map_the_name_decides_only_when_unique() {
             "DEMO-external",
             None,
             ids(&["first"]),
+            None,
             SaveTarget::Landing,
         )
         .await
@@ -238,6 +247,7 @@ async fn lc117_without_a_map_the_name_decides_only_when_unique() {
             "DEMO-external",
             None,
             ids(&["second"]),
+            None,
             SaveTarget::Root,
         )
         .await
@@ -259,6 +269,7 @@ async fn lc117_a_failed_move_names_the_landing_folder() {
             "DEMO-external",
             None,
             ids(&["first"]),
+            None,
             SaveTarget::Folder(EntryId("destination".into())),
         )
         .await
@@ -280,6 +291,7 @@ async fn lc117_a_replay_never_saves_or_moves_twice() {
                 "DEMO-external",
                 None,
                 ids(&["first"]),
+                None,
                 SaveTarget::Root,
             )
             .await
@@ -303,6 +315,7 @@ async fn lc117_an_unknown_save_is_looked_up_in_the_landing_folder() {
                 "DEMO-external",
                 None,
                 ids(&["first"]),
+                None,
                 SaveTarget::Folder(EntryId("destination".into()))
             )
             .await,
@@ -335,6 +348,7 @@ async fn lc117_saving_into_the_landing_folder_never_reports_a_failed_move() {
             "DEMO-external",
             None,
             ids(&["first", "second"]),
+            None,
             SaveTarget::Landing,
         )
         .await
@@ -365,6 +379,7 @@ async fn lc117_the_landing_folder_is_the_parent_of_what_was_saved() {
             "DEMO-external",
             None,
             ids(&["first"]),
+            None,
             SaveTarget::Landing,
         )
         .await
@@ -384,6 +399,7 @@ async fn lc117_the_landing_folder_is_the_parent_of_what_was_saved() {
             "DEMO-external",
             None,
             ids(&["second"]),
+            None,
             SaveTarget::Landing,
         )
         .await
@@ -405,6 +421,7 @@ async fn lc117_the_landing_folder_is_the_parent_of_what_was_saved() {
             "DEMO-external",
             None,
             ids(&["second"]),
+            None,
             SaveTarget::Landing,
         )
         .await
@@ -416,4 +433,142 @@ async fn lc117_the_landing_folder_is_the_parent_of_what_was_saved() {
             .iter()
             .all(|parent| *parent == Some(EntryId("replacement".into())))
     );
+}
+
+#[tokio::test]
+async fn lc116_saving_out_of_a_folder_is_accepted() {
+    let fixture = Fixture::new();
+    let session = fixture.login("first").await;
+    let saved = fixture
+        .share
+        .save(
+            &session,
+            "sub-save",
+            "DEMO-external",
+            None,
+            ids(&["shared:h1:sub-a", "shared:h1:sub-b"]),
+            Some(ids(&["子图.jpg", "子片.mp4"])),
+            SaveTarget::Folder(EntryId("destination".into())),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.results.len(), 2);
+    assert_eq!(saved.created_ids.len(), 2);
+    assert!(!saved.move_failed);
+    assert_eq!(
+        saved.landed.as_ref().and_then(|folder| folder.id.clone()),
+        Some(EntryId("destination".into()))
+    );
+    assert_eq!(fixture.probe.moves.load(SeqCst), 1);
+
+    // An unknown plain id (not SharedRef and not in first level) is still refused.
+    let err = fixture
+        .share
+        .save(
+            &session,
+            "plain-unknown",
+            "DEMO-external",
+            None,
+            ids(&["not-in-first-level"]),
+            None,
+            SaveTarget::Folder(EntryId("destination".into())),
+        )
+        .await;
+    assert!(matches!(err, Err(InvalidInput)));
+}
+
+#[tokio::test]
+async fn lc116_an_entry_without_a_name_is_never_matched_by_name() {
+    let fixture = Fixture::new();
+    let session = fixture.login("first").await;
+    fixture.probe.no_map.store(true, SeqCst);
+    fixture.probe.blank_name.store(true, SeqCst);
+    let saved = fixture
+        .share
+        .save(
+            &session,
+            "no-name-match",
+            "DEMO-external",
+            None,
+            ids(&["shared:h1:sub-unnamed"]),
+            Some(vec!["a\u{7}b".into()]),
+            SaveTarget::Folder(EntryId("destination".into())),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.results.len(), 1);
+    assert_eq!(saved.results[0].outcome, MutationOutcome::Succeeded);
+    assert!(saved.results[0].name.is_empty());
+    assert!(saved.created_ids.is_empty());
+    assert!(saved.move_failed);
+    assert_eq!(fixture.probe.moves.load(SeqCst), 0);
+}
+
+#[tokio::test]
+async fn lc116_a_large_save_is_moved_in_groups() {
+    let fixture = Fixture::new();
+    let session = fixture.login("first").await;
+    let item_ids: Vec<String> = (0..300).map(|i| format!("shared:h1:f{i}")).collect();
+    let item_names: Vec<String> = (0..300).map(|i| format!("file-{i}.bin")).collect();
+    let saved = fixture
+        .share
+        .save(
+            &session,
+            "large-save",
+            "DEMO-external",
+            None,
+            item_ids.clone(),
+            Some(item_names.clone()),
+            SaveTarget::Folder(EntryId("destination".into())),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.results.len(), 300);
+    assert_eq!(saved.created_ids.len(), 300);
+    assert!(!saved.move_failed);
+    assert_eq!(fixture.probe.moves.load(SeqCst), 3);
+    assert_eq!(
+        *fixture.probe.move_batch_sizes.lock().unwrap(),
+        vec![128, 128, 44]
+    );
+
+    // A failed second group sets move_failed and sends no third group.
+    fixture.probe.moves.store(0, SeqCst);
+    fixture.probe.move_batch_sizes.lock().unwrap().clear();
+    fixture.probe.fail_move_call.store(2, SeqCst);
+    let saved = fixture
+        .share
+        .save(
+            &session,
+            "large-save-fail-2",
+            "DEMO-external",
+            None,
+            item_ids,
+            Some(item_names),
+            SaveTarget::Folder(EntryId("destination".into())),
+        )
+        .await
+        .unwrap();
+    assert!(saved.move_failed);
+    assert_eq!(fixture.probe.moves.load(SeqCst), 2);
+    assert_eq!(
+        *fixture.probe.move_batch_sizes.lock().unwrap(),
+        vec![128, 128]
+    );
+
+    // 2,001 ids are refused.
+    let too_many: Vec<String> = (0..2_001).map(|i| format!("shared:h1:x{i}")).collect();
+    let err = fixture
+        .share
+        .save(
+            &session,
+            "too-many",
+            "DEMO-external",
+            None,
+            too_many,
+            None,
+            SaveTarget::Landing,
+        )
+        .await;
+    assert!(matches!(err, Err(InvalidInput)));
 }
