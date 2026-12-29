@@ -4,8 +4,7 @@ import {
   useExternalMagnetHandoff,
   type ClipboardPort,
 } from "../../features/clipboard";
-import type { ClipboardMagnetHit, ClipboardShareHit } from "../../domain/clipboard";
-import { shareCodeFromMatchedUrl } from "../../domain/clipboard";
+import { shareHitKey, type ClipPopupShare, type ClipboardMagnetHit } from "../../domain/clipboard";
 
 export function useClipboardWorkflow({
   enabled,
@@ -16,6 +15,8 @@ export function useClipboardWorkflow({
   canCreateCloud,
   cloudCreateOpen,
   appendCloudGrant,
+  onOpenShare,
+  onOpenFolder,
 }: {
   enabled: boolean;
   sessionId: string | null;
@@ -26,17 +27,41 @@ export function useClipboardWorkflow({
   /** LNK-2: the next link waits behind the create form, never on top of it. */
   cloudCreateOpen: boolean;
   appendCloudGrant: (grant: { grantId: string; displayName: string; kind?: "magnet" | "url" }) => void;
+  onOpenShare?: (input: { shareCode: string; passcode: string | null }) => void;
+  onOpenFolder?: (input: { folderId: string | null; folderName: string }) => void;
 }) {
-  const [clipboardHit, setClipboardHit] = useState<ClipboardShareHit | null>(null);
-  const [shareCodePrefill, setShareCodePrefill] = useState<{ code: string; passcode: string | null } | null>(null);
+  const [clipboardHit, setClipboardHit] = useState<ClipPopupShare | null>(null);
   const [magnetHit, setMagnetHit] = useState<ClipboardMagnetHit | null>(null);
 
+  // LC-115 R2: focus read stays as a fallback for shares copied before start/sign-in.
   useClipboardShareDetect({
     enabled: clipboardShare && enabled,
     sessionId,
     readShare: clipboardPort?.readShare,
+    seenKey: clipboardHit ? shareHitKey(clipboardHit) : null,
     onFound: setClipboardHit,
   });
+  // LC-115 R1: native clipboard listener sends share hits to the focused main window.
+  useEffect(() => {
+    if (!enabled || !clipboardShare || !sessionId) return;
+    return clipboardPort?.subscribeShareHit?.((hit) => {
+      queueMicrotask(() => setClipboardHit(hit));
+    });
+  }, [enabled, clipboardShare, sessionId, clipboardPort]);
+  // LC-115: popup 「查看文件」 hands the share to ExternalSharePage in the main window.
+  useEffect(() => {
+    if (!enabled || !sessionId || !onOpenShare) return;
+    return clipboardPort?.subscribeOpenShare?.((input) => {
+      queueMicrotask(() => onOpenShare(input));
+    });
+  }, [enabled, sessionId, clipboardPort, onOpenShare]);
+  // LC-115: popup 「查看文件夹」 opens the saved folder in the main window.
+  useEffect(() => {
+    if (!enabled || !sessionId || !onOpenFolder) return;
+    return clipboardPort?.subscribeOpenFolder?.((input) => {
+      queueMicrotask(() => onOpenFolder(input));
+    });
+  }, [enabled, sessionId, clipboardPort, onOpenFolder]);
   // R-CLD1: download-link detection moved to the native listener in Rust; the
   // workspace only subscribes to the in-page hit event now.
   useEffect(() => {
@@ -69,12 +94,6 @@ export function useClipboardWorkflow({
     onHit: setMagnetHit,
   });
 
-  const transferClipboardShare = useCallback(() => {
-    if (!clipboardHit) return;
-    const code = shareCodeFromMatchedUrl(clipboardHit.url);
-    setClipboardHit(null);
-    if (code) setShareCodePrefill({ code, passcode: clipboardHit.passcode });
-  }, [clipboardHit]);
   const openClipboardMagnetAdvanced = useCallback(() => {
     if (!magnetHit) return;
     setMagnetHit(null);
@@ -88,11 +107,8 @@ export function useClipboardWorkflow({
   return {
     clipboardHit,
     setClipboardHit,
-    shareCodePrefill,
-    setShareCodePrefill,
     magnetHit,
     setMagnetHit,
-    transferClipboardShare,
     openClipboardMagnetAdvanced,
   };
 }

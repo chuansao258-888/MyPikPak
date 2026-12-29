@@ -23,7 +23,7 @@ use crate::{
     ipc::{
         command::{WindowScope, require_scope, timed_command},
         dto::{
-            ClipboardLinkKindDto, ClipboardMagnetDto, ClipboardMagnetHitDto, ClipboardShareDto,
+            ClipPopupShareDto, ClipboardLinkKindDto, ClipboardMagnetDto, ClipboardMagnetHitDto,
             CloudAdmissionDto, CloudClearInput, CloudClearResultDto, CloudClipboardInput,
             CloudCreateInput, CloudListInput, CloudListingDto, CloudPickTorrentInput,
             CloudPollingDto, CloudPollingInput, CloudPrecheckInput, CloudReconcileInput,
@@ -58,7 +58,7 @@ pub use read::*;
 pub use transfer::*;
 pub use write::*;
 
-pub(super) async fn require_session(state: &AppState, expected: &str) -> Result<(), DomainError> {
+pub(crate) async fn require_session(state: &AppState, expected: &str) -> Result<(), DomainError> {
     if expected.trim().is_empty() {
         return Err(DomainError::InvalidInput);
     }

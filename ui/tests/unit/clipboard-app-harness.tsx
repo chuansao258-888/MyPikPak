@@ -2,7 +2,7 @@ import { act, render } from "@testing-library/react";
 import { vi } from "vitest";
 import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
-import type { ClipboardMagnetHit, ClipboardShareHit } from "../../src/domain/clipboard";
+import type { ClipPopupShare, ClipboardMagnetHit } from "../../src/domain/clipboard";
 import type { CloudPort } from "../../src/features/cloud-downloads";
 import type { DrivePort } from "../../src/features/files";
 import type { ClipboardPort } from "../../src/features/clipboard";
@@ -27,7 +27,7 @@ export function clipboardBars(): Element[] {
 
 interface HarnessOptions {
   magnet?: ClipboardMagnetHit | null;
-  share?: ClipboardShareHit | null;
+  share?: ClipPopupShare | null;
   pending?: ClipboardMagnetHit[];
   subscribeExternalMagnet?: (onReceived: () => void) => () => void;
   subscribeOpenCreate?: (onHits: (hits: ClipboardMagnetHit[]) => void) => () => void;

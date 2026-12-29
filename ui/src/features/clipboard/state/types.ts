@@ -1,8 +1,8 @@
-import type { ClipboardMagnetHit, ClipboardShareHit } from "../../../domain/clipboard";
+import type { ClipPopupShare, ClipboardMagnetHit } from "../../../domain/clipboard";
 import type { CloudAdmissionItem } from "../../../domain/cloud";
 import type { LinkPreviewPort } from "../hooks/useLinkPreview";
 
-export type { ClipboardMagnetHit, ClipboardShareHit };
+export type { ClipPopupShare, ClipboardMagnetHit };
 
 export interface ClipboardCreateLine {
   index: number;
@@ -24,7 +24,7 @@ export interface ClipboardCreatePort extends LinkPreviewPort {
 }
 
 export interface ClipboardPort {
-  readShare(input: { expectedSessionId: string }): Promise<ClipboardShareHit | null>;
+  readShare(input: { expectedSessionId: string }): Promise<ClipPopupShare | null>;
   /** CLD-LINK-1d: focus-triggered supported cloud-link detection over clipboard text. */
   detectMagnet(input: { expectedSessionId: string }): Promise<ClipboardMagnetHit | null>;
   /** MAG-1c: pop one magnet handed over by the OS (`magnet:` protocol). */
@@ -38,4 +38,10 @@ export interface ClipboardPort {
   subscribeLinkHit?(onHit: (hit: ClipboardMagnetHit) => void): () => void;
   /** R-CLD2: summary 「在主窗口查看」 prefills the create dialog with these grants. */
   subscribeOpenCreate?(onHits: (hits: ClipboardMagnetHit[]) => void): () => void;
+  /** LC-115 R1: the Rust detector hands a share hit to a focused workspace. */
+  subscribeShareHit?(onHit: (hit: ClipPopupShare) => void): () => void;
+  /** LC-115: popup 「查看文件」 hands the share code and passcode to the workspace. */
+  subscribeOpenShare?(onOpen: (input: { shareCode: string; passcode: string | null }) => void): () => void;
+  /** LC-115: popup 「查看文件夹」 opens the folder in the workspace. */
+  subscribeOpenFolder?(onOpen: (input: { folderId: string | null; folderName: string }) => void): () => void;
 }

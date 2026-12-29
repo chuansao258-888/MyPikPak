@@ -1,6 +1,6 @@
 import type { AccountPort } from "../features/account";
 import type { ArchivePort } from "../features/archive";
-import type { ClipboardPort } from "../features/clipboard";
+import type { ClipShareCardPort, ClipboardPort } from "../features/clipboard";
 import type { CloudPort } from "../features/cloud-downloads";
 import type { CollectionsPort } from "../domain/collections";
 import type { LibraryPort } from "../domain/library";
@@ -50,6 +50,8 @@ export interface AppProps {
   windowClosePort?: WindowClosePort;
   settingsPort?: SettingsPort;
   clipboardPort?: ClipboardPort;
+  /** LC-115: optional override for the in-page clipboard share card IPC port. */
+  clipSharePort?: ClipShareCardPort;
   accountPort?: AccountPort;
   tarNameManagedByServer?: boolean;
   historyPort?: HistoryPort;

@@ -272,6 +272,10 @@
   margin: var(--space-18) var(--space-24) 0;
 }
 
+.mp-clipboard-share-passcode {
+  margin: var(--space-12) var(--space-24) 0;
+}
+
 .mp-clipboard-card-actions > .mp-btn {
   flex: 1 1 0;
   min-width: 0;
@@ -302,11 +306,13 @@
   margin-left: auto;
 }
 
-.mp-clipboard-magnet-dialog .mp-clipboard-target--plain {
+.mp-clipboard-magnet-dialog .mp-clipboard-target--plain,
+.mp-clipboard-share-dialog .mp-clipboard-target--plain {
   margin-bottom: var(--space-20);
 }
 
-.mp-clipboard-magnet-dialog .mp-clipboard-card-actions:last-child {
+.mp-clipboard-magnet-dialog .mp-clipboard-card-actions:last-child,
+.mp-clipboard-share-dialog .mp-clipboard-card-actions:last-child {
   margin-bottom: var(--space-20);
 }
 

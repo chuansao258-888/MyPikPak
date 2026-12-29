@@ -11,8 +11,10 @@ import { zhCN } from "../../../locales/zh-CN";
 import type { PickerFolder } from "../../../components";
 import type { ClipboardCreatePort } from "../state/types";
 import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
+import { ClipboardShareCard, type ClipShareCardPort } from "./ClipboardShareCard";
 import { ClipboardTargetPicker } from "./ClipboardTargetPicker";
 import { ClipboardTargetRow } from "./ClipboardTargetRow";
+import { useAutoCloseCountdown } from "../hooks/useAutoCloseCountdown";
 import { useLinkPreview } from "../hooks/useLinkPreview";
 
 const labels = zhCN.clipboard;
@@ -36,6 +38,10 @@ export interface ClipPopupViewProps {
   onClose: () => void;
   /** R-CLD2「在主窗口查看」: raise the workspace and prefill its create dialog. */
   onOpenMain?: () => void;
+  /** LC-115: share-card port used when `payload.share` is present. */
+  sharePort?: ClipShareCardPort;
+  /** LC-115: popup 「查看文件夹」 raises the workspace and opens the saved folder. */
+  onOpenFolder?: (folderId: string | null, folderName: string) => void;
   listFolders?: (input: {
     parentId: string | null;
     cursor?: string | null;
@@ -63,6 +69,8 @@ export function ClipPopupView({
   onTargetChange,
   onClose,
   onOpenMain,
+  sharePort,
+  onOpenFolder,
   listFolders,
   autoSubmitOnOpen = AUTO_SUBMIT_ON_OPEN,
   closeDelayMs = 4_000,
@@ -73,7 +81,6 @@ export function ClipPopupView({
   const [failed, setFailed] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [choosingTarget, setChoosingTarget] = useState(false);
-  const [countdown, setCountdown] = useState(0);
   const mounted = useRef(true);
   const requestSeq = useRef(0);
   mounted.current = true;
@@ -149,16 +156,7 @@ export function ClipPopupView({
 
   const succeeded = phase === "result" && !failed;
   const submitting = phase === "submitting";
-  useEffect(() => {
-    if (!succeeded) return;
-    setCountdown(Math.max(1, Math.ceil(closeDelayMs / 1000)));
-    const tick = window.setInterval(() => setCountdown((value) => Math.max(0, value - 1)), 1_000);
-    const timer = window.setTimeout(() => { if (mounted.current) dismiss(); }, closeDelayMs);
-    return () => {
-      window.clearInterval(tick);
-      window.clearTimeout(timer);
-    };
-  }, [succeeded, closeDelayMs, dismiss]);
+  const shownCountdown = useAutoCloseCountdown(succeeded, closeDelayMs, dismiss);
 
   const removeItem = (grantId: string) => {
     const next = items.filter((item) => item.grantId !== grantId);
@@ -175,9 +173,30 @@ export function ClipPopupView({
     : succeeded
       ? labels.popupAddedTitle
       : labels.popupTitle;
-  const shownCountdown = countdown > 0
-    ? countdown
-    : Math.max(1, Math.ceil(closeDelayMs / 1000));
+
+  if (payload.share && sharePort) {
+    return (
+      <section className="mp-clip-popup mp-clip-popup--link" aria-label={labels.shareTitle}>
+        <ClipboardShareCard
+          key={payload.share.grantId}
+          share={payload.share}
+          sessionId={sessionId}
+          port={sharePort}
+          listFolders={listFolders}
+          onClose={dismiss}
+          onOpenFolder={(folderId, folderName) => {
+            onOpenFolder?.(folderId, folderName);
+            dismiss();
+          }}
+          onViewFiles={dismiss}
+          draggable
+          pickerVariant="sheet"
+          autoClose
+          closeDelayMs={closeDelayMs}
+        />
+      </section>
+    );
+  }
 
   return (
     <section
@@ -269,7 +288,7 @@ export function ClipPopupView({
           {failed ? <InlineNotice tone="error" message={reason ? labels.popupFailedWithReason(reason) : labels.popupFailed} /> : null}
 
           <div className="mp-clipboard-dialog-actions">
-            {succeeded ? <span className="mp-clip-popup-countdown" role="status">{labels.popupCountdown(countdown)}</span> : null}
+            {succeeded ? <span className="mp-clip-popup-countdown" role="status">{labels.popupCountdown(shownCountdown)}</span> : null}
             {phase === "confirm" ? (
               <>
                 <Button variant="primary" className="mp-clip-popup-add-all" pending={submitting} onClick={() => { void submit(); }}>

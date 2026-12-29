@@ -8,6 +8,8 @@ const labels = zhCN.clipboard;
 
 export interface ClipboardTargetRowProps {
   target: CloudTarget;
+  /** LC-115: overrides the default 「云下载位置」 label (e.g. 「保存位置」). */
+  label?: string;
   canChoose: boolean;
   onChoose: () => void;
   /** LNK-3: the popup/in-page card uses the plain inline row; the summary keeps the old boxed row. */
@@ -19,6 +21,7 @@ export interface ClipboardTargetRowProps {
 /** CLIP-3c: shared destination row for the magnet dialog and the popup window. */
 export function ClipboardTargetRow({
   target,
+  label = labels.targetFolder,
   canChoose,
   onChoose,
   variant = "boxed",
@@ -26,7 +29,7 @@ export function ClipboardTargetRow({
 }: ClipboardTargetRowProps) {
   return (
     <div className={`mp-clipboard-target${variant === "plain" ? " mp-clipboard-target--plain" : ""}`}>
-      <span className="mp-clipboard-target-label">{labels.targetFolder}</span>
+      <span className="mp-clipboard-target-label">{label}</span>
       <Truncate text={target.name} className="mp-clipboard-target-name" />
       {canChoose ? (
         <Button variant="ghost" size="sm" className="mp-clipboard-target-pick"

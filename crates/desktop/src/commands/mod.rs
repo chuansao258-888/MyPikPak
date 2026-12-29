@@ -7,6 +7,7 @@
 pub mod account;
 pub mod archive;
 pub mod capability;
+pub mod clip_share;
 pub mod cloud;
 pub mod collections;
 pub mod diagnostics;

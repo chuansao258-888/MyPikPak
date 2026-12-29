@@ -11,8 +11,8 @@ async function signIn(page: Page, shareMode = "") {
 
 async function openShareDialog(page: Page) {
   await page.getByRole("textbox", { name: "搜索云盘文件、文件夹" }).click();
-  await page.getByRole("button", { name: "查看分享码" }).click();
-  const dialog = page.getByRole("dialog", { name: "查看分享码" });
+  await page.getByRole("button", { name: "打开分享" }).click();
+  const dialog = page.getByRole("dialog", { name: "打开分享" });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -21,7 +21,9 @@ test("the share-code entry is separate and states it never receives the search k
   await signIn(page);
   await page.getByRole("textbox", { name: "搜索云盘文件、文件夹" }).fill("海边");
   const dialog = await openShareDialog(page);
-  await expect(dialog.getByText("分享码使用独立入口，不会把当前搜索词自动提交。")).toBeVisible();
+  // LC-115 R5: both fields stand there at once, and neither holds the search keyword.
+  await expect(dialog.getByLabel("分享链接或分享码")).toHaveValue("");
+  await expect(dialog.getByLabel("提取码")).toHaveValue("");
   // AC-02: opening the entry itself resolves nothing yet.
   expect(await page.evaluate(() => window.previewShareCalls?.resolve ?? 0)).toBe(0);
 });
@@ -41,7 +43,7 @@ test("passcode_required unlocks inside the same dialog before routing", async ({
   const dialog = await openShareDialog(page);
   await dialog.getByLabel("分享码").fill("DEMO-PASS");
   await dialog.getByRole("button", { name: "查看分享" }).click();
-  await expect(dialog.getByText("该分享需要提取码。")).toBeVisible();
+  await expect(dialog.getByText("该分享需要提取码")).toBeVisible();
   const passcode = dialog.getByLabel("提取码");
   await expect(passcode).toBeVisible();
   await passcode.fill("2468");

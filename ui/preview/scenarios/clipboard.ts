@@ -1,13 +1,14 @@
-import type {
-  ClipboardMagnetHit,
-  ClipboardShareHit,
+import {
+  PACK_FROM_SHARED_NAME,
+  type ClipPopupShare,
+  type ClipboardMagnetHit,
 } from "../../src/domain/clipboard";
-import type { ClipboardPort } from "../../src/features/clipboard";
+import type { ClipShareCardPort, ClipboardPort } from "../../src/features/clipboard";
 
-/** CLIP-1 e2e fixture: synthetic share hit (example hosts only, SEC-01). */
-export const CLIP1_PREVIEW_SHARE_HIT: ClipboardShareHit = {
-  url: "https://mypikpak.com/s/CLIP1DEMO0000000000A",
-  passcode: "k7f2",
+/** CLIP-1 / LC-115 e2e fixture: synthetic share grant reference (no raw code or passcode). */
+export const CLIP1_PREVIEW_SHARE_HIT: ClipPopupShare = {
+  grantId: "preview-clip1-share-grant",
+  hasPasscode: false,
 };
 
 /** CLIP-2c e2e fixture: synthetic magnet hit (grant id only, no real URI). */
@@ -43,9 +44,69 @@ export const CLIP2_PREVIEW_LONG_HIT: ClipboardMagnetHit = {
 };
 
 export interface PreviewClipboardFixture {
-  share?: ClipboardShareHit | null;
+  share?: ClipPopupShare | null;
   magnet?: ClipboardMagnetHit | null;
   pending?: ClipboardMagnetHit[];
+}
+
+export const SHARE_PREVIEW_KINDS = new Set([
+  "share",
+  "share-pass",
+  "share-saved",
+  "share-gone",
+  "share-error",
+  "share-partial",
+  "share-unknown",
+]);
+
+export function createSyntheticClipSharePort(kind = "share"): ClipShareCardPort {
+  return {
+    async openShare() {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      if (kind === "share-pass") return { status: "passcode_required" };
+      if (kind === "share-gone") return { status: "unavailable", reason: "expired" };
+      if (kind === "share-error") {
+        throw { code: "network_failed", messageKey: "share.resolve_failed", retry: "manual" };
+      }
+      return { status: "ok", title: "夏日旅行", itemCount: 128, sizeBytes: 2_469_606_195 };
+    },
+    async saveShare(input) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (kind === "share-pass" && input.passcode !== "k7f2") {
+        throw { code: "passcode_invalid", messageKey: "share.passcode_invalid", retry: "manual" };
+      }
+      if (kind === "share-unknown") {
+        throw { code: "outcome_unknown", messageKey: "share.mutation_unknown", retry: "reconcile" };
+      }
+      if (kind === "share-partial") {
+        return {
+          savedCount: 2,
+          failedCount: 1,
+          unknownCount: 0,
+          firstFailureCode: "drive_space_full",
+          targetPathLabel: input.stayInShared ? PACK_FROM_SHARED_NAME : "旅行视频",
+          landedFolder: input.stayInShared
+            ? { id: "preview-pack-shared", name: PACK_FROM_SHARED_NAME }
+            : { id: input.targetFolderId, name: "旅行视频" },
+          moveFailed: false,
+        };
+      }
+      return {
+        savedCount: 128,
+        failedCount: 0,
+        unknownCount: 0,
+        firstFailureCode: null,
+        targetPathLabel: input.stayInShared ? PACK_FROM_SHARED_NAME : "旅行视频",
+        landedFolder: input.stayInShared
+          ? { id: "preview-pack-shared", name: PACK_FROM_SHARED_NAME }
+          : { id: input.targetFolderId, name: "旅行视频" },
+        moveFailed: false,
+      };
+    },
+    async viewShare() {
+      return undefined;
+    },
+  };
 }
 
 export function createSyntheticClipboardPort(fixture: PreviewClipboardFixture): ClipboardPort {
@@ -53,6 +114,12 @@ export function createSyntheticClipboardPort(fixture: PreviewClipboardFixture): 
   return {
     async readShare() {
       return fixture.share ?? null;
+    },
+    subscribeShareHit(onHit) {
+      if (!fixture.share) return () => undefined;
+      const hit = fixture.share;
+      const timer = setTimeout(() => onHit(hit), 0);
+      return () => clearTimeout(timer);
     },
     async detectMagnet() {
       return fixture.magnet ?? null;

@@ -144,6 +144,10 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::cloud::read::cloud_take_pending_magnet::<tauri::Wry>,
             crate::commands::cloud::popup::clip_popup_payload::<tauri::Wry>,
             crate::commands::cloud::popup::clip_popup_open_main::<tauri::Wry>,
+            crate::commands::cloud::popup::clip_popup_open_folder::<tauri::Wry>,
+            crate::commands::clip_share::clip_share_open::<tauri::Wry>,
+            crate::commands::clip_share::clip_share_save::<tauri::Wry>,
+            crate::commands::clip_share::clip_share_view::<tauri::Wry>,
             crate::commands::cloud::preview::cloud_link_preview::<tauri::Wry>,
             crate::commands::cloud::read::cloud_precheck_links::<tauri::Wry>,
             crate::commands::cloud::write::cloud_create_tasks::<tauri::Wry>,
@@ -231,6 +235,9 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         .typ::<crate::ipc::dto::library::LibraryOrganizeProgressDto>()
         .typ::<crate::ipc::dto::library::LibraryChangedDto>()
         .typ::<crate::commands::cloud::popup::ClipPopupPayloadDto>()
+        .typ::<crate::commands::cloud::popup::ClipPopupOpenFolderEventDto>()
+        .typ::<crate::ipc::dto::ClipPopupShareDto>()
+        .typ::<crate::commands::clip_share::ClipShareOpenEventDto>()
         .typ::<crate::ipc::dto::CloseRequestedEventDto>()
         .typ::<crate::ipc::dto::UploadDragEventDto>()
         .typ::<crate::ipc::dto::UploadDroppedEventDto>()

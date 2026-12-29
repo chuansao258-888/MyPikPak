@@ -3,13 +3,13 @@ use mypikpak_domain::{drive::BatchItemResult, error::DomainError};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-pub(super) fn required_nullable<'de, D: serde::Deserializer<'de>>(
+pub(crate) fn required_nullable<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     Option::<String>::deserialize(deserializer)
 }
 
-pub(super) fn safe_integer(value: u64) -> Result<u64, DomainError> {
+pub(crate) fn safe_integer(value: u64) -> Result<u64, DomainError> {
     (value <= 9_007_199_254_740_991)
         .then_some(value)
         .ok_or(DomainError::DriveInvalidResponse)

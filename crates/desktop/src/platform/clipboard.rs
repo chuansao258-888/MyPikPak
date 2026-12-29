@@ -1,5 +1,23 @@
+use std::sync::atomic::{AtomicU32, Ordering};
 #[cfg(windows)]
 use std::sync::{Mutex, MutexGuard, OnceLock};
+
+/// LC-115 R3: sequence number recorded after this app writes clipboard text.
+/// Zero means none (Win32 clipboard sequence numbers start at 1).
+static LAST_OWN_SEQUENCE: AtomicU32 = AtomicU32::new(0);
+
+/// Records the clipboard sequence number produced by this app's own write.
+pub fn record_own_sequence(sequence: u32) {
+    if sequence != 0 {
+        LAST_OWN_SEQUENCE.store(sequence, Ordering::Release);
+    }
+}
+
+/// Returns the sequence number of this app's last clipboard write, if any.
+pub fn last_own_sequence() -> Option<u32> {
+    let sequence = LAST_OWN_SEQUENCE.load(Ordering::Acquire);
+    (sequence != 0).then_some(sequence)
+}
 
 /// CLIP-WIN-2: Win32 clipboard access is process-wide exclusive. Every
 /// `OpenClipboard`..`CloseClipboard` section runs under this lock, so the
@@ -79,7 +97,11 @@ fn write_with_owner(owner: windows_sys::Win32::Foundation::HWND, text: &str) -> 
         }
         let copied = EmptyClipboard() != 0 && !SetClipboardData(CF_UNICODETEXT, data).is_null();
         CloseClipboard();
-        if !copied {
+        if copied {
+            if let Some(sequence) = sequence_number() {
+                record_own_sequence(sequence);
+            }
+        } else {
             GlobalFree(data);
         }
         copied

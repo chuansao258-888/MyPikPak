@@ -28,9 +28,11 @@ import {
   CLIP2_PREVIEW_LONG_HIT,
   CLD_LINK_PREVIEW_ED2K_HIT,
   MAG1_PREVIEW_PENDING_HIT,
+  SHARE_PREVIEW_KINDS,
   createSyntheticClipboardPort,
+  createSyntheticClipSharePort,
 } from "../clipboard";
-import type { ClipboardPort } from "../../../src/features/clipboard";
+import type { ClipShareCardPort, ClipboardPort } from "../../../src/features/clipboard";
 import type { SettingsPort } from "../../../src/features/settings";
 import { createSyntheticAccountPort, type PreviewAccountQuotaHandle } from "../account";
 import type { AccountPort } from "../../../src/features/account";
@@ -72,6 +74,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   canReconcileCloud: boolean;
   canRemoveCloud: boolean;
   archivePort?: ArchivePort;
+  clipboardPort?: ClipboardPort;
+  clipSharePort?: ClipShareCardPort;
   canArchive: boolean;
   canExtractArchive: boolean;
   searchPort?: SearchPort;
@@ -437,16 +441,22 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     wrapFirstCall(cloudPort, "createTarPack", { delayMs: options.tarDelayMs });
     wrapFirstCall(cloudPort, "unpackTar", { delayMs: options.tarDelayMs });
   }
-  const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
+  const hasClipboardShare = SHARE_PREVIEW_KINDS.has(options.clipboardShare ?? "");
+  const clipboardPort: ClipboardPort | undefined = hasClipboardShare
     || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k"
     || options.clipboardMagnet === "pending" || options.clipboardMagnet === "long"
     ? createSyntheticClipboardPort({
-      share: options.clipboardShare === "share" ? CLIP1_PREVIEW_SHARE_HIT : null,
+      share: hasClipboardShare
+        ? { ...CLIP1_PREVIEW_SHARE_HIT, hasPasscode: options.clipboardShare === "share-pass" }
+        : null,
       magnet: options.clipboardMagnet === "magnet" ? CLIP2_PREVIEW_MAGNET_HIT
         : options.clipboardMagnet === "ed2k" ? CLD_LINK_PREVIEW_ED2K_HIT
           : options.clipboardMagnet === "long" ? CLIP2_PREVIEW_LONG_HIT : null,
       pending: options.clipboardMagnet === "pending" ? [MAG1_PREVIEW_PENDING_HIT] : [],
     })
+    : undefined;
+  const clipSharePort: ClipShareCardPort | undefined = hasClipboardShare
+    ? createSyntheticClipSharePort(options.clipboardShare)
     : undefined;
   const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor, { emptyFolder: options.archiveEmpty }) : undefined;
   if (archivePort) {
@@ -519,6 +529,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     ...(uploadPorts ?? {}),
     ...(cloudPort ? { cloudPort } : {}),
     ...(clipboardPort ? { clipboardPort } : {}),
+    ...(clipSharePort ? { clipSharePort } : {}),
     canCreateCloud: Boolean(cloudPort),
     canListCloud: Boolean(cloudPort),
     canReconcileCloud: Boolean(cloudPort),

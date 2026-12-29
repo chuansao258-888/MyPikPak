@@ -466,6 +466,8 @@ export function PreviewHost() {
         canReconcileCloud={ports.canReconcileCloud}
         canRemoveCloud={ports.canRemoveCloud}
         archivePort={ports.archivePort}
+        clipboardPort={ports.clipboardPort}
+        clipSharePort={ports.clipSharePort}
         canArchive={ports.canArchive}
         canExtractArchive={ports.canExtractArchive}
         sharePort={shareLifecycle || m7a || m7b || scenario === "showcase" ? share.port : undefined}

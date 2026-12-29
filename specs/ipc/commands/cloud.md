@@ -1,6 +1,6 @@
 # Cloud download
 
-All commands accept a single `input` object and require the real `workspace` WebView; the framework ACL and `access::require_window` reject `login` and third windows. Every command re-reads the committed session and rejects a mismatched `expectedSessionId` with `session_changed` before touching the ledger or provider. CLD-POP-4 (R-CLD4) adds two popup commands and opens exactly three workspace commands to the `clip-popup-*` label family: `cloud_create_tasks`, `drive_list_folders`, and `cloud_link_preview` (plus `session_get`/`capability_get`); no other command accepts a popup label.
+All commands accept a single `input` object and require the real `workspace` WebView; the framework ACL and `access::require_window` reject `login` and third windows. Every command re-reads the committed session and rejects a mismatched `expectedSessionId` with `session_changed` before touching the ledger or provider. CLD-POP-4 (R-CLD4) adds two popup commands and opens `cloud_create_tasks`, `drive_list_folders`, `cloud_link_preview`, and (LC-115) `clip_share_open`, `clip_share_save`, `clip_share_view` to the `clip-popup-*` label family (plus `session_get`/`capability_get`); no other command accepts a popup label.
 
 Cloud task data is never mirrored locally: the provider is the only authority for task lists, and the `cloud_operation_ledger` in `0002` only records submission receipts. Submissions write a `pending` ledger row before the provider call, and every provider round trip is fenced by the session epoch so a late reply after a session switch commits nothing.
 
@@ -8,6 +8,7 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 | --- | --- | --- | --- |
 | `cloud_pick_torrent` | `expectedSessionId` | `{cancelled:true}` or `{cancelled:false, grantId, displayName}` | `cloud.task.create` |
 | `cloud_read_clipboard_magnet` | `expectedSessionId` | `{found, grantId, displayHint}`; `found:false` has null fields | `cloud.task.create` |
+| `cloud_read_clipboard_share` | `expectedSessionId` | `null` or `{grantId, hasPasscode}` (LC-115 grant reference; code/passcode stay in host memory) | `share.resolve` |
 | `cloud_detect_clipboard_magnet` | `expectedSessionId` | `null` or `{kind, grantId, fingerprint, displayName}`; `kind` is `magnet`, `ed2k`, `thunder`, or `ftp` | `cloud.task.create` |
 | `cloud_precheck_links` | `lines:[{index,text}]`, `torrents:[{index,grantId}]` | `LineCheck[]` | `cloud.task.create` |
 | `cloud_create_tasks` | `requestId`, required nullable `targetFolderId`, `lines` | `CloudAdmission[]` | `cloud.task.create` |
@@ -20,8 +21,12 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 | `cloud_set_polling` | `enabled` | `{enabled}` | `cloud.task.list` |
 | `cloud_remove_task` | `taskId` | `{removed:true}` | `cloud.task.remove` |
 | `cloud_link_preview` | `expectedSessionId`, `grantId` | `{preview, resourceStatus}`; `preview:null` when off/unavailable | `cloud.resource.status` |
-| `clip_popup_payload` | — | `{sessionId, summary, items:[{kind, grantId, fingerprint, displayName}]}` | popup label only |
+| `clip_popup_payload` | — | `{sessionId, summary, items:[{kind, grantId, fingerprint, displayName}], share:{grantId, hasPasscode}\|null}` | popup label only |
 | `clip_popup_open_main` | — | `()`; raises the workspace and emits `clipboard://open-create` | popup label only |
+| `clip_popup_open_folder` | `folderId` (nullable), `folderName` | `()`; raises the workspace and emits `clipboard://open-folder` | popup label only |
+| `clip_share_open` | `expectedSessionId`, `grantId`, optional `passcode` | `{status:"ok", title, itemCount, sizeBytes}` \| `{status:"passcode_required"}` \| `{status:"unavailable", reason}` | workspace or popup label |
+| `clip_share_save` | `expectedSessionId`, `grantId`, optional `passcode`, required nullable `targetFolderId`, `stayInShared`, `requestId` | same `ShareSavedDto` as `share_save` | workspace or popup label |
+| `clip_share_view` | `expectedSessionId`, `grantId` | `()`; reissues the grant to `workspace`, raises it, and emits `clipboard://open-share` `{shareCode, passcode}` to `workspace` only | workspace or popup label |
 
 ## Link preview before saving (CLD-PV)
 

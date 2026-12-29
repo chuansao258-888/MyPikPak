@@ -55,8 +55,6 @@ interface SearchShellProps {
     onBack: () => void;
   }) => ReactNode;
   onExternalShareChange?: (open: boolean) => void;
-  /** CLIP-1b: a new object opens 查看分享码 prefilled (转存 from the clipboard bar). */
-  clipboardSharePrefill?: { code: string; passcode: string | null } | null;
   children?: ReactNode;
 }
 
@@ -96,7 +94,6 @@ export function SearchShell({
   displayModes,
   renderExternalShare,
   onExternalShareChange,
-  clipboardSharePrefill,
   children,
 }: SearchShellProps) {
   const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
@@ -119,13 +116,14 @@ export function SearchShell({
     onExternalShareChange?.(hasExternalShare);
   }, [hasExternalShare, onExternalShareChange]);
 
-  // SHR-UI-R2: the share detail's 查看分享文件 link enters the existing ExternalSharePage resolve flow.
+  // SHR-UI-R2 & LC-115: open ExternalSharePage from a share detail URL or a
+  // popup handover (`{ code, passcode }`).
   useEffect(() => {
     const openExternalShare = (event: Event) => {
       if (!shareResolve) return;
-      const shareUrl = (event as CustomEvent<{ shareUrl?: string }>).detail?.shareUrl;
-      const code = shareUrl ? shareCodeFromMatchedUrl(shareUrl) : null;
-      if (code) workspace.acceptShareCode(code, null);
+      const detail = (event as CustomEvent<{ shareUrl?: string; code?: string; passcode?: string | null }>).detail;
+      const code = detail?.code ?? (detail?.shareUrl ? shareCodeFromMatchedUrl(detail.shareUrl) : null);
+      if (code) workspace.acceptShareCode(code, detail?.passcode ?? null);
     };
     window.addEventListener(OPEN_EXTERNAL_SHARE_EVENT, openExternalShare);
     return () => window.removeEventListener(OPEN_EXTERNAL_SHARE_EVENT, openExternalShare);
@@ -134,11 +132,6 @@ export function SearchShell({
   useLayoutEffect(() => {
     setToolbarHost(document.getElementById("mp-search-toolbar-slot"));
   }, []);
-
-  useEffect(() => {
-    if (!shareResolve || !clipboardSharePrefill) return;
-    workspace.setShareCodeDialog({ origin: null, prefill: clipboardSharePrefill });
-  }, [clipboardSharePrefill]);
 
   const toolbar = searchPort ? (
     <SearchToolbarField
@@ -230,7 +223,6 @@ export function SearchShell({
         sessionId={sessionId}
         resolve={shareResolve}
         originElement={workspace.shareCodeDialog?.origin ?? null}
-        prefill={workspace.shareCodeDialog?.prefill ?? null}
         onClose={() => workspace.setShareCodeDialog(null)}
         onValid={workspace.acceptShareCode}
         onSessionChanged={onSessionChanged}

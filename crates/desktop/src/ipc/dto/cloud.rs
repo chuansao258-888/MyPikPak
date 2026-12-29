@@ -648,6 +648,24 @@ impl From<crate::wiring::ClipboardMagnetHit> for ClipboardMagnetHitDto {
     }
 }
 
+/// LC-115: safe share hit reference sent to a popup or the workspace. Neither
+/// the share code nor the passcode is included.
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPopupShareDto {
+    pub grant_id: String,
+    pub has_passcode: bool,
+}
+
+impl From<crate::wiring::clip_popup::ClipPopupShare> for ClipPopupShareDto {
+    fn from(value: crate::wiring::clip_popup::ClipPopupShare) -> Self {
+        Self {
+            grant_id: value.grant_id,
+            has_passcode: value.has_passcode,
+        }
+    }
+}
+
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudLinkPreviewInput {

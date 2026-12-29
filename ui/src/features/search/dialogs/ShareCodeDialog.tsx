@@ -1,21 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { Button, Dialog, FormField } from "../../../components";
+import { parseSharePaste } from "../../../domain/clipboard";
 import { parseDrivePortError, type DrivePortError } from "../../files";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ShareResolveOutcome } from "../state/types";
-
-export interface ShareCodePrefill {
-  code: string;
-  passcode: string | null;
-}
 
 export interface ShareCodeDialogProps {
   open: boolean;
   sessionId: string;
   resolve(input: { shareCode: string; passcode?: string | null; expectedSessionId: string }): Promise<ShareResolveOutcome>;
   originElement: HTMLElement | null;
-  /** CLIP-1b: clipboard share detection prefill (code + passcode fields). */
-  prefill?: ShareCodePrefill | null;
   onClose(): void;
   /** Valid code: the dialog closes and the shell routes to the M6 155 preview. */
   onValid(code: string, passcode: string | null): void;
@@ -23,49 +17,72 @@ export interface ShareCodeDialogProps {
 }
 
 /**
- * 100/249 · 查看分享码 (M7-D03): a physically separate entry. Normal search
- * never reaches ShareService; invalid or expired codes keep the draft in
- * place and never route; `passcode_required` unlocks inside this dialog.
+ * 100/249 · 打开分享 (M7-D03, LC-115 R5): a physically separate entry with both
+ * share code/link and optional passcode fields visible from the start.
  */
 export function ShareCodeDialog({
   open,
   sessionId,
   resolve,
   originElement,
-  prefill,
   onClose,
   onValid,
   onSessionChanged,
 }: ShareCodeDialogProps) {
   const [code, setCode] = useState("");
   const [passcode, setPasscode] = useState("");
-  const [needsPasscode, setNeedsPasscode] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [passcodeError, setPasscodeError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const scope = useRef(0);
+  const passcodeInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     scope.current += 1;
-    setCode(prefill?.code ?? "");
-    setPasscode(prefill?.passcode ?? "");
-    setNeedsPasscode(Boolean(prefill?.passcode));
+    setCode("");
+    setPasscode("");
     setCodeError(null);
     setPasscodeError(null);
     setBusy(false);
     running.current = false;
-  }, [open, prefill]);
+  }, [open]);
+
+  const applyPastedShare = (text: string): boolean => {
+    const parsed = parseSharePaste(text, zhCN.clipboard.sharePasscodeLabels);
+    if (!parsed) return false;
+    setCode(parsed.code);
+    if (codeError) setCodeError(null);
+    if (parsed.passcode) {
+      setPasscode(parsed.passcode);
+      if (passcodeError) setPasscodeError(null);
+    }
+    return true;
+  };
+
+  const handleCodePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const text = event.clipboardData?.getData("text");
+    if (!text) return;
+    if (applyPastedShare(text)) {
+      event.preventDefault();
+    }
+  };
+
+  const handleCodeChange = (value: string) => {
+    if (applyPastedShare(value)) return;
+    setCode(value);
+    if (codeError) setCodeError(null);
+  };
 
   const submit = async () => {
     if (running.current) return;
     const trimmed = code.trim();
     if (!trimmed) {
-      setNeedsPasscode(false);
       setCodeError(zhCN.search.shareCodeRequired);
       return;
     }
+    const trimmedPasscode = passcode.trim() || null;
     const expected = scope.current;
     running.current = true;
     setBusy(true);
@@ -74,23 +91,22 @@ export function ShareCodeDialog({
     try {
       const value = await resolve({
         shareCode: trimmed,
-        passcode: passcode.trim() || null,
+        passcode: trimmedPasscode,
         expectedSessionId: sessionId,
       });
       if (scope.current !== expected || !open) return;
       if (value.status === "ok") {
-        onValid(value.shareCode ?? trimmed, passcode.trim() || null);
+        onValid(value.shareCode ?? trimmed, trimmedPasscode);
         return;
       }
       if (value.status === "passcode_required") {
         // LC-25: a pasted link is answered with the normalized share code; keep it for the retry.
         if (value.shareCode) setCode(value.shareCode);
-        setNeedsPasscode(true);
         setPasscodeError(zhCN.search.sharePasscodeRequired);
+        passcodeInputRef.current?.focus();
         return;
       }
       // Invalid/expired/revoked/not_found: field-level error, draft kept, no routing.
-      setNeedsPasscode(false);
       setCodeError(zhCN.search.shareCodeUnavailable);
     } catch (raw) {
       if (scope.current !== expected || !open) return;
@@ -101,6 +117,7 @@ export function ShareCodeDialog({
       }
       if (error.code === "passcode_invalid") {
         setPasscodeError(zhCN.search.sharePasscodeInvalid);
+        passcodeInputRef.current?.focus();
         return;
       }
       setCodeError(zhCN.search.shareCodeUnavailable);
@@ -119,27 +136,27 @@ export function ShareCodeDialog({
         <h2 id="mp-share-code-title">{zhCN.search.shareCodeTitle}</h2>
       </header>
       <div className="mp-dialog-body">
-        <p className="mp-dialog-desc">{zhCN.search.shareCodeDescription}</p>
         <FormField
           label={zhCN.search.shareCodeField}
           value={code}
           error={codeError}
-          onChange={(value) => {
-            setCode(value);
-            if (codeError) setCodeError(null);
-          }}
+          autoFocus
+          onPaste={handleCodePaste}
+          onChange={handleCodeChange}
+          onEnter={() => { void submit(); }}
         />
-        {needsPasscode ? (
-          <FormField
-            label={zhCN.search.sharePasscodeField}
-            value={passcode}
-            error={passcodeError}
-            onChange={(value) => {
-              setPasscode(value);
-              if (passcodeError) setPasscodeError(null);
-            }}
-          />
-        ) : null}
+        <FormField
+          label={zhCN.search.sharePasscodeField}
+          value={passcode}
+          placeholder={zhCN.search.sharePasscodePlaceholder}
+          error={passcodeError}
+          inputRef={passcodeInputRef}
+          onChange={(value) => {
+            setPasscode(value);
+            if (passcodeError) setPasscodeError(null);
+          }}
+          onEnter={() => { void submit(); }}
+        />
       </div>
       <footer className="mp-dialog-footer">
         <Button variant="secondary" disabled={busy} onClick={onClose}>

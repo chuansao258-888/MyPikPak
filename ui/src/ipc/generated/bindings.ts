@@ -154,12 +154,12 @@ export const commands = {
 	cloudPickTorrent: (input: CloudPickTorrentInput, options?: InvokeOptions) => __TAURI_INVOKE<TorrentPickDto_Serialize>("cloud_pick_torrent", { input }, options),
 	cloudReadClipboardMagnet: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardMagnetDto_Serialize>("cloud_read_clipboard_magnet", { input }, options),
 	/**
-	 *  CLIP-1: focus-triggered share-link detection. Reads clipboard text only
-	 *  while the `general.clipboard_share` preference is on and the focus throttle
-	 *  has elapsed; unmatched clipboard content never leaves this call and is
-	 *  never logged or persisted.
+	 *  CLIP-1 / LC-115: focus-triggered share-link detection fallback. Reads
+	 *  clipboard text only while `general.clipboard_share` is on and the focus
+	 *  throttle has elapsed. Returns a memory-only grant reference (`grantId`,
+	 *  `hasPasscode`) so the raw code and passcode never cross IPC.
 	 */
-	cloudReadClipboardShare: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardShareDto_Serialize | null>("cloud_read_clipboard_share", { input }, options),
+	cloudReadClipboardShare: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipPopupShareDto | null>("cloud_read_clipboard_share", { input }, options),
 	/**
 	 *  CLIP-2b: focus-triggered magnet detection. Reads clipboard text only while
 	 *  the `general.clipboard_magnet` preference is on and this path's own focus
@@ -177,13 +177,33 @@ export const commands = {
 	 *  CLD-POP-3/4: the popup reads its own hit data. The DTO carries only the
 	 *  kind, grant id, fingerprint and display name — never the raw link.
 	 */
-	clipPopupPayload: (options?: InvokeOptions) => __TAURI_INVOKE<ClipPopupPayloadDto>("clip_popup_payload", undefined, options),
+	clipPopupPayload: (options?: InvokeOptions) => __TAURI_INVOKE<ClipPopupPayloadDto_Serialize>("clip_popup_payload", undefined, options),
 	/**
 	 *  R-CLD2「在主窗口查看」: only this explicit action raises the main window. The
 	 *  summary's grants are re-issued bound to the workspace so its create dialog
 	 *  can prefill them; the popup itself never wakes the main window.
 	 */
 	clipPopupOpenMain: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_open_main", undefined, options),
+	/**
+	 *  LC-115: raises the main window and asks it to open the folder where a
+	 *  share was saved (`clipboard://open-folder`).
+	 */
+	clipPopupOpenFolder: (input: ClipPopupOpenFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_open_folder", { input }, options),
+	/**
+	 *  LC-115: resolves the share behind a clipboard grant. A passcode in the grant
+	 *  is used when the input supplies none; a verified passcode is kept in the grant.
+	 */
+	clipShareOpen: (input: ClipShareOpenInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ClipShareOpenDto_Serialize>("clip_share_open", { input }, options),
+	/**
+	 *  LC-115: saves every first-level item of the share behind a clipboard grant,
+	 *  sharing `save_share` with `share_save`.
+	 */
+	clipShareSave: (input: ClipShareSaveInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareSavedDto_Serialize>("clip_share_save", { input }, options),
+	/**
+	 *  LC-115: resolves the share grant, brings the main window
+	 *  forward and emits `clipboard://open-share` to `workspace` ONLY.
+	 */
+	clipShareView: (input: ClipShareViewInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_share_view", { input }, options),
 	/**
 	 *  CLD-PV-2/3 (R6/R10): one call per single-link card. The raw link stays in
 	 *  Rust; the DTO carries the sanitized preview and the CLD-09 verdict.
@@ -545,10 +565,122 @@ export type ClipPopupItemDto = {
 	displayName: string,
 };
 
-export type ClipPopupPayloadDto = {
+export type ClipPopupOpenFolderEventDto = ClipPopupOpenFolderEventDto_Serialize | ClipPopupOpenFolderEventDto_Deserialize;
+
+export type ClipPopupOpenFolderEventDto_Deserialize = {
+	folderId?: string | null,
+	folderName: string,
+};
+
+export type ClipPopupOpenFolderEventDto_Serialize = {
+	folderId: string | null,
+	folderName: string,
+};
+
+export type ClipPopupOpenFolderInputDto = ClipPopupOpenFolderInputDto_Serialize | ClipPopupOpenFolderInputDto_Deserialize;
+
+export type ClipPopupOpenFolderInputDto_Deserialize = {
+	folderId: string | null,
+	folderName: string,
+};
+
+export type ClipPopupOpenFolderInputDto_Serialize = {
+	folderId: string | null,
+	folderName: string,
+};
+
+export type ClipPopupPayloadDto = ClipPopupPayloadDto_Serialize | ClipPopupPayloadDto_Deserialize;
+
+export type ClipPopupPayloadDto_Deserialize = {
 	sessionId: string,
 	summary: boolean,
 	items: ClipPopupItemDto[],
+	share?: ClipPopupShareDto | null,
+};
+
+export type ClipPopupPayloadDto_Serialize = {
+	sessionId: string,
+	summary: boolean,
+	items: ClipPopupItemDto[],
+	share: ClipPopupShareDto | null,
+};
+
+/**
+ *  LC-115: safe share hit reference sent to a popup or the workspace. Neither
+ *  the share code nor the passcode is included.
+ */
+export type ClipPopupShareDto = {
+	grantId: string,
+	hasPasscode: boolean,
+};
+
+export type ClipShareOpenDto = ClipShareOpenDto_Serialize | ClipShareOpenDto_Deserialize;
+
+export type ClipShareOpenDto_Deserialize = { status: "ok"; title?: string | null; itemCount: number; sizeBytes?: number | null } | { status: "passcode_required" } | { status: "unavailable"; reason: ExternalUnavailableReason };
+
+export type ClipShareOpenDto_Serialize = { status: "ok"; title: string | null; itemCount: number; sizeBytes: number | null } | { status: "passcode_required" } | { status: "unavailable"; reason: ExternalUnavailableReason };
+
+/**
+ *  Emitted ONLY to `workspace` by `clip_share_view`. Deliberately without
+ *  `Debug` so neither the share code nor the passcode can be formatted to logs.
+ */
+export type ClipShareOpenEventDto = ClipShareOpenEventDto_Serialize | ClipShareOpenEventDto_Deserialize;
+
+/**
+ *  Emitted ONLY to `workspace` by `clip_share_view`. Deliberately without
+ *  `Debug` so neither the share code nor the passcode can be formatted to logs.
+ */
+export type ClipShareOpenEventDto_Deserialize = {
+	shareCode: string,
+	passcode?: string | null,
+};
+
+/**
+ *  Emitted ONLY to `workspace` by `clip_share_view`. Deliberately without
+ *  `Debug` so neither the share code nor the passcode can be formatted to logs.
+ */
+export type ClipShareOpenEventDto_Serialize = {
+	shareCode: string,
+	passcode: string | null,
+};
+
+export type ClipShareOpenInputDto = ClipShareOpenInputDto_Serialize | ClipShareOpenInputDto_Deserialize;
+
+export type ClipShareOpenInputDto_Deserialize = {
+	grantId: string,
+	passcode?: string | null,
+	expectedSessionId: string,
+};
+
+export type ClipShareOpenInputDto_Serialize = {
+	grantId: string,
+	passcode: string | null,
+	expectedSessionId: string,
+};
+
+export type ClipShareSaveInputDto = ClipShareSaveInputDto_Serialize | ClipShareSaveInputDto_Deserialize;
+
+export type ClipShareSaveInputDto_Deserialize = {
+	grantId: string,
+	passcode?: string | null,
+	targetFolderId: string | null,
+	stayInShared?: boolean,
+	requestId: string,
+	expectedSessionId: string,
+};
+
+export type ClipShareSaveInputDto_Serialize = {
+	grantId: string,
+	passcode: string | null,
+	targetFolderId: string | null,
+	stayInShared: boolean,
+	requestId: string,
+	expectedSessionId: string,
+};
+
+export type ClipShareViewInputDto = {
+	grantId: string,
+	expectedSessionId: string,
 };
 
 /**
@@ -579,30 +711,6 @@ export type ClipboardMagnetHitDto = {
 	grantId: string,
 	fingerprint: string,
 	displayName: string,
-};
-
-/**
- *  CLIP-1: normalized share link hit. Deliberately without `Debug` so the
- *  passcode cannot reach any log or diagnostic formatting (SEC-01).
- */
-export type ClipboardShareDto = ClipboardShareDto_Serialize | ClipboardShareDto_Deserialize;
-
-/**
- *  CLIP-1: normalized share link hit. Deliberately without `Debug` so the
- *  passcode cannot reach any log or diagnostic formatting (SEC-01).
- */
-export type ClipboardShareDto_Deserialize = {
-	url: string,
-	passcode?: string | null,
-};
-
-/**
- *  CLIP-1: normalized share link hit. Deliberately without `Debug` so the
- *  passcode cannot reach any log or diagnostic formatting (SEC-01).
- */
-export type ClipboardShareDto_Serialize = {
-	url: string,
-	passcode: string | null,
 };
 
 export type CloseRequestedEventDto = {

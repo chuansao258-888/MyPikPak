@@ -21,7 +21,8 @@ use mypikpak_desktop::{
     },
     wiring::{
         AppState, ClipboardMagnetHit, SearchAssembly, SettingsAssembly, TransferAssembly,
-        clip_popup::ClipboardPopupHost, settings::InMemoryPreferenceStore,
+        clip_popup::{ClipPopupShare, ClipboardPopupHost},
+        settings::InMemoryPreferenceStore,
     },
 };
 use mypikpak_domain::settings::{PreferenceKey, PreferenceScope, PreferenceValue};
@@ -52,6 +53,7 @@ struct RecordingHost {
     presence: Mutex<Option<MainPresence>>,
     hits: Mutex<Vec<ClipboardMagnetHit>>,
     open_create: Mutex<Vec<Vec<ClipboardMagnetHit>>>,
+    shares: Mutex<Vec<ClipPopupShare>>,
     popups: Mutex<Vec<(String, bool)>>,
     open_labels: Mutex<Vec<String>>,
     updated: Mutex<Vec<String>>,
@@ -93,6 +95,10 @@ impl RecordingHost {
         self.open_create.lock().unwrap().clone()
     }
 
+    fn shares(&self) -> Vec<ClipPopupShare> {
+        self.shares.lock().unwrap().clone()
+    }
+
     fn open_labels(&self) -> Vec<String> {
         self.open_labels.lock().unwrap().clone()
     }
@@ -130,6 +136,10 @@ impl ClipboardPopupHost for RecordingHost {
 
     fn emit_open_create(&self, hits: Vec<ClipboardMagnetHit>) {
         self.open_create.lock().unwrap().push(hits);
+    }
+
+    fn emit_share_hit(&self, share: ClipPopupShare) {
+        self.shares.lock().unwrap().push(share);
     }
 
     fn open_popup(&self, label: String, summary: bool) -> bool {
@@ -290,6 +300,17 @@ fn cld_pop_listener_registers_only_when_enabled() {
                 100,
             )
             .unwrap();
+        // LC-115 R1: either switch keeps the listener active, so disable both
+        // to verify zero reads when monitoring is off.
+        store
+            .put(
+                &PreferenceScope::Device,
+                PreferenceKey::GeneralClipboardShare,
+                &mypikpak_core::settings::StoredPreferenceValue::Bool(false),
+                1,
+                100,
+            )
+            .unwrap();
         let (reads, state, host) = state("cld-pop-off", store, magnet_links(1));
         assert!(state.settings.apply_persisted().await.is_empty());
         state.on_clipboard_update(T0_MS).await;
@@ -313,6 +334,16 @@ fn cld_pop_toggle_on_at_runtime_takes_effect() {
             .update(
                 &sid,
                 PreferenceKey::GeneralClipboardMagnet,
+                PreferenceValue::Bool(false),
+            )
+            .await
+            .unwrap();
+        // LC-115 R1: disable the share switch too so both switches are off.
+        state
+            .settings
+            .update(
+                &sid,
+                PreferenceKey::GeneralClipboardShare,
                 PreferenceValue::Bool(false),
             )
             .await
@@ -913,4 +944,214 @@ fn external_magnet_notice_reaches_the_workspace_only() {
         windows.push(label);
     }
     assert_eq!(windows, ["workspace"]);
+}
+
+const SHARE_CODE_A: &str = "QW8Er9Ty7U1i3O5p9A2s";
+const SHARE_PASS_A: &str = "k7f2";
+const SHARE_TEXT_A: &str = "https://mypikpak.com/s/QW8Er9Ty7U1i3O5p9A2s\nk7f2";
+
+#[test]
+fn lc115_a_copied_share_opens_a_small_window() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (reads, state, host) = state("lc115-share-popup", store, SHARE_TEXT_A.to_owned());
+        host.set_presence(MINIMIZED);
+        let sid = session_id(&state).await;
+        state.on_clipboard_update(T0_MS).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert!(host.shares().is_empty());
+        assert!(host.hits().is_empty());
+        let popups = host.popups();
+        assert_eq!(popups.len(), 1);
+        let (label, summary) = &popups[0];
+        assert!(label.starts_with("clip-popup-"));
+        assert!(!summary);
+        let payload = state.clip_popup_payload(label).expect("share payload");
+        assert!(payload.items.is_empty());
+        let share = payload.share.expect("share grant present");
+        assert!(share.has_passcode);
+        let resolved = state
+            .resolve_clip_share(&share.grant_id, label, &sid)
+            .unwrap();
+        assert_eq!(resolved.share_code, SHARE_CODE_A);
+        assert_eq!(resolved.passcode.as_deref(), Some(SHARE_PASS_A));
+
+        // Same share inside the 12 h window is deduped even with different text.
+        state.set_clipboard_share_source(|| Some(format!("https://mypikpak.com/s/{SHARE_CODE_A}")));
+        state.on_clipboard_update(T0_MS + 1_000).await;
+        assert_eq!(host.popups().len(), 1);
+    });
+}
+
+#[test]
+fn lc115_the_front_window_gets_the_share_event() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (reads, state, host) = state("lc115-share-front", store, SHARE_TEXT_A.to_owned());
+        host.set_presence(FOCUSED);
+        let sid = session_id(&state).await;
+        state.on_clipboard_update(T0_MS).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert!(host.popups().is_empty());
+        let shares = host.shares();
+        assert_eq!(shares.len(), 1);
+        assert!(shares[0].has_passcode);
+        let resolved = state
+            .resolve_clip_share(&shares[0].grant_id, "workspace", &sid)
+            .unwrap();
+        assert_eq!(resolved.share_code, SHARE_CODE_A);
+        assert_eq!(resolved.passcode.as_deref(), Some(SHARE_PASS_A));
+    });
+}
+
+#[test]
+fn lc115_links_come_before_shares_and_the_text_is_read_once() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let combined = format!("{}\n{}", magnet_arg(HASH_A), SHARE_TEXT_A);
+        let (reads, state, host) = state("lc115-links-first", store, combined);
+        host.set_presence(FOCUSED);
+        let _sid = session_id(&state).await;
+        state.on_clipboard_update(T0_MS).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1, "clipboard is read once");
+        assert_eq!(host.hits().len(), 1, "link hit wins");
+        assert!(
+            host.shares().is_empty(),
+            "share is skipped when a link matched"
+        );
+    });
+}
+
+#[test]
+fn lc115_each_switch_works_alone() {
+    let rt = runtime();
+    rt.block_on(async {
+        let combined = format!("{}\n{}", magnet_arg(HASH_A), SHARE_TEXT_A);
+        // Only shares on: magnet ignored, share emitted.
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (reads, app_state, host) = state("lc115-only-share", store, combined.clone());
+        host.set_presence(FOCUSED);
+        let sid = session_id(&app_state).await;
+        app_state
+            .settings
+            .update(
+                &sid,
+                PreferenceKey::GeneralClipboardMagnet,
+                PreferenceValue::Bool(false),
+            )
+            .await
+            .unwrap();
+        app_state.on_clipboard_update(T0_MS).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert!(host.hits().is_empty());
+        assert_eq!(host.shares().len(), 1);
+
+        // Only links on: share ignored, link emitted.
+        let store2 = Arc::new(InMemoryPreferenceStore::default());
+        let (reads2, state2, host2) = state("lc115-only-link", store2, SHARE_TEXT_A.to_owned());
+        host2.set_presence(FOCUSED);
+        let sid2 = session_id(&state2).await;
+        state2
+            .settings
+            .update(
+                &sid2,
+                PreferenceKey::GeneralClipboardShare,
+                PreferenceValue::Bool(false),
+            )
+            .await
+            .unwrap();
+        state2.on_clipboard_update(T0_MS).await;
+        assert_eq!(reads2.load(Ordering::SeqCst), 1);
+        assert!(host2.shares().is_empty());
+        assert!(host2.popups().is_empty());
+    });
+}
+
+#[test]
+fn lc115_the_focus_read_skips_what_the_listener_saw() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (reads, state, host) = state("lc115-focus-skip", store, SHARE_TEXT_A.to_owned());
+        let seq = Arc::new(std::sync::atomic::AtomicU32::new(42));
+        let seq_src = seq.clone();
+        state.set_clipboard_sequence_source(move || Some(seq_src.load(Ordering::SeqCst)));
+        host.set_presence(FOCUSED);
+        let _sid = session_id(&state).await;
+
+        state.on_clipboard_update(T0_MS).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert_eq!(host.shares().len(), 1);
+
+        // Same sequence number: focus read must skip without reading again.
+        assert!(state.clipboard_share_hit(T0_MS + 10_000).is_none());
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+
+        // Next sequence number is read normally by focus read.
+        seq.store(43, Ordering::SeqCst);
+        assert!(state.clipboard_share_hit(T0_MS + 20_000).is_some());
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
+    });
+}
+
+#[test]
+fn lc115_own_copies_are_silent() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (reads, state, host) = state("lc115-own-copy", store, SHARE_TEXT_A.to_owned());
+        let seq = Arc::new(std::sync::atomic::AtomicU32::new(77));
+        let seq_src = seq.clone();
+        state.set_clipboard_sequence_source(move || Some(seq_src.load(Ordering::SeqCst)));
+        host.set_presence(FOCUSED);
+        let sid = session_id(&state).await;
+
+        state.record_own_clipboard_write();
+        state.on_clipboard_update(T0_MS).await;
+        assert!(state.clipboard_share_hit(T0_MS + 10_000).is_none());
+        assert!(
+            state
+                .clipboard_magnet_hit("workspace", &sid, T0_MS + 10_000)
+                .is_none()
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+        assert!(host.shares().is_empty());
+        assert!(host.popups().is_empty());
+
+        // A new external copy moves the sequence number and is detected.
+        seq.store(78, Ordering::SeqCst);
+        state.on_clipboard_update(T0_MS + 20_000).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert_eq!(host.shares().len(), 1);
+    });
+}
+
+#[test]
+fn lc115_code_and_password_stay_in_the_host() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (_reads, state, host) = state("lc115-no-leak", store, SHARE_TEXT_A.to_owned());
+        host.set_presence(MINIMIZED);
+        let sid = session_id(&state).await;
+        state.on_clipboard_update(T0_MS).await;
+        let label = &host.popups()[0].0;
+        let payload = state.clip_popup_payload(label).unwrap();
+        let dto = mypikpak_desktop::commands::cloud::ClipPopupPayloadDto::from(payload.clone());
+        let json = serde_json::to_string(&dto).unwrap();
+        assert!(!json.contains(SHARE_CODE_A), "{json}");
+        assert!(!json.contains(SHARE_PASS_A), "{json}");
+        assert!(!json.contains("mypikpak.com"), "{json}");
+
+        let share = payload.share.unwrap();
+        let value = state
+            .resolve_clip_share(&share.grant_id, label, &sid)
+            .unwrap();
+        let debug = format!("{value:?}");
+        assert!(!debug.contains(SHARE_CODE_A), "{debug}");
+        assert!(!debug.contains(SHARE_PASS_A), "{debug}");
+    });
 }

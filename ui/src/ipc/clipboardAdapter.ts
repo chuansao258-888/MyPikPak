@@ -1,11 +1,16 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { ClipboardMagnetHit, ClipboardPort } from "../features/clipboard";
-import type { ClipPopupPayload } from "../domain/clipboard";
+import type { ClipShareCardPort, ClipboardMagnetHit, ClipboardPort } from "../features/clipboard";
+import type { ClipPopupPayload, ClipShareOpenResult, ClipShareSaveResult } from "../domain/clipboard";
 import type { CloudAdmissionItem, CloudLinkPreview } from "../domain/cloud";
 import { callIpc } from "./client";
 import { mapLinkPreview } from "./cloudAdapter";
 import { commands } from "./commands";
-import { type ClipboardMagnetHitDto } from "./generated/bindings";
+import {
+  type ClipPopupOpenFolderEventDto,
+  type ClipPopupShareDto,
+  type ClipShareOpenEventDto,
+  type ClipboardMagnetHitDto,
+} from "./generated/bindings";
 
 /** MAG-1c: the desktop emits this after a warm-start `magnet:` handoff. */
 const EXTERNAL_MAGNET_EVENT = "external_magnet_received";
@@ -13,6 +18,12 @@ const EXTERNAL_MAGNET_EVENT = "external_magnet_received";
 const LINK_HIT_EVENT = "clipboard://link-hit";
 /** R-CLD2: summary 「在主窗口查看」 prefills the create dialog. */
 const OPEN_CREATE_EVENT = "clipboard://open-create";
+/** LC-115 R1: the Rust detector hands a share hit to a focused workspace. */
+const SHARE_HIT_EVENT = "clipboard://share-hit";
+/** LC-115: popup 「查看文件」 hands the share to the workspace. */
+const OPEN_SHARE_EVENT = "clipboard://open-share";
+/** LC-115: popup 「查看文件夹」 opens a folder in the workspace. */
+const OPEN_FOLDER_EVENT = "clipboard://open-folder";
 /** F2: a reused summary window reloads its replaced payload on this event. */
 const POPUP_PAYLOAD_UPDATED_EVENT = "clip-popup://payload-updated";
 
@@ -53,7 +64,7 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
     clipboardPort: {
       readShare: (input) =>
         callIpc("cloud_read_clipboard_share", () => commands.cloudReadClipboardShare(input)).then(
-          (dto) => (dto ? { url: dto.url, passcode: dto.passcode ?? null } : null),
+          (dto) => (dto ? { grantId: dto.grantId, hasPasscode: dto.hasPasscode } : null),
         ),
       detectMagnet: (input) =>
         callIpc("cloud_detect_clipboard_magnet", () => commands.cloudDetectClipboardMagnet(input)).then(toMagnetHit),
@@ -70,7 +81,64 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
         subscribeEvent<ClipboardMagnetHitDto[]>(OPEN_CREATE_EVENT, (dtos) => {
           onHits(dtos.map(toMagnetHit).filter((hit): hit is ClipboardMagnetHit => hit !== null));
         }),
+      subscribeShareHit: (onHit) =>
+        subscribeEvent<ClipPopupShareDto>(SHARE_HIT_EVENT, (dto) => {
+          onHit({ grantId: dto.grantId, hasPasscode: dto.hasPasscode });
+        }),
+      subscribeOpenShare: (onOpen) =>
+        subscribeEvent<ClipShareOpenEventDto>(OPEN_SHARE_EVENT, (dto) => {
+          onOpen({ shareCode: dto.shareCode, passcode: dto.passcode ?? null });
+        }),
+      subscribeOpenFolder: (onOpen) =>
+        subscribeEvent<ClipPopupOpenFolderEventDto>(OPEN_FOLDER_EVENT, (dto) => {
+          onOpen({ folderId: dto.folderId ?? null, folderName: dto.folderName });
+        }),
     },
+  };
+}
+
+// reuse-ignore: IPC adapter factory for ClipShareCardPort, unrelated to ClipShareSaveResult DTO
+export function createClipShareCardAdapter(): ClipShareCardPort {
+  return {
+    openShare: (input): Promise<ClipShareOpenResult> =>
+      callIpc("clip_share_open", () => commands.clipShareOpen(input)).then((dto) => {
+        if (dto.status === "ok") {
+          return {
+            status: "ok",
+            title: dto.title ?? null,
+            itemCount: dto.itemCount,
+            sizeBytes: dto.sizeBytes ?? null,
+          };
+        }
+        return dto;
+      }),
+    saveShare: (input): Promise<ClipShareSaveResult> =>
+      callIpc("clip_share_save", () => commands.clipShareSave(input)).then((dto) => {
+        let failedCount = 0;
+        let unknownCount = 0;
+        let firstFailureCode: string | null = null;
+        for (const item of dto.results) {
+          if (item.outcome === "failed") {
+            failedCount += 1;
+            if (firstFailureCode === null && item.code) firstFailureCode = item.code;
+          } else if (item.outcome === "unknown") {
+            unknownCount += 1;
+          }
+        }
+        return {
+          savedCount: dto.savedCount,
+          failedCount,
+          unknownCount,
+          firstFailureCode,
+          targetPathLabel: dto.targetPathLabel,
+          landedFolder: dto.landedFolder
+            ? { id: dto.landedFolder.id ?? null, name: dto.landedFolder.name }
+            : null,
+          moveFailed: dto.moveFailed,
+        };
+      }),
+    viewShare: (input) =>
+      callIpc("clip_share_view", () => commands.clipShareView(input)).then(() => undefined),
   };
 }
 
@@ -79,7 +147,7 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
  * Kept here so `src/app/ClipPopupApp.tsx` imports no Tauri API or generated
  * bindings directly (FE-AC-09).
  */
-export interface ClipPopupAppPort {
+export interface ClipPopupAppPort extends ClipShareCardPort {
   load(): Promise<{ payload: ClipPopupPayload; sessionId: string; accountKey: string } | null>;
   createTasks(input: {
     expectedSessionId: string;
@@ -93,6 +161,7 @@ export interface ClipPopupAppPort {
     expectedSessionId: string;
   }): Promise<{ items: { id: string; name: string }[]; nextCursor: string | null }>;
   openMain(): Promise<void>;
+  openFolder(input: { folderId: string | null; folderName: string }): Promise<void>;
   /** CLD-PV-2: one third-party preview per single-link grant. */
   linkPreview(input: { expectedSessionId: string; grantId: string }): Promise<CloudLinkPreview>;
   /** F2: the reused summary window was handed a new payload; reload it. */
@@ -101,7 +170,9 @@ export interface ClipPopupAppPort {
 }
 
 export function createClipPopupAdapter(): ClipPopupAppPort {
+  const sharePort = createClipShareCardAdapter();
   return {
+    ...sharePort,
     async load() {
       const [payload, projection] = await Promise.all([
         callIpc("clip_popup_payload", () => commands.clipPopupPayload()),
@@ -132,6 +203,8 @@ export function createClipPopupAdapter(): ClipPopupAppPort {
         nextCursor: page.nextCursor ?? null,
       })),
     openMain: () => callIpc("clip_popup_open_main", () => commands.clipPopupOpenMain()).then(() => undefined),
+    openFolder: (input) =>
+      callIpc("clip_popup_open_folder", () => commands.clipPopupOpenFolder(input)).then(() => undefined),
     linkPreview: (input) => callIpc("cloud_link_preview", () => commands.cloudLinkPreview(input)).then(mapLinkPreview),
     subscribePayloadUpdated: (onUpdated) =>
       subscribeEvent(POPUP_PAYLOAD_UPDATED_EVENT, () => onUpdated()),

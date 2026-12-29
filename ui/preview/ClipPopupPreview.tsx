@@ -1,11 +1,13 @@
 // CLD-POP/LNK preview harness (dev only): renders the popup surface with a
 // synthetic port so the design gate can capture every popup state.
 // ?clipPopup=<kind> where kind = ed2k | magnet | thunder | ftp | summary | fail |
-// cover | off | nocover | long | limited | error | fail.
-import { useEffect } from "react";
+// cover | off | nocover | long | limited | error | share | share-pass |
+// share-saved | share-gone | share-error | share-partial | share-unknown.
+import { useEffect, useMemo } from "react";
 import { ClipPopupView } from "../src/features/clipboard";
 import { useCloudTarget } from "../src/features/cloud-downloads";
-import type { ClipPopupPayload } from "../src/domain/clipboard";
+import { type ClipPopupPayload } from "../src/domain/clipboard";
+import { SHARE_PREVIEW_KINDS, createSyntheticClipSharePort } from "./scenarios/clipboard";
 import cover from "../src/assets/wallpaper-paper-hills.webp";
 
 const LONG_NAME = "ABW-118 演示合集 超长标题用于检查卡片内的换行与截断是否保持在边缘内不会溢出到窗口之外 这是一个八十字符左右的名称";
@@ -25,7 +27,19 @@ const ITEMS = {
   ftp2: { kind: "ftp", displayName: "mirrors.example.net" },
 } as const;
 
+function isShareKind(kind: string): boolean {
+  return SHARE_PREVIEW_KINDS.has(kind);
+}
+
 function payloadFor(kind: string): ClipPopupPayload {
+  if (isShareKind(kind)) {
+    return {
+      sessionId: "preview",
+      summary: false,
+      items: [],
+      share: { grantId: `preview-${kind}`, hasPasscode: kind === "share-pass" },
+    };
+  }
   const keys = kind === "summary"
     ? ["ed2k", "magnet", "thunder", "ftp", "ed2k2", "magnet2", "ftp2"]
     : [kind === "fail" ? "ed2k" : kind in ITEMS ? kind : "ed2k"];
@@ -41,13 +55,15 @@ function payloadFor(kind: string): ClipPopupPayload {
 
 export function ClipPopupPreview({ kind }: { kind: string }) {
   const cloudTarget = useCloudTarget("preview");
+  const payload = useMemo(() => payloadFor(kind), [kind]);
+  const sharePort = useMemo(() => createSyntheticClipSharePort(kind), [kind]);
   useEffect(() => {
     document.documentElement.classList.add("mp-clip-popup-body");
     document.body.classList.add("mp-clip-popup-body");
   }, []);
   return (
     <ClipPopupView
-      payload={payloadFor(kind)}
+      payload={payload}
       sessionId="preview"
       closeDelayMs={4_000}
       target={cloudTarget.target}
@@ -86,6 +102,8 @@ export function ClipPopupPreview({ kind }: { kind: string }) {
         items: parentId === null ? FOLDERS : [],
         nextCursor: null,
       })}
+      sharePort={sharePort}
+      onOpenFolder={() => undefined}
       onClose={() => undefined}
       onOpenMain={() => undefined}
     />

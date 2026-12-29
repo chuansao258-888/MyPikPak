@@ -10,8 +10,10 @@ import { ScrapeJobContext, ScrapeJobHost, useScrapeJobStore } from "../features/
 import { SearchShell } from "../features/search";
 import {
   ClipboardMagnetDialog,
-  ClipboardShareDialog,
+  ClipboardShareCardDialog,
 } from "../features/clipboard";
+import { createClipShareCardAdapter } from "../ipc/clipboardAdapter";
+import { OPEN_EXTERNAL_SHARE_EVENT } from "../domain/shareView";
 import { useAccountSummary, type AccountSummaryState } from "../features/account";
 import type { HistoryEntry } from "../features/history";
 import type { AppRoute } from "./routes";
@@ -81,7 +83,7 @@ function WorkspaceApp({
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
   windowClosePort, settingsPort, accountPort, tarNameManagedByServer = false, historyPort, workspacePlayback, onPlayHistoryEntry,
-  clipboardPort, collectionsPort, collectionWorksPort, libraryPort, duplicatesPort,
+  clipboardPort, clipSharePort, collectionsPort, collectionWorksPort, libraryPort, duplicatesPort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [externalShareOpen, setExternalShareOpen] = useState(false);
@@ -279,6 +281,26 @@ function WorkspaceApp({
     onCloudCompleted: () => { notifyStorageChanged(); setContentRevision((n) => n + 1); },
   });
 
+  const defaultClipSharePort = useMemo(() => createClipShareCardAdapter(), []);
+  const activeClipSharePort = clipSharePort ?? defaultClipSharePort;
+  const openExternalShareFromClipboard = useCallback(
+    (input: { shareCode: string; passcode: string | null }) => {
+      window.dispatchEvent(
+        new CustomEvent(OPEN_EXTERNAL_SHARE_EVENT, {
+          detail: { code: input.shareCode, passcode: input.passcode },
+        }),
+      );
+    },
+    [],
+  );
+  const openFolderFromClipboardRef = useRef<(input: { folderId: string | null; folderName: string }) => void>(() => undefined);
+  const openFolderFromClipboard = useCallback(
+    (input: { folderId: string | null; folderName: string }) => {
+      openFolderFromClipboardRef.current(input);
+    },
+    [],
+  );
+
   const clipboard = useClipboardWorkflow({
     enabled: !isRestoring,
     sessionId: sessionId ?? null,
@@ -288,6 +310,8 @@ function WorkspaceApp({
     canCreateCloud,
     cloudCreateOpen: cloud.cloudCreateOpen,
     appendCloudGrant: cloud.appendCloudGrant,
+    onOpenShare: openExternalShareFromClipboard,
+    onOpenFolder: openFolderFromClipboard,
   });
   const folderScanHandlerRef = useRef<(event: { grantId: string; files: number; bytes: number; done: boolean }) => void>(() => undefined);
   const transfers = useTransferHub({
@@ -302,7 +326,7 @@ function WorkspaceApp({
   });
   const folderFilesView = useFolderFilesView(sessionId);
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
-  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); clipboard.setShareCodePrefill(null); feedback.clearAppToast(); }, [sessionId]);
+  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); feedback.clearAppToast(); }, [sessionId]);
   // LNK-4/F8: a card opening with a remembered folder checks it once in the background.
   useEffect(() => {
     if (!clipboard.magnetHit) return;
@@ -332,6 +356,15 @@ function WorkspaceApp({
     sessionId, activeSessionIdRef, activePage, hasSearchOrigin: filesSearchOrigin !== null, drivePort, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
   });
+  openFolderFromClipboardRef.current = (input) => {
+    setFilesSearchOrigin({ folderId: input.folderId });
+    if (input.folderId === null) {
+      filesNav.setRootResetSignal((n) => n + 1);
+      setActivePage("files");
+      return;
+    }
+    filesNav.handleOpenExtractFolder(input.folderId, input.folderName);
+  };
   const duplicatesFlow = useDuplicatesFlow({ sessionId: sessionId ?? "", port: duplicatesPort, activePage, setActivePage });
   // CONS-R7: a rolled-back pin/unpin shows the write error (T3) instead of failing silently.
   const localPins = useLocalPins(isRestoring ? undefined : sessionId, drivePort,
@@ -468,7 +501,6 @@ function WorkspaceApp({
         drivePort={drivePort}
         localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
         shareResolve={sharePort?.resolve}
-        clipboardSharePrefill={clipboard.shareCodePrefill}
         canDownload={Boolean(transferPort && canDownload)}
         onNavigate={setActivePage}
         onClearSearch={() => {
@@ -653,9 +685,19 @@ function WorkspaceApp({
           onOpenTasks={(taskIds) => { clipboard.setMagnetHit(null); cloud.openAddedTasks(taskIds); }}
           onClose={() => clipboard.setMagnetHit(null)} />
       ) : clipboard.clipboardHit ? (
-        <ClipboardShareDialog hit={clipboard.clipboardHit} sessionId={session.sessionId}
-          resolve={sharePort} onTransfer={clipboard.transferClipboardShare}
-          onClose={() => clipboard.setClipboardHit(null)} />
+        <ClipboardShareCardDialog
+          key={clipboard.clipboardHit.grantId}
+          share={clipboard.clipboardHit}
+          sessionId={session.sessionId}
+          port={activeClipSharePort}
+          listFolders={drivePort.listFolders}
+          onClose={() => clipboard.setClipboardHit(null)}
+          onOpenFolder={(folderId, folderName) => {
+            clipboard.setClipboardHit(null);
+            openFolderFromClipboard({ folderId, folderName });
+          }}
+          onViewFiles={() => clipboard.setClipboardHit(null)}
+        />
       ) : null}
       {showBubble ? (
         <ScrapeBall key={`${session.sessionId}:bubble`} sessionId={session.sessionId}

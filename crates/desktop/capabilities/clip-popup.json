@@ -10,6 +10,10 @@
     "allow-drive-list-folders",
     "allow-clip-popup-payload",
     "allow-clip-popup-open-main",
+    "allow-clip-popup-open-folder",
+    "allow-clip-share-open",
+    "allow-clip-share-save",
+    "allow-clip-share-view",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
     "allow-cloud-link-preview"

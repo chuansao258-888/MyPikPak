@@ -533,3 +533,112 @@ fn lc116_the_browse_command_needs_the_workspace_and_a_handle() {
         assert!(page["items"][0]["category"].is_string());
     });
 }
+
+#[test]
+fn lc115_a_right_password_is_kept_for_the_save() {
+    scenario(async {
+        let (app, remote) = app(Some(ShareScenario::SavePartialFail));
+        let workspace = window(&app, "workspace");
+        let popup = window(&app, "clip-popup-1");
+        let sid = drive_session(&workspace).await;
+        let sid_str = sid.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        let share = state.issue_clip_share("clip-popup-1", &sid_str, "DEMO-password".into(), None);
+        assert!(!share.has_passcode);
+
+        // No passcode yet -> passcode_required.
+        let required = call(
+            &popup,
+            &sid,
+            "clip_share_open",
+            json!({"grantId": share.grant_id}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(required, json!({"status": "passcode_required"}));
+
+        // Right passcode opens and is kept in the grant.
+        let opened = call(
+            &popup,
+            &sid,
+            "clip_share_open",
+            json!({"grantId": share.grant_id, "passcode": "2468"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(opened["status"], "ok");
+        assert!(opened["itemCount"].as_u64().unwrap() > 0);
+
+        // Save omits the passcode and reuses the remembered one.
+        let saved = call(
+            &popup,
+            &sid,
+            "clip_share_save",
+            json!({"grantId": share.grant_id, "targetFolderId": null, "requestId": "clip-save-1"}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved["savedCount"], 1);
+        assert_eq!(remote.write_calls(), 1);
+    });
+}
+
+#[test]
+fn lc115_only_the_owner_window_may_use_the_grant() {
+    scenario(async {
+        let (app, remote) = app(Some(ShareScenario::SavePartialFail));
+        let workspace = window(&app, "workspace");
+        let owner = window(&app, "clip-popup-1");
+        let other = window(&app, "clip-popup-2");
+        let login = window(&app, "login");
+        let sid = drive_session(&workspace).await;
+        let sid_str = sid.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        let share = state.issue_clip_share("clip-popup-1", &sid_str, "DEMO-external".into(), None);
+
+        // Login window is rejected by ACL.
+        acl_denied(
+            "clip_share_open",
+            call(
+                &login,
+                &sid,
+                "clip_share_open",
+                json!({"grantId": share.grant_id}),
+            )
+            .await
+            .unwrap_err(),
+        );
+
+        // Another popup and workspace cannot use the owner popup's grant.
+        for foreign in [&other, &workspace] {
+            for (cmd, body) in [
+                ("clip_share_open", json!({"grantId": share.grant_id})),
+                (
+                    "clip_share_save",
+                    json!({"grantId": share.grant_id, "targetFolderId": null, "requestId": "r"}),
+                ),
+                ("clip_share_view", json!({"grantId": share.grant_id})),
+            ] {
+                let err = call(foreign, &sid, cmd, body).await.unwrap_err();
+                assert_eq!(
+                    err["code"],
+                    "invalid_input",
+                    "{cmd} from {}",
+                    foreign.label()
+                );
+            }
+        }
+
+        // The owner popup succeeds.
+        let opened = call(
+            &owner,
+            &sid,
+            "clip_share_open",
+            json!({"grantId": share.grant_id}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(opened["status"], "ok");
+        assert_eq!(remote.write_calls(), 0);
+    });
+}

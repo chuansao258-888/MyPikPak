@@ -120,7 +120,7 @@ describe("search toolbar field and in-place overlay (M7-D03, M7-AC-06)", () => {
     const onOpenShareCode = vi.fn();
     overlay({ onOpenShareCode });
     const subtitle = screen.getByText("不会把文件搜索词发送给分享服务");
-    expect(screen.getByText("查看分享码")).toBeInTheDocument();
+    expect(screen.getByText("打开分享")).toBeInTheDocument();
     fireEvent.click(subtitle.closest("button")!);
     expect(onOpenShareCode).toHaveBeenCalledTimes(1);
   });

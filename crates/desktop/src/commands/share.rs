@@ -367,6 +367,50 @@ pub async fn share_resolve_code<R: Runtime>(
         .map_err(|error| IpcError::share(error, SHARE_RESOLVE_OPERATION, "share.resolve_failed"))
 }
 
+// reuse-ignore: shared desktop adapter translating DTO target fields and mapping errors for share_save and clip_share_save
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn save_share(
+    state: &AppState,
+    expected_session_id: &str,
+    request_id: &str,
+    share_code: &str,
+    passcode: Option<&str>,
+    item_ids: Vec<String>,
+    item_names: Option<Vec<String>>,
+    target_folder_id: Option<String>,
+    stay_in_shared: bool,
+) -> Result<ShareSavedDto, IpcError> {
+    let target = if stay_in_shared {
+        mypikpak_domain::share::SaveTarget::Landing
+    } else {
+        target_folder_id
+            .map(|id| mypikpak_domain::share::SaveTarget::Folder(EntryId(id)))
+            .unwrap_or(mypikpak_domain::share::SaveTarget::Root)
+    };
+    let saved = state
+        .share
+        .save(
+            expected_session_id,
+            request_id,
+            share_code,
+            passcode,
+            item_ids,
+            item_names,
+            target,
+        )
+        .await
+        .map_err(|error| {
+            write_error(
+                state,
+                error,
+                SHARE_SAVE_OPERATION,
+                expected_session_id,
+                request_id,
+            )
+        })?;
+    Ok(ShareSavedDto::from(saved))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn share_browse<R: Runtime>(
@@ -398,35 +442,18 @@ pub async fn share_save<R: Runtime>(
 ) -> Result<ShareSavedDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
     timed_command(&state, SHARE_SAVE_OPERATION, |error| error, async {
-        let saved = state
-            .share
-            .save(
-                &input.expected_session_id,
-                &input.request_id,
-                &input.share_code,
-                input.passcode.as_deref(),
-                input.item_ids,
-                input.item_names,
-                if input.stay_in_shared {
-                    mypikpak_domain::share::SaveTarget::Landing
-                } else {
-                    input
-                        .target_folder_id
-                        .map(|id| mypikpak_domain::share::SaveTarget::Folder(EntryId(id)))
-                        .unwrap_or(mypikpak_domain::share::SaveTarget::Root)
-                },
-            )
-            .await
-            .map_err(|error| {
-                write_error(
-                    &state,
-                    error,
-                    SHARE_SAVE_OPERATION,
-                    &input.expected_session_id,
-                    &input.request_id,
-                )
-            })?;
-        Ok(ShareSavedDto::from(saved))
+        save_share(
+            &state,
+            &input.expected_session_id,
+            &input.request_id,
+            &input.share_code,
+            input.passcode.as_deref(),
+            input.item_ids,
+            input.item_names,
+            input.target_folder_id,
+            input.stay_in_shared,
+        )
+        .await
     })
     .await
 }

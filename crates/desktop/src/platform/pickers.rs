@@ -153,44 +153,132 @@ pub enum ResolvedCloudGrant {
     },
 }
 
-struct CloudGrant {
-    value: ResolvedCloudGrant,
+struct ScopedGrant<T> {
+    value: T,
     window: String,
     session: String,
     expires_at_ms: u64,
 }
 
+/// Memory-only grant store bound to a window label, session and TTL.
+/// Shared by `CloudGrants` and `ClipShareGrants` so grant enforcement stays
+/// in one place.
+pub(crate) struct ScopedGrantStore<T> {
+    prefix: &'static str,
+    diag_scope: &'static str,
+    diag_op: &'static str,
+    grants: Mutex<HashMap<String, ScopedGrant<T>>>,
+    counter: AtomicU64,
+}
+
+impl<T> ScopedGrantStore<T> {
+    pub(crate) fn new(
+        prefix: &'static str,
+        diag_scope: &'static str,
+        diag_op: &'static str,
+    ) -> Self {
+        Self {
+            prefix,
+            diag_scope,
+            diag_op,
+            grants: Mutex::new(HashMap::new()),
+            counter: AtomicU64::new(0),
+        }
+    }
+
+    pub(crate) fn issue(&self, window: &str, session: &str, value: T, now_ms: u64) -> String {
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
+        grants.retain(|_, grant| grant.expires_at_ms > now_ms);
+        let seq = self.counter.fetch_add(1, Ordering::Relaxed);
+        let token = random_token(self.prefix, session, seq);
+        grants.insert(
+            token.clone(),
+            ScopedGrant {
+                value,
+                window: window.to_owned(),
+                session: session.to_owned(),
+                expires_at_ms: now_ms.saturating_add(CLOUD_GRANT_TTL_MS),
+            },
+        );
+        token
+    }
+
+    pub(crate) fn resolve(
+        &self,
+        token: &str,
+        window: &str,
+        session: &str,
+        now_ms: u64,
+    ) -> Result<T, DomainError>
+    where
+        T: Clone,
+    {
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
+        let reject = |reason: &str| {
+            crate::platform::diag::log_event(
+                crate::platform::diag::LogLevel::Warn,
+                self.diag_scope,
+                &crate::platform::diag::DiagEvent {
+                    op: self.diag_op,
+                    code: "rejected",
+                    elapsed_ms: None,
+                    fields: &[("reason", reason)],
+                },
+            );
+            DomainError::InvalidInput
+        };
+        let Some(grant) = grants.get(token) else {
+            return Err(reject("unknown"));
+        };
+        if grant.expires_at_ms <= now_ms {
+            grants.remove(token);
+            return Err(reject("expired"));
+        }
+        if grant.window != window || grant.session != session {
+            return Err(reject(if grant.window != window {
+                "window"
+            } else {
+                "session"
+            }));
+        }
+        Ok(grant.value.clone())
+    }
+
+    pub(crate) fn update(
+        &self,
+        token: &str,
+        window: &str,
+        session: &str,
+        now_ms: u64,
+        update: impl FnOnce(&mut T),
+    ) {
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
+        if let Some(grant) = grants.get_mut(token)
+            && grant.expires_at_ms > now_ms
+            && grant.window == window
+            && grant.session == session
+        {
+            update(&mut grant.value);
+        }
+    }
+}
+
 pub struct CloudGrants {
     clock: std::sync::Arc<dyn Clock>,
-    grants: Mutex<HashMap<String, CloudGrant>>,
-    counter: AtomicU64,
+    store: ScopedGrantStore<ResolvedCloudGrant>,
 }
 
 impl CloudGrants {
     pub fn new(clock: std::sync::Arc<dyn Clock>) -> Self {
         Self {
             clock,
-            grants: Mutex::new(HashMap::new()),
-            counter: AtomicU64::new(0),
+            store: ScopedGrantStore::new("cloud-grant", "cloud", "cloud.grant"),
         }
     }
 
     fn issue(&self, window: &str, session: &str, value: ResolvedCloudGrant) -> String {
-        let now = self.clock.now_ms();
-        let mut grants = mypikpak_core::sync::lock(&self.grants);
-        grants.retain(|_, grant| grant.expires_at_ms > now);
-        let seq = self.counter.fetch_add(1, Ordering::Relaxed);
-        let token = random_token("cloud-grant", session, seq);
-        grants.insert(
-            token.clone(),
-            CloudGrant {
-                value,
-                window: window.to_owned(),
-                session: session.to_owned(),
-                expires_at_ms: now + CLOUD_GRANT_TTL_MS,
-            },
-        );
-        token
+        self.store
+            .issue(window, session, value, self.clock.now_ms())
     }
 
     pub fn issue_torrent(
@@ -230,36 +318,8 @@ impl CloudGrants {
         window: &str,
         session: &str,
     ) -> Result<ResolvedCloudGrant, DomainError> {
-        let now = self.clock.now_ms();
-        let mut grants = mypikpak_core::sync::lock(&self.grants);
-        let reject = |reason: &str| {
-            crate::platform::diag::log_event(
-                crate::platform::diag::LogLevel::Warn,
-                "cloud",
-                &crate::platform::diag::DiagEvent {
-                    op: "cloud.grant",
-                    code: "rejected",
-                    elapsed_ms: None,
-                    fields: &[("reason", reason)],
-                },
-            );
-            DomainError::InvalidInput
-        };
-        let Some(grant) = grants.get(token) else {
-            return Err(reject("unknown"));
-        };
-        if grant.expires_at_ms <= now {
-            grants.remove(token);
-            return Err(reject("expired"));
-        }
-        if grant.window != window || grant.session != session {
-            return Err(reject(if grant.window != window {
-                "window"
-            } else {
-                "session"
-            }));
-        }
-        Ok(grant.value.clone())
+        self.store
+            .resolve(token, window, session, self.clock.now_ms())
     }
 }
 

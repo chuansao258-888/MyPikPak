@@ -6,6 +6,8 @@ interface UseClipboardFocusDetectOptions<THit> {
   read?: (input: { expectedSessionId: string }) => Promise<THit | null>;
   onFound: (hit: THit) => void;
   fingerprint: (hit: THit) => string;
+  /** Marks a hit surfaced by another trigger (e.g. native push) as already handled. */
+  seenKey?: string | null;
   /** Test seam: injectable clock; focus events are observed on the window. */
   now?: () => number;
   intervalMs: number;
@@ -21,6 +23,7 @@ export function useClipboardFocusDetect<THit>({
   read,
   onFound,
   fingerprint,
+  seenKey = null,
   now = () => Date.now(),
   intervalMs,
 }: UseClipboardFocusDetectOptions<THit>): void {
@@ -41,6 +44,10 @@ export function useClipboardFocusDetect<THit>({
     handledRef.current = null;
     lastReadRef.current = 0;
   }, [sessionId]);
+
+  useEffect(() => {
+    if (seenKey) handledRef.current = seenKey;
+  }, [seenKey]);
 
   useEffect(() => {
     let cancelled = false;

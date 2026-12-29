@@ -100,17 +100,17 @@ pub async fn cloud_read_clipboard_magnet<R: Runtime>(
     .await
 }
 
-/// CLIP-1: focus-triggered share-link detection. Reads clipboard text only
-/// while the `general.clipboard_share` preference is on and the focus throttle
-/// has elapsed; unmatched clipboard content never leaves this call and is
-/// never logged or persisted.
+/// CLIP-1 / LC-115: focus-triggered share-link detection fallback. Reads
+/// clipboard text only while `general.clipboard_share` is on and the focus
+/// throttle has elapsed. Returns a memory-only grant reference (`grantId`,
+/// `hasPasscode`) so the raw code and passcode never cross IPC.
 #[tauri::command]
 #[specta::specta]
 pub async fn cloud_read_clipboard_share<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: CloudClipboardInput,
-) -> Result<Option<ClipboardShareDto>, IpcError> {
+) -> Result<Option<ClipPopupShareDto>, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
     timed_command(
         &state,
@@ -120,10 +120,19 @@ pub async fn cloud_read_clipboard_share<R: Runtime>(
             require_session(&state, &input.expected_session_id).await?;
             state.require_capability(SHARE_RESOLVE_OPERATION)?;
             let now_ms = i64::try_from(state.clock.unix_ms()).unwrap_or(0);
-            Ok(state
-                .clipboard_share_hit_on_window(&window, now_ms)
-                .await
-                .map(ClipboardShareDto::from))
+            let Some(link) = state.clipboard_share_hit_on_window(&window, now_ms).await else {
+                return Ok(None);
+            };
+            let Some(code) = mypikpak_core::clipboard::normalize_share_code(&link.url) else {
+                return Ok(None);
+            };
+            let share = state.issue_clip_share(
+                window.label(),
+                &input.expected_session_id,
+                code,
+                link.passcode,
+            );
+            Ok(Some(ClipPopupShareDto::from(share)))
         },
     )
     .await

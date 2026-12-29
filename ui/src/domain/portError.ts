@@ -78,6 +78,21 @@ export function isRefusedInputError(raw: unknown): boolean {
   return REFUSED_INPUT_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
 }
 
+const PASSCODE_REFUSALS = new Map<string, "required" | "invalid">([["passcode_required", "required"], ["passcode_invalid", "invalid"]]);
+const SHARE_UNAVAILABLE = new Map<string, "expired" | "revoked" | "not_found">([
+  ["share_expired", "expired"], ["share_revoked", "revoked"], ["share_not_found", "not_found"],
+]);
+
+/** Why a share asks for its password again, or null when the failure is another one. */
+export function passcodeRefusal(raw: unknown): "required" | "invalid" | null {
+  return PASSCODE_REFUSALS.get(portErrorCode(raw) ?? "") ?? null;
+}
+
+/** Why a share cannot be used any more, or null when the failure is another one. */
+export function shareUnavailableReason(raw: unknown): "expired" | "revoked" | "not_found" | null {
+  return SHARE_UNAVAILABLE.get(portErrorCode(raw) ?? "") ?? null;
+}
+
 const SOURCE_UNREADABLE_CODES = new Set(["source_unreadable"]);
 const SOURCE_CHANGED_CODES = new Set(["source_changed"]);
 const OUTCOME_UNKNOWN_CODES = new Set(["outcome_unknown"]);

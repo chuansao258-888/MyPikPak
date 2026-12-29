@@ -242,7 +242,11 @@ impl AppState {
         if cfg!(debug_assertions) && self.clipboard_fail_once.swap(false, Ordering::Relaxed) {
             return false;
         }
-        crate::platform::clipboard::write(window, value)
+        let copied = crate::platform::clipboard::write(window, value);
+        if copied {
+            self.record_own_clipboard_write();
+        }
+        copied
     }
 
     pub fn capability_snapshot(&self) -> CapabilitySnapshotDto {
@@ -499,7 +503,9 @@ impl AppState {
         }
         let link = match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *lock(&self.clipboard_magnet_last_seq) == Some(sequence) {
+                if self.is_own_clipboard_sequence(sequence)
+                    || *lock(&self.clipboard_magnet_last_seq) == Some(sequence)
+                {
                     return None;
                 }
                 let link = self
@@ -534,7 +540,9 @@ impl AppState {
         }
         let link = match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *lock(&self.clipboard_magnet_last_seq) == Some(sequence) {
+                if self.is_own_clipboard_sequence(sequence)
+                    || *lock(&self.clipboard_magnet_last_seq) == Some(sequence)
+                {
                     return None;
                 }
                 let link = self
@@ -667,7 +675,9 @@ impl AppState {
         }
         match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *lock(&self.clipboard_share_last_seq) == Some(sequence) {
+                if self.is_own_clipboard_sequence(sequence)
+                    || *lock(&self.clipboard_share_last_seq) == Some(sequence)
+                {
                     return None;
                 }
                 let text = self.read_clipboard_text();
@@ -696,7 +706,9 @@ impl AppState {
         }
         match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *lock(&self.clipboard_share_last_seq) == Some(sequence) {
+                if self.is_own_clipboard_sequence(sequence)
+                    || *lock(&self.clipboard_share_last_seq) == Some(sequence)
+                {
                     return None;
                 }
                 let text = self.read_clipboard_text_on_window(window).await;
@@ -736,10 +748,13 @@ impl AppState {
     /// CLIP-WIN-3: `None` disables the sequence check (a test injected
     /// clipboard text but no sequence source); `Some(seq)` lets an unchanged
     /// counter skip the read.
-    fn clipboard_sequence_gate(&self) -> Option<Option<u32>> {
+    pub(super) fn is_sequence_injected(&self) -> bool {
+        cfg!(debug_assertions) && lock(&self.clipboard_sequence_source).is_some()
+    }
+
+    pub(super) fn clipboard_sequence_gate(&self) -> Option<Option<u32>> {
         let text_injected = cfg!(debug_assertions) && lock(&self.clipboard_share_source).is_some();
-        let sequence_injected =
-            cfg!(debug_assertions) && lock(&self.clipboard_sequence_source).is_some();
+        let sequence_injected = self.is_sequence_injected();
         if sequence_injected || !text_injected {
             Some(self.current_clipboard_sequence())
         } else {
@@ -747,7 +762,7 @@ impl AppState {
         }
     }
 
-    fn current_clipboard_sequence(&self) -> Option<u32> {
+    pub(super) fn current_clipboard_sequence(&self) -> Option<u32> {
         if cfg!(debug_assertions) {
             let injected = lock(&self.clipboard_sequence_source).clone();
             if let Some(source) = injected {

@@ -48,7 +48,6 @@ export function useSearchWorkspace({
   const [searchQuery, setSearchQuery] = useState<SearchWorkspaceQuery | null>(null);
   const [shareCodeDialog, setShareCodeDialog] = useState<{
     origin: HTMLElement | null;
-    prefill?: { code: string; passcode: string | null } | null;
   } | null>(null);
   const [externalShare, setExternalShare] = useState<{ code: string; passcode: string | null; token: number } | null>(null);
   const [externalReturnPage, setExternalReturnPage] = useState<SearchNavigationTarget>("files");

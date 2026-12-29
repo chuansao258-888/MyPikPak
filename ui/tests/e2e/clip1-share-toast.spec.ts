@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// CLIP-3a/3d e2e: focus-triggered detection opens a modal preview dialog, and
-// 转存 prefills the existing 查看分享码 dialog (synthetic fixture only).
+// LC-115 / CLIP-3d e2e: a clipboard share hit opens the shared card dialog
+// without exposing the share code or password anywhere in the page or
+// attributes; saving names the landing folder and closing suppresses repeats.
 async function signIn(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -15,33 +16,46 @@ function fireFocus(page: Page) {
 }
 
 function shareDialog(page: Page) {
-  return page.getByRole("dialog", { name: "发现分享链接" });
+  return page.locator(".mp-clipboard-share-dialog");
 }
 
-test("CLIP-3d modal dialog transfer prefills the share-code dialog", async ({ page }) => {
+test("CLIP-3d modal dialog saves a share without exposing code or password", async ({ page }) => {
   await signIn(page);
-  await fireFocus(page);
   const dialog = shareDialog(page);
   await expect(dialog).toBeVisible();
-  // CLIP-3a: a centred modal dialog, not the old bottom capsule.
+  await expect(dialog.locator(".mp-clipboard-link-card")).toBeVisible();
   await expect(dialog.locator(".mp-clipboard-preview")).toBeVisible();
-  // CLIP-1d: the passcode is announced but never shown in plaintext.
-  await expect(dialog).toContainText("已含提取码");
-  await expect(dialog).not.toContainText("k7f2");
-  await dialog.getByRole("button", { name: "转存", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  const codeDialog = page.getByRole("dialog", { name: "查看分享码" });
-  await expect(codeDialog).toBeVisible();
-  await expect(codeDialog.getByLabel("分享码")).toHaveValue("CLIP1DEMO0000000000A");
-  await expect(codeDialog.getByLabel("提取码")).toHaveValue("k7f2");
+  await expect(dialog).toContainText("夏日旅行");
+  await expect(dialog).toContainText("128 个文件");
+
+  const leaked = await page.evaluate(() => {
+    const secrets = ["CLIP1DEMO0000000000A", "k7f2", "mypikpak.com/s/"];
+    const bodyText = document.body.innerText ?? "";
+    for (const secret of secrets) {
+      if (bodyText.includes(secret)) return secret;
+    }
+    for (const el of document.querySelectorAll("*")) {
+      for (const attr of el.attributes) {
+        for (const secret of secrets) {
+          if (attr.value.includes(secret)) return `${attr.name}:${secret}`;
+        }
+      }
+    }
+    return null;
+  });
+  expect(leaked).toBeNull();
+
+  await dialog.getByRole("button", { name: "转存到网盘", exact: true }).click();
+  await expect(dialog).toContainText("已保存到「Pack From Shared」");
+  await expect(dialog.getByRole("button", { name: "查看文件夹", exact: true })).toBeVisible();
 });
 
-test("CLIP-3d 忽略 suppresses the same content", async ({ page }) => {
+test("CLIP-3d closing the share card suppresses the same hit on refocus", async ({ page }) => {
   await signIn(page);
-  await fireFocus(page);
   const dialog = shareDialog(page);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "忽略", exact: true }).click();
+  await expect(dialog.locator(".mp-clipboard-preview")).toBeVisible();
+  await dialog.locator(".mp-clipboard-close button").click();
   await expect(dialog).toHaveCount(0);
   // Same clipboard content after the throttle window: no re-prompt.
   await page.waitForTimeout(2_200);

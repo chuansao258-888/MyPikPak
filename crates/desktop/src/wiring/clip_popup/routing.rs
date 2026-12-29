@@ -1,11 +1,14 @@
 use mypikpak_core::clipboard::{
-    ClipboardDownloadLink, ClipboardLinkKind, MAX_POPUP_LINKS, clipboard_group_digest,
-    parse_clipboard_download_links,
+    ClipboardDownloadLink, ClipboardLinkKind, MAX_POPUP_LINKS, MainPresence, ShareLink,
+    clipboard_group_digest, normalize_share_code, parse_clipboard_download_links, parse_share_link,
 };
 use mypikpak_core::cloud::CLOUD_CREATE_OPERATION;
-use mypikpak_domain::cloud::CloudTaskKind;
+use mypikpak_core::sync::lock;
+use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError};
 
-use super::runtime::{ClipPopupItem, ClipPopupPayload, ClipboardPopupHost};
+use super::runtime::{
+    ClipPopupItem, ClipPopupPayload, ClipPopupShare, ClipboardPopupHost, ShareGrantValue,
+};
 use crate::{
     platform::pickers::ResolvedCloudGrant,
     wiring::{AppState, ClipboardMagnetHit},
@@ -24,15 +27,42 @@ pub(crate) fn kind_label(kind: ClipboardLinkKind) -> &'static str {
     }
 }
 
+enum ClipboardHit {
+    Links(Vec<ClipboardDownloadLink>),
+    Share { link: ShareLink, code: String },
+}
+
+/// Finds what was copied from a single clipboard read. Download links take
+/// precedence over share links, each gated by its own switch.
+fn detect_clipboard_hit(text: &str, links_on: bool, shares_on: bool) -> Option<ClipboardHit> {
+    if links_on {
+        let links = parse_clipboard_download_links(text);
+        if !links.is_empty() {
+            return Some(ClipboardHit::Links(links));
+        }
+    }
+    if shares_on
+        && let Some(link) = parse_share_link(text)
+        && let Some(code) = normalize_share_code(&link.url)
+    {
+        return Some(ClipboardHit::Share { link, code });
+    }
+    None
+}
+
 impl AppState {
-    /// CLD-POP-1/2 (R-CLD1): the single entry point the native clipboard
-    /// listener calls on every `WM_CLIPBOARDUPDATE`. Preference off, no
-    /// workspace, or no committed session performs zero clipboard reads.
+    /// CLD-POP-1/2 (R-CLD1) & LC-115 R1/R2/R3: the single entry point the
+    /// native clipboard listener calls on every `WM_CLIPBOARDUPDATE`. Both
+    /// switches off, no workspace, no committed session, or the app's own
+    /// write performs zero clipboard reads.
     pub async fn on_clipboard_update(&self, now_ms: i64) {
-        if !self
+        let links_on = self
             .clipboard_magnet_enabled
-            .load(std::sync::atomic::Ordering::Relaxed)
-        {
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let shares_on = self
+            .clipboard_share_enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
+        if !links_on && !shares_on {
             return;
         }
         let Some(host) = self.clip_popup.host() else {
@@ -48,17 +78,58 @@ impl AppState {
         let Some(session) = projection.session else {
             return;
         };
+        let sequence = self.clipboard_sequence_gate().flatten();
+        if let Some(seq) = sequence
+            && self.is_own_clipboard_sequence(seq)
+        {
+            return;
+        }
         let Some(text) = self.read_clipboard_text() else {
             return;
         };
-        let links = parse_clipboard_download_links(&text);
-        if links.is_empty() {
-            return;
+        if let Some(seq) = sequence {
+            *lock(&self.clipboard_share_last_seq) = Some(seq);
         }
-        let digest = clipboard_group_digest(&links);
-        if !self.clip_popup.admit(&digest, now_ms) {
+        let Some(hit) = detect_clipboard_hit(&text, links_on, shares_on) else {
             return;
+        };
+        self.route_clipboard_hit(&*host, presence, &session.session_id, hit, now_ms);
+    }
+
+    fn route_clipboard_hit(
+        &self,
+        host: &dyn ClipboardPopupHost,
+        presence: MainPresence,
+        session_id: &str,
+        hit: ClipboardHit,
+        now_ms: i64,
+    ) {
+        match hit {
+            ClipboardHit::Links(links) => {
+                let digest = clipboard_group_digest(&links);
+                if !self.clip_popup.admit(&digest, now_ms) {
+                    return;
+                }
+                self.route_links(host, presence, session_id, links);
+            }
+            ClipboardHit::Share { link, code } => {
+                let digest = mypikpak_domain::ids::format_tag(b"clip-share", &[&code]);
+                if !self.clip_popup.admit(&digest, now_ms) {
+                    return;
+                }
+                self.route_share(host, presence, session_id, link, code);
+            }
         }
+    }
+
+    // reuse-ignore: routing helper extracted from on_clipboard_update; calls ClipboardPopupHost methods
+    fn route_links(
+        &self,
+        host: &dyn ClipboardPopupHost,
+        presence: MainPresence,
+        session_id: &str,
+        links: Vec<ClipboardDownloadLink>,
+    ) {
         if presence.shows_in_app_dialog() {
             // F1: one link keeps the single in-page prompt; two or more (also
             // every >5 group) prefill the create dialog with all grants
@@ -68,17 +139,13 @@ impl AppState {
                 let Some(first) = links.into_iter().next() else {
                     return;
                 };
-                if let Some(hit) =
-                    self.clipboard_link_hit("workspace", &session.session_id, Some(first))
-                {
+                if let Some(hit) = self.clipboard_link_hit("workspace", session_id, Some(first)) {
                     host.emit_link_hit(hit);
                 }
             } else {
                 let hits: Vec<ClipboardMagnetHit> = links
                     .into_iter()
-                    .filter_map(|link| {
-                        self.clipboard_link_hit("workspace", &session.session_id, Some(link))
-                    })
+                    .filter_map(|link| self.clipboard_link_hit("workspace", session_id, Some(link)))
                     .collect();
                 if !hits.is_empty() {
                     host.emit_open_create(hits);
@@ -88,7 +155,7 @@ impl AppState {
         }
         if links.len() > MAX_POPUP_LINKS {
             let label = "clip-popup-summary".to_owned();
-            let payload = self.build_popup_payload(&label, &session.session_id, true, links);
+            let payload = self.build_popup_payload(&label, session_id, true, links);
             self.clip_popup.store_payload(&label, payload);
             // F2: the label is fixed, so a second >5 group while the summary
             // window is open replaces its payload and asks that window to
@@ -101,9 +168,34 @@ impl AppState {
             }
         } else {
             for link in links {
-                let _ = self.open_link_popup(&*host, &session.session_id, link);
+                let _ = self.open_link_popup(host, session_id, link);
             }
         }
+    }
+
+    // reuse-ignore: share routing helper extracted from on_clipboard_update; calls ClipboardPopupHost methods
+    fn route_share(
+        &self,
+        host: &dyn ClipboardPopupHost,
+        presence: MainPresence,
+        session_id: &str,
+        link: ShareLink,
+        code: String,
+    ) {
+        if presence.shows_in_app_dialog() {
+            let share = self.issue_clip_share("workspace", session_id, code, link.passcode);
+            host.emit_share_hit(share);
+            return;
+        }
+        self.open_popup_window(host, false, |label| {
+            let share = self.issue_clip_share(label, session_id, code, link.passcode);
+            ClipPopupPayload {
+                session_id: session_id.to_owned(),
+                summary: false,
+                items: Vec::new(),
+                share: Some(share),
+            }
+        });
     }
 
     // reuse-ignore: locked popup section (check/take/open/requeue) over the single queue pop helper
@@ -145,14 +237,15 @@ impl AppState {
         self.has_pending_external_magnet()
     }
 
-    /// CLD-POP-2: at most `MAX_POPUP_LINKS` per-link windows stay open. A
+    // reuse-ignore: shared popup cap/eviction/open helper called by both link and share routes
+    /// CLD-POP-2: at most `MAX_POPUP_LINKS` per-link/share windows stay open. A
     /// closed window frees its slot (`forget_clip_popup`); once the cap is
     /// reached the oldest still-open popup is closed before a new one opens.
-    fn open_link_popup(
+    fn open_popup_window(
         &self,
         host: &dyn ClipboardPopupHost,
-        session: &str,
-        link: ClipboardDownloadLink,
+        summary: bool,
+        build: impl FnOnce(&str) -> ClipPopupPayload,
     ) -> bool {
         while self.clip_popup.link_open_count() >= MAX_POPUP_LINKS {
             let Some(oldest) = self.clip_popup.evict_oldest_link() else {
@@ -162,15 +255,26 @@ impl AppState {
             self.clip_popup.remove_payload(&oldest);
         }
         let label = format!("clip-popup-{}", self.clip_popup.next_seq());
-        let payload = self.build_popup_payload(&label, session, false, vec![link]);
+        let payload = build(&label);
         self.clip_popup.store_payload(&label, payload);
-        if host.open_popup(label.clone(), false) {
+        if host.open_popup(label.clone(), summary) {
             self.clip_popup.mark_link_open(&label);
             true
         } else {
             self.clip_popup.remove_payload(&label);
             false
         }
+    }
+
+    fn open_link_popup(
+        &self,
+        host: &dyn ClipboardPopupHost,
+        session: &str,
+        link: ClipboardDownloadLink,
+    ) -> bool {
+        self.open_popup_window(host, false, |label| {
+            self.build_popup_payload(label, session, false, vec![link])
+        })
     }
 
     fn build_popup_payload(
@@ -188,6 +292,7 @@ impl AppState {
             session_id: session.to_owned(),
             summary,
             items,
+            share: None,
         }
     }
 
@@ -209,6 +314,74 @@ impl AppState {
             fingerprint: link.fingerprint,
             display_name: link.display_name,
         }
+    }
+
+    // reuse-ignore: AppState facade delegating to ClipShareGrants::issue_share with self.clock
+    /// LC-115: issue a memory-only share grant bound to `label` and `session`.
+    pub fn issue_clip_share(
+        &self,
+        label: &str,
+        session: &str,
+        share_code: String,
+        passcode: Option<String>,
+    ) -> ClipPopupShare {
+        self.clip_popup.share_grants().issue_share(
+            label,
+            session,
+            share_code,
+            passcode,
+            self.clock.now_ms(),
+        )
+    }
+
+    /// LC-115: resolve a share grant owned by `label` and `session`.
+    pub fn resolve_clip_share(
+        &self,
+        grant_id: &str,
+        label: &str,
+        session: &str,
+    ) -> Result<ShareGrantValue, DomainError> {
+        self.clip_popup
+            .share_grants()
+            .resolve_share(grant_id, label, session, self.clock.now_ms())
+    }
+
+    // reuse-ignore: AppState facade delegating to ClipShareGrants::remember_passcode with self.clock
+    /// LC-115: store a verified passcode inside an existing share grant.
+    pub fn remember_clip_share_passcode(
+        &self,
+        grant_id: &str,
+        label: &str,
+        session: &str,
+        passcode: &str,
+    ) {
+        self.clip_popup.share_grants().remember_passcode(
+            grant_id,
+            label,
+            session,
+            passcode,
+            self.clock.now_ms(),
+        );
+    }
+
+    /// LC-115 R3: record the clipboard sequence number produced by this app's
+    /// own write so both the listener and the focus readers skip it.
+    #[doc(hidden)]
+    pub fn record_own_clipboard_write(&self) {
+        if let Some(sequence) = self.current_clipboard_sequence() {
+            self.clip_popup.record_own_sequence(sequence);
+            if !self.is_sequence_injected() {
+                crate::platform::clipboard::record_own_sequence(sequence);
+            }
+        }
+    }
+
+    pub(in crate::wiring) fn is_own_clipboard_sequence(&self, sequence: u32) -> bool {
+        if self.clip_popup.own_sequence() == Some(sequence) {
+            return true;
+        }
+        !self.is_sequence_injected()
+            && crate::platform::clipboard::last_own_sequence() == Some(sequence)
     }
 
     /// `clip_popup_payload`: the popup's own hit data, read by its window label.

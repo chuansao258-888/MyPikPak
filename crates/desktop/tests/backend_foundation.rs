@@ -3409,6 +3409,9 @@ const MUTATING_COMMANDS: &[&str] = &[
     "cloud_take_pending_magnet",
     "cloud_unpack_tar",
     // share
+    "clip_share_open",
+    "clip_share_save",
+    "clip_share_view",
     "share_copy_link",
     "share_create",
     "share_issue_revoke_confirmation",
@@ -3517,6 +3520,7 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     "clip_popup_payload",
     // Window navigation only (focus workspace + emit event), no data mutation.
     "clip_popup_open_main",
+    "clip_popup_open_folder",
     // Window presentation only (show/focus/hide the main window), no data
     // mutation; startup paint state is presentation, not user data.
     "window_main_ready",

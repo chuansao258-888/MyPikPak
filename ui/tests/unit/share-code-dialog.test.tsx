@@ -13,12 +13,34 @@ function dialog(resolve: (input: { shareCode: string; passcode?: string | null }
 }
 
 async function typeCode(code: string) {
-  const input = await screen.findByLabelText("分享码");
+  const input = await screen.findByLabelText("分享链接或分享码");
   fireEvent.change(input, { target: { value: code } });
   return input;
 }
 
-describe("share code dialog (M7-D03, M7-AC-02)", () => {
+describe("share code dialog (M7-D03, M7-AC-02, LC-115)", () => {
+  it("lc115 the code dialog has both fields and reads a pasted text", async () => {
+    const resolve = vi.fn(async () => ({ status: "ok", shareCode: "DEMO42" }));
+    const { onValid } = dialog(resolve);
+    expect(await screen.findByRole("dialog", { name: "打开分享" })).toBeInTheDocument();
+    const codeInput = screen.getByLabelText("分享链接或分享码") as HTMLInputElement;
+    const passcodeInput = screen.getByLabelText("提取码") as HTMLInputElement;
+    expect(passcodeInput).toHaveAttribute("placeholder", "没有就留空");
+    expect(screen.queryByText(/独立入口/)).not.toBeInTheDocument();
+
+    fireEvent.paste(codeInput, {
+      clipboardData: { getData: () => "看看这个分享 https://mypikpak.com/s/DEMO42 提取码: ab12" },
+    });
+    expect(codeInput.value).toBe("DEMO42");
+    expect(passcodeInput.value).toBe("ab12");
+
+    fireEvent.click(screen.getByRole("button", { name: "查看分享" }));
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith({
+      shareCode: "DEMO42", passcode: "ab12", expectedSessionId: "s1",
+    }));
+    await waitFor(() => expect(onValid).toHaveBeenCalledWith("DEMO42", "ab12"));
+  });
+
   it("submits a valid code, closes and routes to the 155 preview", async () => {
     const resolve = vi.fn(async () => ({ status: "ok" }));
     const { onValid } = dialog(resolve);
@@ -36,10 +58,10 @@ describe("share code dialog (M7-D03, M7-AC-02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "查看分享" }));
     await screen.findByText("分享码无效或已失效，请检查后重试。");
     expect(onValid).not.toHaveBeenCalled();
-    expect((screen.getByLabelText("分享码") as HTMLInputElement).value).toBe("DEMO-BAD");
+    expect((screen.getByLabelText("分享链接或分享码") as HTMLInputElement).value).toBe("DEMO-BAD");
   });
 
-  it("asks for a passcode inside the same dialog and retries without losing the code", async () => {
+  it("marks and focuses the passcode field on passcode_required and retries", async () => {
     const resolve = vi.fn()
       .mockResolvedValueOnce({ status: "passcode_required" })
       .mockResolvedValueOnce({ status: "ok" });
@@ -47,7 +69,8 @@ describe("share code dialog (M7-D03, M7-AC-02)", () => {
     await typeCode("DEMO-PASS");
     fireEvent.click(screen.getByRole("button", { name: "查看分享" }));
     const passcode = await screen.findByLabelText("提取码");
-    expect(screen.getByText("该分享需要提取码。")).toBeInTheDocument();
+    await waitFor(() => expect(passcode).toHaveFocus());
+    expect(screen.getByText("该分享需要提取码")).toBeInTheDocument();
     fireEvent.change(passcode, { target: { value: "1234" } });
     fireEvent.click(screen.getByRole("button", { name: "查看分享" }));
     await waitFor(() => expect(onValid).toHaveBeenCalledWith("DEMO-PASS", "1234"));
@@ -69,7 +92,7 @@ describe("share code dialog (M7-D03, M7-AC-02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "查看分享" }));
     await screen.findByText("提取码不正确，请重新输入。");
     expect(onValid).not.toHaveBeenCalled();
-    expect((screen.getByLabelText("分享码") as HTMLInputElement).value).toBe("DEMO-PASS");
+    expect((screen.getByLabelText("分享链接或分享码") as HTMLInputElement).value).toBe("DEMO-PASS");
     fireEvent.change(screen.getByLabelText("提取码"), { target: { value: "2468" } });
     fireEvent.click(screen.getByRole("button", { name: "查看分享" }));
     await waitFor(() => expect(onValid).toHaveBeenCalledWith("DEMO-PASS", "2468"));

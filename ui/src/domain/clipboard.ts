@@ -1,8 +1,24 @@
-/** CLIP-1: pure helpers for the clipboard share-link prompt. */
+/** LC-115: memory-only share hit reference (no raw share code or passcode). */
+export interface ClipPopupShare {
+  grantId: string;
+  hasPasscode: boolean;
+}
 
-export interface ClipboardShareHit {
-  url: string;
-  passcode: string | null;
+/** LC-115: result of `clip_share_open`. */
+export type ClipShareOpenResult =
+  | { status: "ok"; title: string | null; itemCount: number; sizeBytes: number | null }
+  | { status: "passcode_required" }
+  | { status: "unavailable"; reason: "expired" | "revoked" | "not_found" };
+
+/** LC-115 / LC-117: result of `clip_share_save`. */
+export interface ClipShareSaveResult {
+  savedCount: number;
+  failedCount?: number;
+  unknownCount?: number;
+  firstFailureCode?: string | null;
+  targetPathLabel: string;
+  landedFolder: { id: string | null; name: string } | null;
+  moveFailed: boolean;
 }
 
 /**
@@ -20,12 +36,16 @@ export interface ClipboardMagnetHit {
 /** CLD-POP: one link shown in an independent popup window (grant id only). */
 export type ClipPopupItem = ClipboardMagnetHit;
 
-/** CLD-POP: the payload a popup window reads for itself. */
+/** CLD-POP / LC-115: the payload a popup window reads for itself. */
 export interface ClipPopupPayload {
   sessionId: string;
   summary: boolean;
   items: ClipPopupItem[];
+  share?: ClipPopupShare | null;
 }
+
+/** LC-115: default share landing folder name (official client root folder). */
+export const PACK_FROM_SHARED_NAME = "Pack From Shared";
 
 /**
  * R-CLD3: the create line kind a detected link maps to — magnet keeps its
@@ -49,14 +69,79 @@ export function shareCodeFromMatchedUrl(url: string): string | null {
   return code.length > 0 ? code : null;
 }
 
-/** Dedupe key: identical content is never re-prompted after ignore/show. */
-export function shareHitKey(hit: ClipboardShareHit): string {
-  return `${hit.url}\u0000${hit.passcode ?? ""}`;
+const DEFAULT_PASSCODE_LABELS = ["passcode", "password"];
+
+function isShareHost(host: string): boolean {
+  const lowered = host.toLowerCase();
+  const base = lowered.replace(/^(www|dev|stg)\./, "");
+  return /^mypikpak\.[a-z]+$/.test(base);
 }
 
-/** Toast text never exposes the passcode in plaintext (CLIP-1d). */
-export function shareHitLabel(hit: ClipboardShareHit, passcodeLabel: string): string {
-  const tail = hit.url.replace(/^https:\/\//, "");
-  const short = tail.length > 32 ? `${tail.slice(0, 32)}…` : tail;
-  return hit.passcode ? `${short} · ${passcodeLabel}` : short;
+function isPasscode(value: string): boolean {
+  return /^[a-z0-9]{4,10}$/i.test(value);
+}
+
+function extractShareUrlFromText(text: string): string | null {
+  const matches = text.match(/https:\/\/[^\s<>"'()]+/gi);
+  if (!matches) return null;
+  for (const raw of matches) {
+    const withoutScheme = raw.slice("https://".length);
+    const slash = withoutScheme.indexOf("/");
+    if (slash < 0) continue;
+    const host = withoutScheme.slice(0, slash);
+    if (!host || host.includes("@") || host.includes(":") || !isShareHost(host)) continue;
+    const path = withoutScheme.slice(slash);
+    if (!path.startsWith("/s/")) continue;
+    const rawCode = (path.slice(3).split(/[/?#]/)[0] ?? "").replace(/[.,;:!?：]+$/, "");
+    if (/^[a-z0-9_-]{1,128}$/i.test(rawCode)) {
+      return `https://${host.toLowerCase()}/s/${rawCode}`;
+    }
+  }
+  return null;
+}
+
+function extractPasscodeFromText(text: string, extraLabels: readonly string[]): string | null {
+  const lowered = text.toLowerCase();
+  const labels = [...extraLabels, ...DEFAULT_PASSCODE_LABELS];
+  for (const label of labels) {
+    const isAscii = /^[a-z]+$/.test(label);
+    const haystack = isAscii ? lowered : text;
+    let from = 0;
+    while (from < haystack.length) {
+      const idx = haystack.indexOf(label, from);
+      if (idx < 0) break;
+      from = idx + label.length;
+      const after = text.slice(from);
+      const match = /^[\s:：=\u3000]*([a-z0-9]+)/i.exec(after);
+      if (match?.[1] && isPasscode(match[1])) return match[1];
+    }
+  }
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.includes("https://") && !trimmed.includes("/") && isPasscode(trimmed)) {
+      return trimmed;
+    }
+  }
+  return null;
+}
+
+/**
+ * LC-115 R5: parse a pasted share link (with optional surrounding text and
+ * passcode) into `{ code, passcode }`. Returns `null` when the text does not
+ * contain a whitelisted PikPak share link.
+ */
+export function parseSharePaste(
+  text: string,
+  passcodeLabels: readonly string[] = [],
+): { code: string; passcode: string | null } | null {
+  const url = extractShareUrlFromText(text);
+  if (!url) return null;
+  const code = shareCodeFromMatchedUrl(url);
+  if (!code) return null;
+  return { code, passcode: extractPasscodeFromText(text, passcodeLabels) };
+}
+
+/** Dedupe key for a focus-read share hit grant. */
+export function shareHitKey(hit: ClipPopupShare): string {
+  return hit.grantId;
 }

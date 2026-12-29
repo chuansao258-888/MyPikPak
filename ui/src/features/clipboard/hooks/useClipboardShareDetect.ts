@@ -1,4 +1,4 @@
-import type { ClipboardShareHit } from "../../../domain/clipboard";
+import type { ClipPopupShare } from "../../../domain/clipboard";
 import { shareHitKey } from "../../../domain/clipboard";
 import { useClipboardFocusDetect } from "./useClipboardFocusDetect";
 
@@ -8,8 +8,10 @@ export const CLIPBOARD_SHARE_INTERVAL_MS = 2_000;
 interface UseClipboardShareDetectOptions {
   enabled: boolean;
   sessionId: string | null;
-  readShare?: (input: { expectedSessionId: string }) => Promise<ClipboardShareHit | null>;
-  onFound: (hit: ClipboardShareHit) => void;
+  readShare?: (input: { expectedSessionId: string }) => Promise<ClipPopupShare | null>;
+  onFound: (hit: ClipPopupShare) => void;
+  /** Marks a share hit delivered by the native listener so focus reads skip it. */
+  seenKey?: string | null;
   /** Test seam: injectable clock; focus events are observed on the window. */
   now?: () => number;
   intervalMs?: number;
@@ -25,6 +27,7 @@ export function useClipboardShareDetect({
   sessionId,
   readShare,
   onFound,
+  seenKey = null,
   now = () => Date.now(),
   intervalMs = CLIPBOARD_SHARE_INTERVAL_MS,
 }: UseClipboardShareDetectOptions) {
@@ -34,6 +37,7 @@ export function useClipboardShareDetect({
     read: readShare,
     onFound,
     fingerprint: shareHitKey,
+    seenKey,
     now,
     intervalMs,
   });

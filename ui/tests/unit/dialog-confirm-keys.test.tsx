@@ -12,7 +12,7 @@ import { ArchivePasswordDialog } from "../../src/features/archive/dialogs/Archiv
 import { BatchRenameDialog } from "../../src/features/batch-rename/BatchRenameDialog";
 import type { BatchRenameController } from "../../src/domain/batchRename";
 import { ClipboardMagnetDialog } from "../../src/features/clipboard/components/ClipboardMagnetDialog";
-import { ClipboardShareDialog } from "../../src/features/clipboard/components/ClipboardShareDialog";
+import { ClipboardShareCard } from "../../src/features/clipboard/components/ClipboardShareCard";
 import { CloudCreateDialog, type CloudPort } from "../../src/features/cloud-downloads";
 import { CollectionDeleteDialog } from "../../src/features/collections/components/CollectionDeleteDialog";
 import { CollectionMoveDialog } from "../../src/features/collections/components/CollectionMoveDialog";
@@ -134,9 +134,29 @@ const CASES: DialogCase[] = [
     ui: (onClose) => <ClipboardMagnetDialog sessionId="s" port={{ createTasks: vi.fn() }} target={{ id: null, name: "全部文件" }}
       hit={{ kind: "magnet", grantId: "g", fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", displayName: "演示" }}
       onTargetChange={noop} onOpenAdvanced={noop} onOpenTasks={noop} onClose={onClose} /> },
-  { name: "ClipboardShareDialog", focus: "confirm",
-    ui: (onClose) => <ClipboardShareDialog sessionId="s" onTransfer={noop} onClose={onClose}
-      hit={{ kind: "share", url: "https://example.invalid/s/DEMO", passcode: null, fingerprint: "f" } as never} /> },
+  { name: "ClipboardShareCard", focus: "confirm",
+    ready: () => screen.findByText("夏日旅行"),
+    ui: (onClose) => (
+      <Dialog open labelledBy="mp-share-test-title" onClose={onClose}>
+        <ClipboardShareCard
+          sessionId="s"
+          share={{ grantId: "g-share", hasPasscode: false }}
+          titleId="mp-share-test-title"
+          port={{
+            openShare: async () => ({ status: "ok", title: "夏日旅行", itemCount: 2, sizeBytes: 1024 }),
+            saveShare: vi.fn(async () => ({
+              savedCount: 2,
+              targetPathLabel: "Pack From Shared",
+              landedFolder: { id: "pf", name: "Pack From Shared" },
+              moveFailed: false,
+            })),
+            viewShare: vi.fn(async () => undefined),
+          }}
+          onOpenFolder={noop}
+          onClose={onClose}
+        />
+      </Dialog>
+    ) },
   { name: "CloudCreateDialog", focus: "field",
     ui: (onClose) => <CloudCreateDialog sessionId="s" port={cloudPort()} target={{ id: null, name: "全部文件" }} canReconcile
       onClose={onClose} onCreated={noop} onOpenTasks={noop} onTargetChange={noop} onSessionChanged={noop} /> },

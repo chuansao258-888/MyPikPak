@@ -5,7 +5,7 @@ import {
   ClipboardMagnetDialog,
   useClipboardMagnetDetect,
 } from "../../src/features/clipboard";
-import type { ClipboardMagnetHit, ClipboardShareHit } from "../../src/domain/clipboard";
+import type { ClipPopupShare, ClipboardMagnetHit } from "../../src/domain/clipboard";
 import {
   clipboardBars,
   flushPromises,
@@ -25,9 +25,9 @@ const OTHER: ClipboardMagnetHit = {
   fingerprint: "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
   displayName: "另一个磁力链接",
 };
-const SHARE_HIT: ClipboardShareHit = {
-  url: "https://mypikpak.com/s/CLIP2DEMO000000000A",
-  passcode: null,
+const SHARE_HIT: ClipPopupShare = {
+  grantId: "grant-share-1",
+  hasPasscode: false,
 };
 
 describe("CLIP-2c clipboard magnet detection", () => {
@@ -265,15 +265,15 @@ describe("CLIP-2c clipboard magnet detection", () => {
     await flushPromises();
     // CLIP-3a: the surfaces are modal dialogs, and only one is up at a time.
     expect(screen.queryByRole("dialog", { name: "保存到 PikPak" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "发现分享链接" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "转存分享" })).not.toBeInTheDocument();
     expect(clipboardBars()).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     await waitFor(() =>
-      expect(screen.getByRole("dialog", { name: "发现分享链接" })).toBeInTheDocument());
+      expect(screen.getByRole("dialog", { name: "转存分享" })).toBeInTheDocument());
     expect(screen.queryByRole("dialog", { name: "保存到 PikPak" })).not.toBeInTheDocument();
     // R-CLD1: the magnet hit arrives over the detector event, not a focus read;
-    // share detection (CLIP-1) still polls on focus.
+    // share detection (LC-115 R2) keeps focus read as a fallback.
     expect(app.clipboardPort.subscribeLinkHit).toHaveBeenCalledTimes(1);
     expect(app.clipboardPort.readShare).toHaveBeenCalledTimes(1);
   });

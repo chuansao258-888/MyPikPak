@@ -6,10 +6,13 @@ use tauri::{
     webview::Color,
 };
 
-use super::{routing::clipboard_now_ms, runtime::ClipboardPopupHost};
+use super::{
+    routing::clipboard_now_ms,
+    runtime::{ClipPopupShare, ClipboardPopupHost},
+};
 use crate::limits::{CLIP_POPUP_HEIGHT_PX, CLIP_POPUP_STACK_OFFSET, CLIP_POPUP_WIDTH_PX};
 use crate::{
-    ipc::dto::ClipboardMagnetHitDto,
+    ipc::dto::{ClipPopupShareDto, ClipboardMagnetHitDto},
     platform::clipboard_listener,
     wiring::{AppState, ClipboardMagnetHit},
 };
@@ -110,6 +113,13 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
         let _ = self
             .app
             .emit_to("workspace", "clipboard://open-create", &payload);
+    }
+
+    fn emit_share_hit(&self, share: ClipPopupShare) {
+        let payload = ClipPopupShareDto::from(share);
+        let _ = self
+            .app
+            .emit_to("workspace", "clipboard://share-hit", &payload);
     }
 
     fn open_popup(&self, label: String, summary: bool) -> bool {

@@ -21450,9 +21450,25 @@
     },
     {
       "kind": "rust-fn",
+      "name": "record_own_sequence",
+      "path": "crates/desktop/src/platform/clipboard.rs",
+      "line": 10,
+      "signature": "pub fn record_own_sequence(sequence: u32)",
+      "doc": "Records the clipboard sequence number produced by this app's own write."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "last_own_sequence",
+      "path": "crates/desktop/src/platform/clipboard.rs",
+      "line": 17,
+      "signature": "pub fn last_own_sequence() -> Option<u32>",
+      "doc": "Returns the sequence number of this app's last clipboard write, if any."
+    },
+    {
+      "kind": "rust-fn",
       "name": "write",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 25,
+      "line": 43,
       "signature": "pub fn write<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, text: &str) -> bool",
       "doc": "CLIP-WIN-1: writes while running on the window's own UI/STA thread. Off"
     },
@@ -21460,7 +21476,7 @@
       "kind": "rust-fn",
       "name": "write",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 49,
+      "line": 67,
       "signature": "pub fn write<R: tauri::Runtime>(_: &tauri::WebviewWindow<R>, _: &str) -> bool",
       "doc": ""
     },
@@ -21468,7 +21484,7 @@
       "kind": "rust-fn",
       "name": "read_text_on_window",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 92,
+      "line": 114,
       "signature": "pub async fn read_text_on_window<R: tauri::Runtime>( window: &tauri::WebviewWindow<R>, ) -> Option<String>",
       "doc": "CLIP-WIN-1: reads the clipboard on the window's own UI/STA thread. Off that"
     },
@@ -21476,7 +21492,7 @@
       "kind": "rust-fn",
       "name": "read_text_on_window",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 117,
+      "line": 139,
       "signature": "pub async fn read_text_on_window<R: tauri::Runtime>(_: &tauri::WebviewWindow<R>) -> Option<String>",
       "doc": ""
     },
@@ -21484,7 +21500,7 @@
       "kind": "rust-fn",
       "name": "read_text",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 124,
+      "line": 146,
       "signature": "pub fn read_text() -> Option<String>",
       "doc": "Reads the clipboard text exactly once. Content beyond the size cap is"
     },
@@ -21492,7 +21508,7 @@
       "kind": "rust-fn",
       "name": "read_text",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 129,
+      "line": 151,
       "signature": "pub fn read_text() -> Option<String>",
       "doc": ""
     },
@@ -21500,7 +21516,7 @@
       "kind": "rust-fn",
       "name": "sequence_number",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 178,
+      "line": 200,
       "signature": "pub fn sequence_number() -> Option<u32>",
       "doc": "CLIP-WIN-3: change counter for the clipboard contents. Callers retain only"
     },
@@ -21508,7 +21524,7 @@
       "kind": "rust-fn",
       "name": "sequence_number",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 186,
+      "line": 208,
       "signature": "pub fn sequence_number() -> Option<u32>",
       "doc": ""
     },
@@ -21516,7 +21532,7 @@
       "kind": "rust-fn",
       "name": "read_magnet",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 194,
+      "line": 216,
       "signature": "pub fn read_magnet() -> Option<mypikpak_core::clipboard::MagnetLink>",
       "doc": "Reads the clipboard exactly once for the explicit magnet action, reusing the"
     },
@@ -21524,7 +21540,7 @@
       "kind": "rust-fn",
       "name": "read_magnet",
       "path": "crates/desktop/src/platform/clipboard.rs",
-      "line": 201,
+      "line": 223,
       "signature": "pub fn read_magnet() -> Option<mypikpak_core::clipboard::MagnetLink>",
       "doc": ""
     },
@@ -24538,9 +24554,49 @@
     },
     {
       "kind": "rust-struct",
+      "name": "ScopedGrantStore",
+      "path": "crates/desktop/src/platform/pickers.rs",
+      "line": 166,
+      "signature": "pub(crate) struct ScopedGrantStore<T>",
+      "doc": "Memory-only grant store bound to a window label, session and TTL."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/platform/pickers.rs",
+      "line": 175,
+      "signature": "pub(crate) fn new( prefix: &'static str, diag_scope: &'static str, diag_op: &'static str, ) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "issue",
+      "path": "crates/desktop/src/platform/pickers.rs",
+      "line": 189,
+      "signature": "pub(crate) fn issue(&self, window: &str, session: &str, value: T, now_ms: u64) -> String",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "resolve",
+      "path": "crates/desktop/src/platform/pickers.rs",
+      "line": 206,
+      "signature": "pub(crate) fn resolve( &self, token: &str, window: &str, session: &str, now_ms: u64, ) -> Result<T, DomainError> where T: Clone,",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "update",
+      "path": "crates/desktop/src/platform/pickers.rs",
+      "line": 247,
+      "signature": "pub(crate) fn update( &self, token: &str, window: &str, session: &str, now_ms: u64, update: impl FnOnce(&mut T), )",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
       "name": "CloudGrants",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 163,
+      "line": 266,
       "signature": "pub struct CloudGrants",
       "doc": ""
     },
@@ -24548,7 +24604,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 170,
+      "line": 272,
       "signature": "pub fn new(clock: std::sync::Arc<dyn Clock>) -> Self",
       "doc": ""
     },
@@ -24556,7 +24612,7 @@
       "kind": "rust-fn",
       "name": "issue",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 178,
+      "line": 279,
       "signature": "fn issue(&self, window: &str, session: &str, value: ResolvedCloudGrant) -> String",
       "doc": ""
     },
@@ -24564,7 +24620,7 @@
       "kind": "rust-fn",
       "name": "issue_torrent",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 196,
+      "line": 284,
       "signature": "pub fn issue_torrent( &self, window: &str, session: &str, display_name: String, magnet: String, ) -> String",
       "doc": ""
     },
@@ -24572,7 +24628,7 @@
       "kind": "rust-fn",
       "name": "issue_magnet",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 213,
+      "line": 301,
       "signature": "pub fn issue_magnet(&self, window: &str, session: &str, text: String) -> String",
       "doc": ""
     },
@@ -24580,7 +24636,7 @@
       "kind": "rust-fn",
       "name": "issue_link",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 217,
+      "line": 305,
       "signature": "pub fn issue_link( &self, window: &str, session: &str, kind: CloudTaskKind, text: String, ) -> String",
       "doc": ""
     },
@@ -24588,7 +24644,7 @@
       "kind": "rust-fn",
       "name": "resolve",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 227,
+      "line": 315,
       "signature": "pub fn resolve( &self, token: &str, window: &str, session: &str, ) -> Result<ResolvedCloudGrant, DomainError>",
       "doc": ""
     },
@@ -24596,7 +24652,7 @@
       "kind": "rust-fn",
       "name": "default_download_directory",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 280,
+      "line": 340,
       "signature": "pub fn default_download_directory() -> Result<(PathBuf, String), DomainError>",
       "doc": "Windows \"Downloads\" known folder with a safe display label (no full path)."
     },
@@ -24604,7 +24660,7 @@
       "kind": "rust-fn",
       "name": "default_download_directory",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 304,
+      "line": 364,
       "signature": "pub fn default_download_directory() -> Result<(PathBuf, String), DomainError>",
       "doc": ""
     },
@@ -24612,7 +24668,7 @@
       "kind": "rust-struct",
       "name": "WindowsDirectoryPicker",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 330,
+      "line": 390,
       "signature": "pub struct WindowsDirectoryPicker<R: tauri::Runtime = tauri::Wry>",
       "doc": "Opens the native folder browse dialog on the host main thread."
     },
@@ -24620,7 +24676,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 335,
+      "line": 395,
       "signature": "pub fn new(handle: tauri::AppHandle<R>) -> Self",
       "doc": ""
     },
@@ -24628,7 +24684,7 @@
       "kind": "rust-fn",
       "name": "pick",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 377,
+      "line": 437,
       "signature": "fn pick<'a>(&'a self) -> TransferFuture<'a, Option<PathBuf>>",
       "doc": ""
     },
@@ -24636,7 +24692,7 @@
       "kind": "rust-fn",
       "name": "pick_upload_paths",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 396,
+      "line": 456,
       "signature": "pub(crate) async fn pick_upload_paths<R: tauri::Runtime>( window: &tauri::WebviewWindow<R>, folder: bool, ) -> Result<Vec<PathBuf>, DomainError>",
       "doc": ""
     },
@@ -24644,7 +24700,7 @@
       "kind": "rust-fn",
       "name": "pick_torrent",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 420,
+      "line": 480,
       "signature": "pub(crate) async fn pick_torrent<R: tauri::Runtime>( window: &tauri::WebviewWindow<R>, ) -> Result<Option<PathBuf>, DomainError>",
       "doc": ""
     },
@@ -24652,7 +24708,7 @@
       "kind": "rust-fn",
       "name": "pick_torrent",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 441,
+      "line": 501,
       "signature": "pub(crate) async fn pick_torrent<R: tauri::Runtime>( _: &tauri::WebviewWindow<R>, ) -> Result<Option<PathBuf>, DomainError>",
       "doc": ""
     },
@@ -24660,7 +24716,7 @@
       "kind": "rust-fn",
       "name": "load_torrent_grant_from_path",
       "path": "crates/desktop/src/platform/pickers.rs",
-      "line": 449,
+      "line": 509,
       "signature": "pub fn load_torrent_grant_from_path(path: &Path) -> Result<(String, String), DomainError>",
       "doc": "LC-36 (b): reads a picked `.torrent` file (<= 10 MiB) and extracts its v1"
     },
@@ -26340,7 +26396,7 @@
       "kind": "rust-fn",
       "name": "clipboard_now_ms",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 14,
+      "line": 17,
       "signature": "pub fn clipboard_now_ms() -> i64",
       "doc": ""
     },
@@ -26348,7 +26404,7 @@
       "kind": "rust-fn",
       "name": "kind_label",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 18,
+      "line": 21,
       "signature": "pub(crate) fn kind_label(kind: ClipboardLinkKind) -> &'static str",
       "doc": ""
     },
@@ -26356,31 +26412,63 @@
       "kind": "rust-fn",
       "name": "on_clipboard_update",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 31,
+      "line": 58,
       "signature": "pub async fn on_clipboard_update(&self, now_ms: i64)",
-      "doc": "CLD-POP-1/2 (R-CLD1): the single entry point the native clipboard"
+      "doc": "CLD-POP-1/2 (R-CLD1) & LC-115 R1/R2/R3: the single entry point the"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "route_clipboard_hit",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 99,
+      "signature": "fn route_clipboard_hit( &self, host: &dyn ClipboardPopupHost, presence: MainPresence, session_id: &str, hit: ClipboardHit, now_ms: i64, )",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "route_links",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 126,
+      "signature": "fn route_links( &self, host: &dyn ClipboardPopupHost, presence: MainPresence, session_id: &str, links: Vec<ClipboardDownloadLink>, )",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "route_share",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 177,
+      "signature": "fn route_share( &self, host: &dyn ClipboardPopupHost, presence: MainPresence, session_id: &str, link: ShareLink, code: String, )",
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "open_external_magnets",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 114,
+      "line": 206,
       "signature": "pub async fn open_external_magnets(&self) -> bool",
       "doc": "LNK-1 (MAG-1b amendment): a browser `magnet:` click opens the small"
     },
     {
       "kind": "rust-fn",
+      "name": "open_popup_window",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 244,
+      "signature": "fn open_popup_window( &self, host: &dyn ClipboardPopupHost, summary: bool, build: impl FnOnce(&str) -> ClipPopupPayload, ) -> bool",
+      "doc": "CLD-POP-2: at most `MAX_POPUP_LINKS` per-link/share windows stay open. A"
+    },
+    {
+      "kind": "rust-fn",
       "name": "open_link_popup",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 151,
+      "line": 269,
       "signature": "fn open_link_popup( &self, host: &dyn ClipboardPopupHost, session: &str, link: ClipboardDownloadLink, ) -> bool",
-      "doc": "CLD-POP-2: at most `MAX_POPUP_LINKS` per-link windows stay open. A"
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "build_popup_payload",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 176,
+      "line": 280,
       "signature": "fn build_popup_payload( &self, label: &str, session: &str, summary: bool, links: Vec<ClipboardDownloadLink>, ) -> ClipPopupPayload",
       "doc": ""
     },
@@ -26388,15 +26476,55 @@
       "kind": "rust-fn",
       "name": "issue_popup_item",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 194,
+      "line": 299,
       "signature": "fn issue_popup_item( &self, label: &str, session: &str, link: ClipboardDownloadLink, ) -> ClipPopupItem",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "issue_clip_share",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 321,
+      "signature": "pub fn issue_clip_share( &self, label: &str, session: &str, share_code: String, passcode: Option<String>, ) -> ClipPopupShare",
+      "doc": "LC-115: issue a memory-only share grant bound to `label` and `session`."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "resolve_clip_share",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 338,
+      "signature": "pub fn resolve_clip_share( &self, grant_id: &str, label: &str, session: &str, ) -> Result<ShareGrantValue, DomainError>",
+      "doc": "LC-115: resolve a share grant owned by `label` and `session`."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "remember_clip_share_passcode",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 351,
+      "signature": "pub fn remember_clip_share_passcode( &self, grant_id: &str, label: &str, session: &str, passcode: &str, )",
+      "doc": "LC-115: store a verified passcode inside an existing share grant."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "record_own_clipboard_write",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 370,
+      "signature": "pub fn record_own_clipboard_write(&self)",
+      "doc": "LC-115 R3: record the clipboard sequence number produced by this app's"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_own_clipboard_sequence",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 379,
+      "signature": "pub(in crate::wiring) fn is_own_clipboard_sequence(&self, sequence: u32) -> bool",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "clip_popup_payload",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 215,
+      "line": 388,
       "signature": "pub fn clip_popup_payload(&self, label: &str) -> Option<ClipPopupPayload>",
       "doc": "`clip_popup_payload`: the popup's own hit data, read by its window label."
     },
@@ -26404,7 +26532,7 @@
       "kind": "rust-fn",
       "name": "forget_clip_popup",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 220,
+      "line": 393,
       "signature": "pub fn forget_clip_popup(&self, label: &str)",
       "doc": "The popup window closed; forget the payload (grants expire on their own)."
     },
@@ -26412,7 +26540,7 @@
       "kind": "rust-fn",
       "name": "reissue_clip_popup_for_workspace",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 226,
+      "line": 399,
       "signature": "pub fn reissue_clip_popup_for_workspace( &self, label: &str, session: &str, ) -> Vec<ClipboardMagnetHit>",
       "doc": "R-CLD2「在主窗口查看」: re-issue the summary's links as grants bound to"
     },
@@ -26420,7 +26548,7 @@
       "kind": "rust-fn",
       "name": "seed_clip_popup",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 266,
+      "line": 439,
       "signature": "pub fn seed_clip_popup(&self, label: &str, session: &str, text: &str) -> usize",
       "doc": "Debug/test seam (mirrors `set_clipboard_share_source`): seed a popup"
     },
@@ -26428,7 +26556,7 @@
       "kind": "rust-fn",
       "name": "set_clip_popup_host",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 279,
+      "line": 452,
       "signature": "pub fn set_clip_popup_host(&self, host: std::sync::Arc<dyn ClipboardPopupHost>)",
       "doc": ""
     },
@@ -26436,15 +26564,79 @@
       "kind": "rust-struct",
       "name": "ClipPopupItem",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 17,
+      "line": 19,
       "signature": "pub struct ClipPopupItem",
       "doc": "One link shown in a clipboard popup window. `grant_id` is bound to the"
     },
     {
       "kind": "rust-struct",
+      "name": "ClipPopupShare",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 29,
+      "signature": "pub struct ClipPopupShare",
+      "doc": "LC-115: safe share hit reference sent to a popup or the workspace. The share"
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ShareGrantValue",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 37,
+      "signature": "pub struct ShareGrantValue",
+      "doc": "Stored share link inside memory-only `ClipShareGrants`. `Debug` prints"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 43,
+      "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ClipShareGrants",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 53,
+      "signature": "pub struct ClipShareGrants",
+      "doc": "Memory-only store of clipboard share grants, bound to window label and"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "default",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 58,
+      "signature": "fn default() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "issue_share",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 66,
+      "signature": "pub fn issue_share( &self, window: &str, session: &str, share_code: String, passcode: Option<String>, now_ms: u64, ) -> ClipPopupShare",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "resolve_share",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 90,
+      "signature": "pub fn resolve_share( &self, token: &str, window: &str, session: &str, now_ms: u64, ) -> Result<ShareGrantValue, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "remember_passcode",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 100,
+      "signature": "pub fn remember_passcode( &self, token: &str, window: &str, session: &str, passcode: &str, now_ms: u64, )",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
       "name": "ClipPopupPayload",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 26,
+      "line": 116,
       "signature": "pub struct ClipPopupPayload",
       "doc": "The data a popup window reads for itself (`clip_popup_payload`)."
     },
@@ -26452,7 +26644,7 @@
       "kind": "rust-trait",
       "name": "ClipboardPopupHost",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 35,
+      "line": 126,
       "signature": "pub trait ClipboardPopupHost: Send + Sync",
       "doc": "CLD-POP-2/4: the host side of the popup decision. Window state lives behind"
     },
@@ -26460,7 +26652,7 @@
       "kind": "rust-struct",
       "name": "ClipPopupRuntime",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 63,
+      "line": 156,
       "signature": "pub struct ClipPopupRuntime",
       "doc": "Process-wide popup state: the single 12 h de-dupe, the label sequence, the"
     },
@@ -26468,7 +26660,7 @@
       "kind": "rust-fn",
       "name": "admit",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 76,
+      "line": 172,
       "signature": "pub fn admit(&self, group_digest: &str, now_ms: i64) -> bool",
       "doc": ""
     },
@@ -26476,7 +26668,7 @@
       "kind": "rust-fn",
       "name": "next_seq",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 80,
+      "line": 176,
       "signature": "pub fn next_seq(&self) -> u64",
       "doc": ""
     },
@@ -26484,7 +26676,7 @@
       "kind": "rust-fn",
       "name": "set_host",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 84,
+      "line": 180,
       "signature": "pub fn set_host(&self, host: Arc<dyn ClipboardPopupHost>)",
       "doc": ""
     },
@@ -26492,7 +26684,7 @@
       "kind": "rust-fn",
       "name": "host",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 88,
+      "line": 184,
       "signature": "pub fn host(&self) -> Option<Arc<dyn ClipboardPopupHost>>",
       "doc": ""
     },
@@ -26500,7 +26692,7 @@
       "kind": "rust-fn",
       "name": "external_section",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 92,
+      "line": 188,
       "signature": "pub fn external_section(&self) -> std::sync::MutexGuard<'_, ()>",
       "doc": ""
     },
@@ -26508,7 +26700,7 @@
       "kind": "rust-fn",
       "name": "store_payload",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 96,
+      "line": 192,
       "signature": "pub fn store_payload(&self, label: &str, payload: ClipPopupPayload)",
       "doc": ""
     },
@@ -26516,7 +26708,7 @@
       "kind": "rust-fn",
       "name": "payload",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 100,
+      "line": 196,
       "signature": "pub fn payload(&self, label: &str) -> Option<ClipPopupPayload>",
       "doc": ""
     },
@@ -26524,15 +26716,39 @@
       "kind": "rust-fn",
       "name": "remove_payload",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 104,
+      "line": 200,
       "signature": "pub fn remove_payload(&self, label: &str)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "share_grants",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 205,
+      "signature": "pub fn share_grants(&self) -> &ClipShareGrants",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "record_own_sequence",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 209,
+      "signature": "pub fn record_own_sequence(&self, sequence: u32)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "own_sequence",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 215,
+      "signature": "pub fn own_sequence(&self) -> Option<u32>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "mark_link_open",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 110,
+      "line": 221,
       "signature": "pub fn mark_link_open(&self, label: &str)",
       "doc": "A per-link popup window exists now; it owns one slot of the cap."
     },
@@ -26540,7 +26756,7 @@
       "kind": "rust-fn",
       "name": "link_open_count",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 114,
+      "line": 225,
       "signature": "pub fn link_open_count(&self) -> usize",
       "doc": ""
     },
@@ -26548,7 +26764,7 @@
       "kind": "rust-fn",
       "name": "evict_oldest_link",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 120,
+      "line": 231,
       "signature": "pub fn evict_oldest_link(&self) -> Option<String>",
       "doc": "Oldest still-open per-link popup, removed from the slot list. The caller"
     },
@@ -26556,7 +26772,7 @@
       "kind": "rust-fn",
       "name": "install",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 61,
+      "line": 64,
       "signature": "pub(crate) fn install<R: Runtime>(app: &AppHandle<R>)",
       "doc": "Wires the native listener and the Tauri-side popup host into `AppState`."
     },
@@ -26564,7 +26780,7 @@
       "kind": "rust-fn",
       "name": "main_presence",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 87,
+      "line": 90,
       "signature": "fn main_presence(&self) -> Option<MainPresence>",
       "doc": ""
     },
@@ -26572,7 +26788,7 @@
       "kind": "rust-fn",
       "name": "workspace_window_exists",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 96,
+      "line": 99,
       "signature": "fn workspace_window_exists(&self) -> bool",
       "doc": ""
     },
@@ -26580,7 +26796,7 @@
       "kind": "rust-fn",
       "name": "emit_link_hit",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 100,
+      "line": 103,
       "signature": "fn emit_link_hit(&self, hit: ClipboardMagnetHit)",
       "doc": ""
     },
@@ -26588,15 +26804,23 @@
       "kind": "rust-fn",
       "name": "emit_open_create",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 107,
+      "line": 110,
       "signature": "fn emit_open_create(&self, hits: Vec<ClipboardMagnetHit>)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "emit_share_hit",
+      "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
+      "line": 118,
+      "signature": "fn emit_share_hit(&self, share: ClipPopupShare)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "open_popup",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 115,
+      "line": 125,
       "signature": "fn open_popup(&self, label: String, summary: bool) -> bool",
       "doc": ""
     },
@@ -26604,7 +26828,7 @@
       "kind": "rust-fn",
       "name": "popup_exists",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 171,
+      "line": 181,
       "signature": "fn popup_exists(&self, label: &str) -> bool",
       "doc": ""
     },
@@ -26612,7 +26836,7 @@
       "kind": "rust-fn",
       "name": "notify_payload_updated",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 175,
+      "line": 185,
       "signature": "fn notify_payload_updated(&self, label: &str)",
       "doc": ""
     },
@@ -26620,7 +26844,7 @@
       "kind": "rust-fn",
       "name": "close_popup",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 186,
+      "line": 196,
       "signature": "fn close_popup(&self, label: &str)",
       "doc": ""
     },
@@ -29348,7 +29572,7 @@
       "kind": "rust-fn",
       "name": "capability_snapshot",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 248,
+      "line": 252,
       "signature": "pub fn capability_snapshot(&self) -> CapabilitySnapshotDto",
       "doc": ""
     },
@@ -29356,7 +29580,7 @@
       "kind": "rust-fn",
       "name": "capability_reads",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 259,
+      "line": 263,
       "signature": "pub fn capability_reads(&self) -> usize",
       "doc": ""
     },
@@ -29364,7 +29588,7 @@
       "kind": "rust-fn",
       "name": "require_capability",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 263,
+      "line": 267,
       "signature": "pub fn require_capability(&self, operation: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -29372,7 +29596,7 @@
       "kind": "rust-fn",
       "name": "pick_directory",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 267,
+      "line": 271,
       "signature": "pub async fn pick_directory(&self) -> Result<Option<PathBuf>, DomainError>",
       "doc": ""
     },
@@ -29380,7 +29604,7 @@
       "kind": "rust-fn",
       "name": "pick_upload_sources",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 271,
+      "line": 275,
       "signature": "pub async fn pick_upload_sources( &self, expected: &str, folder: bool, ) -> Result<Vec<(UploadCandidate, u32)>, DomainError>",
       "doc": ""
     },
@@ -29388,7 +29612,7 @@
       "kind": "rust-fn",
       "name": "spawn_folder_counts",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 295,
+      "line": 299,
       "signature": "fn spawn_folder_counts(&self, session: &str, candidates: &[(UploadCandidate, u32)])",
       "doc": ""
     },
@@ -29396,7 +29620,7 @@
       "kind": "rust-fn",
       "name": "issue_upload_selections",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 320,
+      "line": 324,
       "signature": "fn issue_upload_selections( &self, expected: &str, selections: Vec<Selection>, ) -> Result<Vec<(UploadCandidate, u32)>, DomainError>",
       "doc": "TRF-DD02: the shared tail for picker and native-drop selections: gate on"
     },
@@ -29404,7 +29628,7 @@
       "kind": "rust-fn",
       "name": "allow_upload_drag_over",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 335,
+      "line": 339,
       "signature": "pub(crate) fn allow_upload_drag_over(&self) -> bool",
       "doc": "TRF-DD01: `DragDropEvent::Over` arrives in a stream; the UI event is"
     },
@@ -29412,7 +29636,7 @@
       "kind": "rust-fn",
       "name": "reset_upload_drag_throttle",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 345,
+      "line": 349,
       "signature": "pub(crate) fn reset_upload_drag_throttle(&self)",
       "doc": ""
     },
@@ -29420,7 +29644,7 @@
       "kind": "rust-fn",
       "name": "accept_workspace_drop",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 353,
+      "line": 357,
       "signature": "pub(crate) async fn accept_workspace_drop( &self, window: &str, paths: Vec<PathBuf>, ) -> Option<Result<String, IpcError>>",
       "doc": "TRF-DD02 (UPL-PR-9): process one native drop on the workspace window."
     },
@@ -29428,7 +29652,7 @@
       "kind": "rust-fn",
       "name": "take_dropped_sources",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 370,
+      "line": 374,
       "signature": "pub(crate) fn take_dropped_sources( &self, window: &str, session: &str, drop_id: &str, ) -> Result<Vec<(UploadCandidate, u32)>, DomainError>",
       "doc": ""
     },
@@ -29436,7 +29660,7 @@
       "kind": "rust-fn",
       "name": "upload_scan_progress",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 383,
+      "line": 387,
       "signature": "pub(crate) fn upload_scan_progress( &self, session: &str, grant_id: &mypikpak_domain::transfers::SourceGrantId, ) -> Option<(u64, u64, bool)>",
       "doc": ""
     },
@@ -29444,7 +29668,7 @@
       "kind": "rust-fn",
       "name": "issue_destination",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 392,
+      "line": 396,
       "signature": "pub fn issue_destination( &self, window: &str, session: &str, path: PathBuf, label: String, ) -> String",
       "doc": ""
     },
@@ -29452,7 +29676,7 @@
       "kind": "rust-fn",
       "name": "resolve_destination",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 402,
+      "line": 406,
       "signature": "pub fn resolve_destination( &self, token: &str, window: &str, session: &str, ) -> Result<Destination, DomainError>",
       "doc": ""
     },
@@ -29460,7 +29684,7 @@
       "kind": "rust-fn",
       "name": "default_destination",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 411,
+      "line": 415,
       "signature": "pub async fn default_destination( &self, expected_session_id: &str, ) -> Result<(PathBuf, String, bool), DomainError>",
       "doc": ""
     },
@@ -29468,7 +29692,7 @@
       "kind": "rust-fn",
       "name": "pick_torrent_display",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 426,
+      "line": 430,
       "signature": "pub async fn pick_torrent_display<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, ) -> Result<Option<(String, String)>, DomainError>",
       "doc": ""
     },
@@ -29476,7 +29700,7 @@
       "kind": "rust-fn",
       "name": "issue_torrent_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 441,
+      "line": 445,
       "signature": "pub fn issue_torrent_grant( &self, window: &str, session: &str, display_name: String, magnet: String, ) -> String",
       "doc": ""
     },
@@ -29484,7 +29708,7 @@
       "kind": "rust-fn",
       "name": "clipboard_magnet_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 453,
+      "line": 457,
       "signature": "pub fn clipboard_magnet_grant( &self, window: &str, session: &str, ) -> Option<ClipboardMagnetHit>",
       "doc": "Explicit 「读取剪贴板磁力」 action (CLIP-2a): preference-gated, unthrottled."
     },
@@ -29492,7 +29716,7 @@
       "kind": "rust-fn",
       "name": "clipboard_magnet_grant_on_window",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 467,
+      "line": 471,
       "signature": "pub async fn clipboard_magnet_grant_on_window<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, window_label: &str, session: &str, ) -> Option<ClipboardMagnetHit>",
       "doc": "CLIP-WIN-1: explicit magnet read marshalled to the window's UI/STA"
     },
@@ -29500,7 +29724,7 @@
       "kind": "rust-fn",
       "name": "clipboard_magnet_hit",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 488,
+      "line": 492,
       "signature": "pub fn clipboard_magnet_hit( &self, window: &str, session: &str, now_ms: i64, ) -> Option<ClipboardMagnetHit>",
       "doc": "CLIP-2b: focus-triggered magnet detection. Preference off performs zero"
     },
@@ -29508,7 +29732,7 @@
       "kind": "rust-fn",
       "name": "clipboard_magnet_hit_on_window",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 522,
+      "line": 528,
       "signature": "pub async fn clipboard_magnet_hit_on_window<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, window_label: &str, session: &str, now_ms: i64, ) -> Option<ClipboardMagnetHit>",
       "doc": "CLIP-WIN-1/3: window-backed focus magnet detection on the UI/STA thread"
     },
@@ -29516,7 +29740,7 @@
       "kind": "rust-fn",
       "name": "magnet_hit",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 557,
+      "line": 565,
       "signature": "fn magnet_hit( &self, window: &str, session: &str, link: Option<mypikpak_core::clipboard::MagnetLink>, ) -> Option<ClipboardMagnetHit>",
       "doc": ""
     },
@@ -29524,7 +29748,7 @@
       "kind": "rust-fn",
       "name": "clipboard_link_hit",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 576,
+      "line": 584,
       "signature": "pub(super) fn clipboard_link_hit( &self, window: &str, session: &str, link: Option<mypikpak_core::clipboard::ClipboardDownloadLink>, ) -> Option<ClipboardMagnetHit>",
       "doc": ""
     },
@@ -29532,7 +29756,7 @@
       "kind": "rust-fn",
       "name": "read_clipboard_magnet",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 603,
+      "line": 611,
       "signature": "fn read_clipboard_magnet(&self) -> Option<mypikpak_core::clipboard::MagnetLink>",
       "doc": ""
     },
@@ -29540,7 +29764,7 @@
       "kind": "rust-fn",
       "name": "queue_external_magnets",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 618,
+      "line": 626,
       "signature": "pub fn queue_external_magnets<I, S>(&self, args: I) -> usize where I: IntoIterator<Item = S>, S: AsRef<str>,",
       "doc": "MAG-1b: enqueue the first magnet found in a launch argument list"
     },
@@ -29548,7 +29772,7 @@
       "kind": "rust-fn",
       "name": "take_pending_magnet",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 635,
+      "line": 643,
       "signature": "pub fn take_pending_magnet(&self, window: &str, session: &str) -> Option<ClipboardMagnetHit>",
       "doc": "MAG-1c: pop one pending external magnet and turn it into a grant."
     },
@@ -29556,7 +29780,7 @@
       "kind": "rust-fn",
       "name": "pop_pending_external_magnet",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 642,
+      "line": 650,
       "signature": "pub(super) fn pop_pending_external_magnet( &self, ) -> Option<mypikpak_core::clipboard::MagnetLink>",
       "doc": "LNK-1: a pending external magnet belongs to the popup section; it never"
     },
@@ -29564,7 +29788,7 @@
       "kind": "rust-fn",
       "name": "requeue_pending_external_magnet",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 648,
+      "line": 656,
       "signature": "pub(super) fn requeue_pending_external_magnet( &self, link: mypikpak_core::clipboard::MagnetLink, )",
       "doc": ""
     },
@@ -29572,7 +29796,7 @@
       "kind": "rust-fn",
       "name": "has_pending_external_magnet",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 655,
+      "line": 663,
       "signature": "pub(super) fn has_pending_external_magnet(&self) -> bool",
       "doc": ""
     },
@@ -29580,7 +29804,7 @@
       "kind": "rust-fn",
       "name": "clipboard_share_hit",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 661,
+      "line": 669,
       "signature": "pub fn clipboard_share_hit(&self, now_ms: i64) -> Option<mypikpak_core::clipboard::ShareLink>",
       "doc": "CLIP-1b/1d: preference-off performs zero clipboard reads; each read is"
     },
@@ -29588,7 +29812,7 @@
       "kind": "rust-fn",
       "name": "clipboard_share_hit_on_window",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 686,
+      "line": 696,
       "signature": "pub async fn clipboard_share_hit_on_window<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, now_ms: i64, ) -> Option<mypikpak_core::clipboard::ShareLink>",
       "doc": "CLIP-WIN-1/3: window-backed focus share detection on the UI/STA thread"
     },
@@ -29596,7 +29820,7 @@
       "kind": "rust-fn",
       "name": "read_clipboard_text",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 713,
+      "line": 725,
       "signature": "pub(super) fn read_clipboard_text(&self) -> Option<String>",
       "doc": ""
     },
@@ -29604,31 +29828,39 @@
       "kind": "rust-fn",
       "name": "read_clipboard_text_on_window",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 723,
+      "line": 735,
       "signature": "async fn read_clipboard_text_on_window<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, ) -> Option<String>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "is_sequence_injected",
+      "path": "crates/desktop/src/wiring/state.rs",
+      "line": 751,
+      "signature": "pub(super) fn is_sequence_injected(&self) -> bool",
+      "doc": "CLIP-WIN-3: `None` disables the sequence check (a test injected"
+    },
+    {
+      "kind": "rust-fn",
       "name": "clipboard_sequence_gate",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 739,
-      "signature": "fn clipboard_sequence_gate(&self) -> Option<Option<u32>>",
-      "doc": "CLIP-WIN-3: `None` disables the sequence check (a test injected"
+      "line": 755,
+      "signature": "pub(super) fn clipboard_sequence_gate(&self) -> Option<Option<u32>>",
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "current_clipboard_sequence",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 750,
-      "signature": "fn current_clipboard_sequence(&self) -> Option<u32>",
+      "line": 765,
+      "signature": "pub(super) fn current_clipboard_sequence(&self) -> Option<u32>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "set_clipboard_share_source",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 764,
+      "line": 779,
       "signature": "pub fn set_clipboard_share_source( &self, source: impl Fn() -> Option<String> + Send + Sync + 'static, )",
       "doc": "Debug-only test seam (mirrors `clipboard_fail_once`): substitutes the"
     },
@@ -29636,7 +29868,7 @@
       "kind": "rust-fn",
       "name": "set_clipboard_sequence_source",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 774,
+      "line": 789,
       "signature": "pub fn set_clipboard_sequence_source( &self, source: impl Fn() -> Option<u32> + Send + Sync + 'static, )",
       "doc": "Debug-only test seam for CLIP-WIN-3: injects the clipboard change"
     },
@@ -29644,7 +29876,7 @@
       "kind": "rust-fn",
       "name": "read_wallpaper_token",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 781,
+      "line": 796,
       "signature": "pub fn read_wallpaper_token( &self, token: &str, ) -> Result<Option<(Vec<u8>, &'static str)>, DomainError>",
       "doc": ""
     },
@@ -29652,7 +29884,7 @@
       "kind": "rust-fn",
       "name": "read_wallpaper_token_async",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 791,
+      "line": 806,
       "signature": "pub async fn read_wallpaper_token_async( &self, token: &str, ) -> Result<Option<(Vec<u8>, &'static str)>, DomainError>",
       "doc": ""
     },
@@ -29660,7 +29892,7 @@
       "kind": "rust-fn",
       "name": "mark_wallpaper_committed",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 801,
+      "line": 816,
       "signature": "pub fn mark_wallpaper_committed(&self, token: &str)",
       "doc": ""
     },
@@ -29668,7 +29900,7 @@
       "kind": "rust-fn",
       "name": "resolve_torrent_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 807,
+      "line": 822,
       "signature": "pub fn resolve_torrent_grant( &self, token: &str, window: &str, session: &str, ) -> Result<(String, String), DomainError>",
       "doc": ""
     },
@@ -29676,7 +29908,7 @@
       "kind": "rust-fn",
       "name": "resolve_magnet_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 824,
+      "line": 839,
       "signature": "pub fn resolve_magnet_grant( &self, token: &str, window: &str, session: &str, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -29684,7 +29916,7 @@
       "kind": "rust-fn",
       "name": "resolve_cloud_link_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 838,
+      "line": 853,
       "signature": "pub fn resolve_cloud_link_grant( &self, token: &str, window: &str, session: &str, expected_kind: mypikpak_domain::cloud::CloudTaskKind, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -29692,7 +29924,7 @@
       "kind": "rust-fn",
       "name": "install_link_preview",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 877,
+      "line": 892,
       "signature": "pub(super) fn install_link_preview(&mut self, source: Arc<dyn LinkPreviewSource>)",
       "doc": "CLD-PV (R11): production installs the converter over the scrape client;"
     },
@@ -29700,7 +29932,7 @@
       "kind": "rust-fn",
       "name": "set_link_preview_source",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 882,
+      "line": 897,
       "signature": "pub fn set_link_preview_source(&self, source: Arc<dyn LinkPreviewSource>)",
       "doc": ""
     },
@@ -29708,7 +29940,7 @@
       "kind": "rust-fn",
       "name": "set_link_preview_enabled",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 887,
+      "line": 902,
       "signature": "pub fn set_link_preview_enabled(&self, enabled: bool)",
       "doc": ""
     },
@@ -29716,7 +29948,7 @@
       "kind": "rust-fn",
       "name": "clear_link_preview_cache",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 893,
+      "line": 908,
       "signature": "pub(crate) fn clear_link_preview_cache(&self)",
       "doc": "CLD-PV (PV-CR-9): the session commit loop drops every preview cached for"
     },
@@ -29724,7 +29956,7 @@
       "kind": "rust-fn",
       "name": "preview_link",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 897,
+      "line": 912,
       "signature": "fn preview_link(&self) -> Option<Arc<dyn LinkPreviewSource>>",
       "doc": ""
     },
@@ -29732,7 +29964,7 @@
       "kind": "rust-fn",
       "name": "link_preview",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 904,
+      "line": 919,
       "signature": "pub(crate) async fn link_preview( &self, window: &str, session: &str, grant_id: &str, ) -> Result<crate::wiring::preview::LinkPreviewResult, DomainError>",
       "doc": "CLD-PV-2/3 (R6/R10): resolve the grant (never consumed), join the"
     },
@@ -29740,7 +29972,7 @@
       "kind": "rust-fn",
       "name": "resource_status_within_budget",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 962,
+      "line": 977,
       "signature": "async fn resource_status_within_budget(&self, session: &str, link: &str) -> ResourceStatus",
       "doc": ""
     },
@@ -29748,7 +29980,7 @@
       "kind": "rust-fn",
       "name": "diag_report",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 976,
+      "line": 991,
       "signature": "pub fn diag_report<T>( &self, operation: &'static str, started: Instant, result: &Result<T, IpcError>, )",
       "doc": ""
     },
@@ -34468,8 +34700,8 @@
       "kind": "ts-component",
       "name": "FormField",
       "path": "ui/src/components/FormField.tsx",
-      "line": 19,
-      "signature": "export function FormField({ label, value, onChange, onEnter, onKeyDown, error, suggestion, autoFocus, type }: FormFieldProps)",
+      "line": 22,
+      "signature": "export function FormField({ label, value, onChange, onEnter, onKeyDown, onPaste, placeholder, inputRef, error, suggestion, autoFocus, type, }: FormFieldProps)",
       "doc": ""
     },
     {
@@ -35082,17 +35314,33 @@
     },
     {
       "kind": "ts-type",
-      "name": "ClipboardShareHit",
+      "name": "ClipPopupShare",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 3,
-      "signature": "export interface ClipboardShareHit",
-      "doc": ""
+      "line": 2,
+      "signature": "export interface ClipPopupShare",
+      "doc": "LC-115: memory-only share hit reference (no raw share code or passcode)."
+    },
+    {
+      "kind": "ts-type",
+      "name": "ClipShareOpenResult",
+      "path": "ui/src/domain/clipboard.ts",
+      "line": 8,
+      "signature": "export type ClipShareOpenResult = | { status: \"ok\"",
+      "doc": "LC-115: result of `clip_share_open`."
+    },
+    {
+      "kind": "ts-type",
+      "name": "ClipShareSaveResult",
+      "path": "ui/src/domain/clipboard.ts",
+      "line": 14,
+      "signature": "export interface ClipShareSaveResult",
+      "doc": "LC-115 / LC-117: result of `clip_share_save`."
     },
     {
       "kind": "ts-type",
       "name": "ClipboardMagnetHit",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 13,
+      "line": 29,
       "signature": "export interface ClipboardMagnetHit",
       "doc": "CLIP-2 / MAG-1: a detected magnet link, already converted into a one-shot"
     },
@@ -35100,7 +35348,7 @@
       "kind": "ts-type",
       "name": "ClipPopupItem",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 21,
+      "line": 37,
       "signature": "export type ClipPopupItem = ClipboardMagnetHit",
       "doc": "CLD-POP: one link shown in an independent popup window (grant id only)."
     },
@@ -35108,15 +35356,23 @@
       "kind": "ts-type",
       "name": "ClipPopupPayload",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 24,
+      "line": 40,
       "signature": "export interface ClipPopupPayload",
-      "doc": "CLD-POP: the payload a popup window reads for itself."
+      "doc": "CLD-POP / LC-115: the payload a popup window reads for itself."
+    },
+    {
+      "kind": "ts-const",
+      "name": "PACK_FROM_SHARED_NAME",
+      "path": "ui/src/domain/clipboard.ts",
+      "line": 48,
+      "signature": "export const PACK_FROM_SHARED_NAME = \"Pack From Shared\"",
+      "doc": "LC-115: default share landing folder name (official client root folder)."
     },
     {
       "kind": "ts-function",
       "name": "clipPopupCreateKind",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 34,
+      "line": 54,
       "signature": "export function clipPopupCreateKind(kind: ClipboardMagnetHit[\"kind\"]): \"magnet\" | \"url\"",
       "doc": "R-CLD3: the create line kind a detected link maps to — magnet keeps its"
     },
@@ -35124,25 +35380,25 @@
       "kind": "ts-function",
       "name": "shareCodeFromMatchedUrl",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 43,
+      "line": 63,
       "signature": "export function shareCodeFromMatchedUrl(url: string): string | null",
       "doc": "Share code of an already-whitelisted `https://…/s/<code>` url (the desktop"
     },
     {
       "kind": "ts-function",
-      "name": "shareHitKey",
+      "name": "parseSharePaste",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 53,
-      "signature": "export function shareHitKey(hit: ClipboardShareHit): string",
-      "doc": "Dedupe key: identical content is never re-prompted after ignore/show."
+      "line": 133,
+      "signature": "export function parseSharePaste( text: string, passcodeLabels: readonly string[] = [], ):",
+      "doc": "LC-115 R5: parse a pasted share link (with optional surrounding text and"
     },
     {
       "kind": "ts-function",
-      "name": "shareHitLabel",
+      "name": "shareHitKey",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 58,
-      "signature": "export function shareHitLabel(hit: ClipboardShareHit, passcodeLabel: string): string",
-      "doc": "Toast text never exposes the passcode in plaintext (CLIP-1d)."
+      "line": 145,
+      "signature": "export function shareHitKey(hit: ClipPopupShare): string",
+      "doc": "Dedupe key for a focus-read share hit grant."
     },
     {
       "kind": "ts-type",
@@ -37050,9 +37306,25 @@
     },
     {
       "kind": "ts-function",
+      "name": "passcodeRefusal",
+      "path": "ui/src/domain/portError.ts",
+      "line": 87,
+      "signature": "export function passcodeRefusal(raw: unknown): \"required\" | \"invalid\" | null",
+      "doc": "Why a share asks for its password again, or null when the failure is another one."
+    },
+    {
+      "kind": "ts-function",
+      "name": "shareUnavailableReason",
+      "path": "ui/src/domain/portError.ts",
+      "line": 92,
+      "signature": "export function shareUnavailableReason(raw: unknown): \"expired\" | \"revoked\" | \"not_found\" | null",
+      "doc": "Why a share cannot be used any more, or null when the failure is another one."
+    },
+    {
+      "kind": "ts-function",
       "name": "isSourceUnreadableError",
       "path": "ui/src/domain/portError.ts",
-      "line": 86,
+      "line": 101,
       "signature": "export function isSourceUnreadableError(raw: unknown): boolean",
       "doc": "True when the local file of a transfer cannot be read any more."
     },
@@ -37060,7 +37332,7 @@
       "kind": "ts-function",
       "name": "isSourceChangedError",
       "path": "ui/src/domain/portError.ts",
-      "line": 91,
+      "line": 106,
       "signature": "export function isSourceChangedError(raw: unknown): boolean",
       "doc": "True when the local file of a transfer is no longer the one it started with."
     },
@@ -37068,7 +37340,7 @@
       "kind": "ts-function",
       "name": "isOutcomeUnknownError",
       "path": "ui/src/domain/portError.ts",
-      "line": 96,
+      "line": 111,
       "signature": "export function isOutcomeUnknownError(raw: unknown): boolean",
       "doc": "True when the server may have taken the request but never said so."
     },

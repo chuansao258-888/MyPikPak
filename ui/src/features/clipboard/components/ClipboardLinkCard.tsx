@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Icon, IconButton } from "../../../components";
-import { isReducedMotionActive } from "../../../components/motion";
 import { Thumb } from "../../../components/Thumb";
 import { Truncate } from "../../../components/Truncate";
 import { formatByteSize } from "../../../domain/format";
@@ -12,6 +11,7 @@ import type {
 } from "../../../domain/cloud";
 import type { ClipboardMagnetHit } from "../../../domain/clipboard";
 import { zhCN } from "../../../locales/zh-CN";
+import { ClipboardCardCover } from "./ClipboardCardCover";
 import { ClipboardLinkText } from "./ClipboardLinkText";
 
 const labels = zhCN.clipboard;
@@ -93,7 +93,6 @@ export function ClipboardLinkCard({
   const resultName = admission?.fileName ?? hit.displayName;
   const resultSize = admission?.fileSize ?? null;
   const [brokenCover, setBrokenCover] = useState<string | null>(null);
-  const reducedMotion = isReducedMotionActive();
   const coverUrl =
     preview?.coverDataUrl && preview.coverDataUrl !== brokenCover
       ? preview.coverDataUrl
@@ -131,83 +130,74 @@ export function ClipboardLinkCard({
       : arrival;
   const subtitleTone = state === "blocked" || state === "failed" ? "error" : "default";
 
+  const coverMedia = phase === "confirm" ? (
+    coverUrl ? (
+      <Thumb className="mp-clipboard-preview-image" src={coverUrl} fade={false} loading="eager"
+        onError={() => setBrokenCover(coverUrl)} />
+    ) : null
+  ) : thumbnail ? (
+    <>
+      <img className="mp-clipboard-preview-ambient" src={thumbnail} alt="" aria-hidden="true" />
+      <Thumb className="mp-clipboard-preview-image" src={thumbnail} fade={false} loading="eager" />
+    </>
+  ) : null;
+
+  const veil = phase === "confirm" ? (
+    <>
+      <Truncate text={confirmName} className="mp-clipboard-preview-name" />
+      {meta ? (
+        <span className="mp-clipboard-preview-meta">{meta}</span>
+      ) : hit.kind === "magnet" ? (
+        <span className="mp-clipboard-preview-meta">
+          {labels.fingerprint}
+          <code>{shortFingerprint(hit.fingerprint)}</code>
+        </span>
+      ) : null}
+    </>
+  ) : (
+    <>
+      <span className="mp-clipboard-preview-icon" aria-hidden="true">
+        <Icon name="doc" size={16} />
+      </span>
+      <Truncate text={resultName} className="mp-clipboard-preview-name" />
+      {/* A failed add has no size of its own; the link's display name already
+          carries its size hint, so no second, contradicting size is shown. */}
+      {admission && (resultSize || !failed) ? (
+        <span className="mp-clipboard-preview-meta">
+          {/* L26: the confirm hint prints the ed2k size with one decimal, so the
+              result card uses the same shared compact precision. */}
+          {resultSize
+            ? formatByteSize(resultSize, "file", labels.unknownSize, { compact: true })
+            : labels.unknownSize}
+        </span>
+      ) : null}
+      <span className="mp-clipboard-preview-status" data-failed={failed ? "true" : "false"}>
+        {badge}
+      </span>
+    </>
+  );
+
   return (
     <div className="mp-clipboard-link-card" data-state={state}>
-      <div
-        className="mp-clipboard-preview"
-        data-phase={phase}
-        data-thumbnail={thumbnail ? "true" : "false"}
-        data-cover={coverUrl ? "true" : "false"}
-        data-tauri-drag-region={draggable ? "deep" : undefined}
-      >
-        {phase === "confirm" && coverUrl ? (
-          <Thumb className="mp-clipboard-preview-image" src={coverUrl} fade={false} loading="eager"
-            onError={() => setBrokenCover(coverUrl)} />
-        ) : thumbnail && phase !== "confirm" ? (
-          <img className="mp-clipboard-preview-ambient" src={thumbnail} alt="" aria-hidden="true" />
+      <ClipboardCardCover
+        phase={phase}
+        hasThumbnail={Boolean(thumbnail)}
+        hasCover={Boolean(coverUrl)}
+        draggable={draggable}
+        media={coverMedia}
+        veil={veil}
+        busyLabel={phase === "submitting" ? labels.submitting : null}
+        closeButton={onClose ? (
+          <IconButton
+            size="sm"
+            appearance="overlay"
+            label={closeLabel ?? zhCN.common.close}
+            onClick={onClose}
+          >
+            <Icon name="x" size={14} />
+          </IconButton>
         ) : null}
-        {phase === "confirm" ? (
-          coverUrl ? null : (
-            <span className="mp-clipboard-preview-glyph" aria-hidden="true"
-              style={reducedMotion ? { transition: "none", transform: "none" } : undefined}>
-              <Icon name="download" size={40} />
-            </span>
-          )
-        ) : thumbnail ? (
-          <Thumb className="mp-clipboard-preview-image" src={thumbnail} fade={false} loading="eager" />
-        ) : (
-          <span className="mp-clipboard-preview-glyph" aria-hidden="true"
-            style={reducedMotion ? { transition: "none", transform: "none" } : undefined}>
-            <Icon name="download" size={40} />
-          </span>
-        )}
-        <div className="mp-clipboard-preview-veil">
-          {phase === "confirm" ? (
-            <>
-              <Truncate text={confirmName} className="mp-clipboard-preview-name" />
-              {meta ? (
-                <span className="mp-clipboard-preview-meta">{meta}</span>
-              ) : hit.kind === "magnet" ? (
-                <span className="mp-clipboard-preview-meta">
-                  {labels.fingerprint}
-                  <code>{shortFingerprint(hit.fingerprint)}</code>
-                </span>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <span className="mp-clipboard-preview-icon" aria-hidden="true">
-                <Icon name="doc" size={16} />
-              </span>
-              <Truncate text={resultName} className="mp-clipboard-preview-name" />
-              {/* A failed add has no size of its own; the link's display name already
-                  carries its size hint, so no second, contradicting size is shown. */}
-              {admission && (resultSize || !failed) ? (
-                <span className="mp-clipboard-preview-meta">
-                  {/* L26: the confirm hint prints the ed2k size with one decimal, so the
-                      result card uses the same shared compact precision. */}
-                  {resultSize
-                    ? formatByteSize(resultSize, "file", labels.unknownSize, { compact: true })
-                    : labels.unknownSize}
-                </span>
-              ) : null}
-              <span className="mp-clipboard-preview-status" data-failed={failed ? "true" : "false"}>
-                {badge}
-              </span>
-            </>
-          )}
-        </div>
-        {phase === "submitting" ? (
-          <span className="mp-clipboard-preview-busy">{labels.submitting}</span>
-        ) : null}
-        {onClose ? (
-          <span className="mp-clipboard-close">
-            <IconButton size="sm" appearance="overlay" label={closeLabel ?? zhCN.common.close} onClick={onClose}>
-              <Icon name="x" size={14} />
-            </IconButton>
-          </span>
-        ) : null}
-      </div>
+      />
       <ClipboardLinkText
         title={title}
         subtitle={subtitle}

@@ -83,6 +83,15 @@ function ClipPopupContent() {
     verifyTarget(adapter.listFolders, loaded.sessionId);
   }, [loaded, adapter, verifyTarget]);
 
+  const sharePort = useMemo(
+    () => ({
+      openShare: adapter.openShare,
+      saveShare: adapter.saveShare,
+      viewShare: adapter.viewShare,
+    }),
+    [adapter],
+  );
+
   if (error) {
     return (
       <section className="mp-clip-popup mp-clip-popup--error">
@@ -101,18 +110,24 @@ function ClipPopupContent() {
   if (!loaded) {
     return <p className="mp-clip-popup-loading">{zhCN.clipboard.popupLoading}</p>;
   }
-  const payloadKey = loaded.payload.items.map((item) => `${item.kind}:${item.grantId}`).join("|");
+  const payloadKey = loaded.payload.share
+    ? `share:${loaded.payload.share.grantId}`
+    : loaded.payload.items.map((item) => `${item.kind}:${item.grantId}`).join("|");
   return (
     <ClipPopupView
       key={payloadKey}
       payload={loaded.payload}
       sessionId={loaded.sessionId}
       port={{ createTasks: adapter.createTasks, linkPreview: adapter.linkPreview }}
+      sharePort={sharePort}
       target={cloudTarget.target}
       onTargetChange={cloudTarget.setTarget}
       listFolders={adapter.listFolders}
       onClose={adapter.close}
       onOpenMain={() => { void adapter.openMain().catch(() => undefined); }}
+      onOpenFolder={(folderId, folderName) => {
+        void adapter.openFolder({ folderId, folderName }).catch(() => undefined);
+      }}
     />
   );
 }
