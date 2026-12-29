@@ -1,9 +1,19 @@
 import { forwardRef, useImperativeHandle, useState } from "react";
 import type { ImportBrowserOptions } from "../../../components/import/useImportBrowser";
-import type { LibraryEntity, LibraryFacetValue, LibraryPort, LibraryRoot } from "../../../domain/library";
+import type { LibraryEntity, LibraryFacetValue, LibraryPort, LibraryRoot, LibraryTagMerge } from "../../../domain/library";
+import { useStepAsideNotice, type StepAsidePublish } from "../../../components/feedback/useStepAsideNotice";
 import { LibraryManageDialog } from "./LibraryManageDialog";
 import { LibraryRootsDialog } from "./LibraryRootsDialog";
-import { BatchTagDialog, TagDeleteDialog, TagRenameDialog, type BatchTagWork } from "./TagDialogs";
+import {
+  BatchTagDialog,
+  TagDeleteDialog,
+  TagRenameDialog,
+  runTagDelete,
+  runTagRename,
+  type BatchTagWork,
+  type TagDeleteSubmission,
+  type TagRenameSubmission,
+} from "./TagDialogs";
 
 export interface LibraryDialogsHandle {
   openRenameTag: (tag: LibraryEntity, anchor: HTMLElement) => void;
@@ -26,11 +36,31 @@ interface Props {
   onCloseManage: () => void;
   onRemoveRoot: (root: LibraryRoot) => void;
   onImportFromManage: () => void;
-  onRenameTagSaved: () => void;
+  onRenameTagSaved: (savedName?: string, entityId?: number) => void;
   onDeleteTagSaved: () => void;
+  onOptimisticRenameTag?: (entityId: number, name: string) => void;
+  onRollbackRenameTag?: (entityId: number, attemptedName: string, oldName: string) => void;
+  onOptimisticDeleteTag?: (entityId: number) => void;
+  onRollbackDeleteTag?: (tag: LibraryEntity) => void;
+  knownTags?: ReadonlyArray<LibraryEntity>;
+  onPublishFeedback?: StepAsidePublish;
   batchWorks: BatchTagWork[];
   tagOptions: LibraryFacetValue[];
   onBatchSaved: () => void;
+}
+
+interface RenameState {
+  tag: LibraryEntity;
+  anchor: HTMLElement | null;
+  initialName?: string;
+  initialError?: string;
+  initialMerge?: LibraryTagMerge | null;
+}
+
+interface DeleteState {
+  tag: LibraryEntity;
+  anchor: HTMLElement | null;
+  initialError?: string;
 }
 
 export const LibraryDialogs = forwardRef<LibraryDialogsHandle, Props>(function LibraryDialogs({
@@ -50,14 +80,21 @@ export const LibraryDialogs = forwardRef<LibraryDialogsHandle, Props>(function L
   onImportFromManage,
   onRenameTagSaved,
   onDeleteTagSaved,
+  onOptimisticRenameTag,
+  onRollbackRenameTag,
+  onOptimisticDeleteTag,
+  onRollbackDeleteTag,
+  knownTags,
+  onPublishFeedback,
   batchWorks,
   tagOptions,
   onBatchSaved,
 }, ref) {
-  const [renameTag, setRenameTag] = useState<{ tag: LibraryEntity; anchor: HTMLElement | null } | null>(null);
-  const [deleteTag, setDeleteTag] = useState<{ tag: LibraryEntity; anchor: HTMLElement | null } | null>(null);
+  const [renameTag, setRenameTag] = useState<RenameState | null>(null);
+  const [deleteTag, setDeleteTag] = useState<DeleteState | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchAnchor, setBatchAnchor] = useState<HTMLElement | null>(null);
+  const notices = useStepAsideNotice({ publishFeedback: onPublishFeedback, sessionId });
 
   useImperativeHandle(ref, () => ({
     openRenameTag: (tag, anchor) => setRenameTag({ tag, anchor }),
@@ -67,6 +104,39 @@ export const LibraryDialogs = forwardRef<LibraryDialogsHandle, Props>(function L
       setBatchOpen(true);
     },
   }), []);
+
+  const handleRenameSubmit = (submission: TagRenameSubmission) => {
+    void runTagRename({
+      port: libraryPort,
+      submission,
+      notices,
+      isCurrentSession: notices.isCurrentSession,
+      onOptimisticRename: onOptimisticRenameTag,
+      onRollbackRename: onRollbackRenameTag,
+      onSaved: (_affected, savedName, entityId) => onRenameTagSaved(savedName, entityId),
+      onViewFailure: (tag, typedName, errorMessage) => {
+        setRenameTag({ tag, anchor: null, initialName: typedName, initialError: errorMessage });
+      },
+      onMergeRequired: (tag, typedName, merge) => {
+        setRenameTag({ tag, anchor: null, initialName: typedName, initialMerge: merge });
+      },
+    });
+  };
+
+  const handleDeleteSubmit = (submission: TagDeleteSubmission) => {
+    void runTagDelete({
+      port: libraryPort,
+      submission,
+      notices,
+      isCurrentSession: notices.isCurrentSession,
+      onOptimisticDelete: onOptimisticDeleteTag,
+      onRollbackDelete: onRollbackDeleteTag,
+      onSaved: () => onDeleteTagSaved(),
+      onViewFailure: (tag, errorMessage) => {
+        setDeleteTag({ tag, anchor: null, initialError: errorMessage });
+      },
+    });
+  };
 
   return <>
     <LibraryRootsDialog
@@ -93,8 +163,13 @@ export const LibraryDialogs = forwardRef<LibraryDialogsHandle, Props>(function L
       port={libraryPort}
       sessionId={sessionId}
       originElement={renameTag?.anchor ?? null}
+      knownTags={knownTags}
+      initialName={renameTag?.initialName}
+      initialError={renameTag?.initialError}
+      initialMerge={renameTag?.initialMerge}
       onClose={() => setRenameTag(null)}
-      onSaved={() => { setRenameTag(null); onRenameTagSaved(); }}
+      onSaved={() => onRenameTagSaved()}
+      onSubmit={handleRenameSubmit}
     />
     <TagDeleteDialog
       open={Boolean(deleteTag)}
@@ -102,8 +177,10 @@ export const LibraryDialogs = forwardRef<LibraryDialogsHandle, Props>(function L
       port={libraryPort}
       sessionId={sessionId}
       originElement={deleteTag?.anchor ?? null}
+      initialError={deleteTag?.initialError}
       onClose={() => setDeleteTag(null)}
-      onSaved={() => { setDeleteTag(null); onDeleteTagSaved(); }}
+      onSaved={() => onDeleteTagSaved()}
+      onSubmit={handleDeleteSubmit}
     />
     <BatchTagDialog
       open={batchOpen}

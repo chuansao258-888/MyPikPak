@@ -19,6 +19,7 @@ export interface Ux01ConfirmEntry {
   reason?: string;
   test?: string;
   testFile?: string;
+  owner?: string;
   rule?: Ux01RepairRule;
 }
 
@@ -65,9 +66,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "ArchiveConfirmPanel",
     element: "confirm-panel",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-125",
-    reason: "Extract confirm panel waits for extraction start before closing.",
+    kind: "steps-aside",
+    owner: "ArchivePreviewPage",
+    test: "lc125_archive_extract_steps_aside",
+    testFile: "tests/unit/lc125-archive.test.tsx",
   },
   {
     file: "features/archive/dialogs/ArchivePasswordDialog.tsx",
@@ -229,9 +231,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "CollectionPickerDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-125",
-    reason: "Picker done button waits for membership save before closing.",
+    kind: "steps-aside",
+    owner: "CollectionPickerHost",
+    test: "lc125_collection_picker_steps_aside",
+    testFile: "tests/unit/lc125-collections.test.tsx",
   },
   {
     file: "features/collections/components/CollectionTrashDialog.tsx",
@@ -277,9 +280,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "TarPackDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-125",
-    reason: "Tar pack dialog waits for createTarPack before closing.",
+    kind: "steps-aside",
+    owner: "FilesPage",
+    test: "lc125_tar_steps_aside",
+    testFile: "tests/unit/lc125-tar.test.tsx",
   },
 
   // features/floating-bubble/
@@ -343,27 +347,28 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "TagRenameDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-125",
-    reason: "Tag rename waits for tagRename response before closing.",
+    kind: "steps-aside",
+    owner: "LibraryDialogs",
+    test: "lc125_tag_rename_steps_aside",
+    testFile: "tests/unit/lc125-tags.test.tsx",
   },
   {
     file: "features/library/components/TagDialogs.tsx",
     component: "TagDeleteDialog",
     element: "ConfirmDialog",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-125",
-    reason: "Tag delete waits for tagDelete response before closing.",
+    kind: "steps-aside",
+    owner: "LibraryDialogs",
+    test: "lc125_tag_delete_steps_aside",
+    testFile: "tests/unit/lc125-tags.test.tsx",
   },
   {
     file: "features/library/components/TagDialogs.tsx",
     component: "BatchTagDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-125",
-    reason: "Batch tag editor locks confirm button while saving.",
+    kind: "local",
+    reason: "Editor (not a confirming dialog): stays open and queues tag edits locally without locking input or buttons.",
   },
   {
     file: "features/library/organize/OrganizeDialog.tsx",
@@ -492,9 +497,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "UploadConfirmDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-125",
-    reason: "Upload confirm dialog waits for name check and enqueue before closing.",
+    kind: "steps-aside",
+    owner: "useUploadFlow",
+    test: "lc125_upload_steps_aside",
+    testFile: "tests/unit/lc125-upload.test.tsx",
   },
   {
     file: "features/uploads/dialogs/UploadConflictDialog.tsx",

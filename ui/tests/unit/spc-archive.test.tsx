@@ -73,15 +73,16 @@ it("spc_b05_archive_confirm_has_no_shortfall_line_for_a_folder", async () => {
   expect(within(confirm).queryByText(/可能放不下全部文件/)).toBeNull();
 });
 
-it("spc_b04_archive_refusal_stays_in_the_dialog_and_keeps_the_selection", async () => {
+it("spc_b04_archive_refusal_reopens_the_panel_and_keeps_the_selection", async () => {
   const user = userEvent.setup();
   const { openQuota } = renderArchive(fakeArchive());
   const confirm = await openConfirm();
   await user.click(within(confirm).getByRole("button", { name: "确认解压" }));
-  expect(await within(confirm).findByText("云盘空间不足，所选内容未解压")).toBeVisible();
-  expect(within(confirm).getByText("已选 1 项")).toBeVisible();
-  expect(confirm).toBeInTheDocument();
-  fireEvent.click(within(confirm).getByRole("button", { name: "查看空间" }));
+  const reopened = await screen.findByRole("region", { name: "在线解压" });
+  expect(await within(reopened).findByText("云盘空间不足，所选内容未解压")).toBeVisible();
+  expect(within(reopened).getByText("已选 1 项")).toBeVisible();
+  expect(reopened).toBeInTheDocument();
+  fireEvent.click(within(reopened).getByRole("button", { name: "查看空间" }));
   expect(openQuota).toHaveBeenCalledTimes(1);
 });
 
@@ -90,8 +91,9 @@ it("spc_b04_archive_refusal_clears_when_the_panel_closes_or_reopens", async () =
   renderArchive(fakeArchive());
   const confirm = await openConfirm();
   await user.click(within(confirm).getByRole("button", { name: "确认解压" }));
-  await within(confirm).findByText("云盘空间不足，所选内容未解压");
-  fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
+  const refused = await screen.findByRole("region", { name: "在线解压" });
+  await within(refused).findByText("云盘空间不足，所选内容未解压");
+  fireEvent.click(within(refused).getByRole("button", { name: "取消" }));
   await waitFor(() => expect(screen.queryByText("云盘空间不足，所选内容未解压")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "解压" }));
   const reopened = await screen.findByRole("region", { name: "在线解压" });
@@ -103,6 +105,7 @@ it("spc_b06_archive_rereads_space_once_after_a_refusal", async () => {
   const { refreshSpace } = renderArchive(fakeArchive());
   const confirm = await openConfirm();
   await user.click(within(confirm).getByRole("button", { name: "确认解压" }));
-  await within(confirm).findByText("云盘空间不足，所选内容未解压");
+  const reopened = await screen.findByRole("region", { name: "在线解压" });
+  await within(reopened).findByText("云盘空间不足，所选内容未解压");
   await waitFor(() => expect(refreshSpace).toHaveBeenCalledTimes(1));
 });

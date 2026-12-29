@@ -102,6 +102,7 @@ export function shareUnavailableReason(raw: unknown): "expired" | "revoked" | "n
 const SOURCE_UNREADABLE_CODES = new Set(["source_unreadable"]);
 const SOURCE_CHANGED_CODES = new Set(["source_changed"]);
 const OUTCOME_UNKNOWN_CODES = new Set(["outcome_unknown"]);
+const TIMEOUT_CODES = new Set(["drive_timeout"]);
 
 /** True when the local file of a transfer cannot be read any more. */
 export function isSourceUnreadableError(raw: unknown): boolean {
@@ -116,4 +117,9 @@ export function isSourceChangedError(raw: unknown): boolean {
 /** True when the server may have taken the request but never said so. */
 export function isOutcomeUnknownError(raw: unknown): boolean {
   return OUTCOME_UNKNOWN_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}
+
+/** True when a drive request timed out without a confirmed answer. */
+export function isTimeoutError(raw: unknown): boolean {
+  return TIMEOUT_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
 }

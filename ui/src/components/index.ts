@@ -28,10 +28,14 @@ export {
 export { Dialog, type DialogProps } from "./Dialog";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export {
+  ActiveSessionProvider,
   FeedbackProvider,
   FeedbackRegion,
+  useActiveSessionIdRef,
   useFeedback,
   useOptionalFeedback,
+  type ActiveSessionIdRef,
+  type ActiveSessionProviderProps,
   type FeedbackAction,
   type FeedbackActions,
   type FeedbackKind,

@@ -37444,7 +37444,7 @@
       "kind": "ts-function",
       "name": "isSourceUnreadableError",
       "path": "ui/src/domain/portError.ts",
-      "line": 107,
+      "line": 108,
       "signature": "export function isSourceUnreadableError(raw: unknown): boolean",
       "doc": "True when the local file of a transfer cannot be read any more."
     },
@@ -37452,7 +37452,7 @@
       "kind": "ts-function",
       "name": "isSourceChangedError",
       "path": "ui/src/domain/portError.ts",
-      "line": 112,
+      "line": 113,
       "signature": "export function isSourceChangedError(raw: unknown): boolean",
       "doc": "True when the local file of a transfer is no longer the one it started with."
     },
@@ -37460,9 +37460,17 @@
       "kind": "ts-function",
       "name": "isOutcomeUnknownError",
       "path": "ui/src/domain/portError.ts",
-      "line": 117,
+      "line": 118,
       "signature": "export function isOutcomeUnknownError(raw: unknown): boolean",
       "doc": "True when the server may have taken the request but never said so."
+    },
+    {
+      "kind": "ts-function",
+      "name": "isTimeoutError",
+      "path": "ui/src/domain/portError.ts",
+      "line": 123,
+      "signature": "export function isTimeoutError(raw: unknown): boolean",
+      "doc": "True when a drive request timed out without a confirmed answer."
     },
     {
       "kind": "ts-type",

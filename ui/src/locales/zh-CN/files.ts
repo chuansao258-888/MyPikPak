@@ -112,6 +112,9 @@ export const files = {
   tarServerNameHint: "文件夹会在原位置变成一个 .tar 文件，文件名由服务器决定。",
   tarRunning: { pack: "打包中…", unpack: "解包中…" },
   tarCompleted: "打包完成",
+  tarManyLabel: (first: string, count: number) => `${first} 等 ${count} 项`,
+  tarFailedNotice: (name: string, reason: string) => `没有打包「${name}」：${reason}`,
+  tarUnknownNotice: (name: string, reason: string) => `不确定「${name}」有没有打包：${reason}`,
   unpackTar: "解包为文件夹",
   unpackedToast: (count: number) => `已解包 ${count} 项`,
   /** LC-54: why an entry of a batch failed, by the stable code of the result. */

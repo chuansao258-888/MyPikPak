@@ -1,16 +1,17 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { MenuItem, type SelectionAction } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
 import { CollectionImportHost, type CollectionImportHostProps, type ImportSearchInput, type ImportSearchOutput } from "../../../components/import";
 import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
 import type { DriveEntry } from "../../../domain/drive";
+import { useStepAsideNotice } from "../../../components/feedback/useStepAsideNotice";
 import { zhCN } from "../../../locales/zh-CN";
 import { collectionsCopy } from "../../../locales/zh-CN/collections";
 import type { CollectionDeletePrompt } from "../hooks/useCollectionDeletion";
 import type { CollectionCardContext } from "../hooks/useCollectionSelection";
 import { CollectionDeleteDialog } from "./CollectionDeleteDialog";
 import { CollectionEntryMenu, type CollectionContextMenu } from "./CollectionEntryMenu";
-import { CollectionPickerDialog } from "./CollectionPickerDialog";
+import { CollectionPickerDialog, runCollectionPickerSave, type CollectionPickerSubmission } from "./CollectionPickerDialog";
 import { CollectionTrashDialog } from "./CollectionTrashDialog";
 
 interface Props {
@@ -78,6 +79,21 @@ export function CollectionDialogs({
   trash,
 }: Props) {
   const t = collectionsCopy(hostedInLibrary);
+  const [pickerRestore, setPickerRestore] = useState<{ entryIds: string[]; changes: Record<string, boolean>; error: string } | null>(null);
+  const notices = useStepAsideNotice({ publishFeedback: onPublishFeedback, sessionId });
+  const handlePickerSubmit = (submission: CollectionPickerSubmission) => {
+    void runCollectionPickerSave({
+      port,
+      submission,
+      notices,
+      isCurrentSession: notices.isCurrentSession,
+      onSaved: (changedIds) => flashEntries(changedIds),
+      onViewFailure: (changes, error) => {
+        setPickerRestore({ entryIds: submission.entryIds, changes, error });
+        setPicker(submission.entryIds);
+      },
+    });
+  };
   return <>
     {context && <CollectionEntryMenu menu={context} chosen={chosen} onOpen={onOpen} onReveal={onReveal} selectionActions={actionGroups}
       onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }} />}
@@ -90,9 +106,17 @@ export function CollectionDialogs({
         openCollectionCard(id);
       }}>{t.open}</MenuItem>
     </DriveMenu>}
-    {picker && <CollectionPickerDialog hostedInLibrary={hostedInLibrary} port={port} sessionId={sessionId} accountKey={accountKey} entryIds={picker} onClose={() => setPicker(null)} onSaved={(changedIds) => {
-      flashEntries(changedIds);
-    }} />}
+    {picker && <CollectionPickerDialog
+      hostedInLibrary={hostedInLibrary}
+      port={port}
+      sessionId={sessionId}
+      accountKey={accountKey}
+      entryIds={picker}
+      initialChanges={pickerRestore?.entryIds === picker ? pickerRestore.changes : undefined}
+      initialError={pickerRestore?.entryIds === picker ? pickerRestore.error : undefined}
+      onClose={() => { setPickerRestore(null); setPicker(null); }}
+      onSubmit={handlePickerSubmit}
+    />}
     {activeCollection && listDirectory ? <CollectionImportHost open={importOpen} port={port} listDirectory={listDirectory} searchDrive={searchDrive} sessionId={sessionId} accountKey={accountKey} collection={{ id: activeCollection.collectionId, name: activeCollection.name }} originElement={document.activeElement as HTMLElement} onClose={() => setImportOpen(false)} onImported={(ids) => flashEntries(ids)} publishFeedback={onPublishFeedback} labels={zhCN.shell.import} /> : null}
     {deletePrompt && <CollectionDeleteDialog hostedInLibrary={hostedInLibrary} name={deletePrompt.node.name} preview={deletePrompt.preview} onCancel={() => { deletePrompt.reject(new Error("cancelled")); setDeletePrompt(null); }} onConfirm={() => void confirmDelete()} />}
     <CollectionTrashDialog hostedInLibrary={hostedInLibrary} open={confirm} count={selectedCount} onClose={() => setConfirm(false)} onConfirm={() => void trash()} />

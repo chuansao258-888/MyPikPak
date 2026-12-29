@@ -248,6 +248,7 @@ export function FilesPage({
   const tar = useTarPack({
     sessionId, stateRef, mountedRef, tarTasks, createTarPack, updateFiles,
     finishBatch: batchOps.finishBatch, handleWriteError: batchOps.handleWriteError,
+    onPublishFeedback,
   });
 
   const lastHostToken = useRef(0);
@@ -629,8 +630,8 @@ export function FilesPage({
         busy={nameDlg.nameBusy} originElement={nameDlg.nameDialog?.origin ?? null}
         onClose={() => nameDlg.setNameDialog(null)} onSubmit={nameDlg.submitName}
       />
-      <TarPackDialog open={tar.tarDialog !== null} busy={tar.tarBusy} originElement={tar.tarDialog?.origin ?? null}
-        nameEditable={!tarNameManagedByServer} error={tar.tarError} onEdit={tar.clearTarError}
+      <TarPackDialog open={tar.tarDialog !== null} originElement={tar.tarDialog?.origin ?? null}
+        nameEditable={!tarNameManagedByServer} initialName={tar.tarDialog?.initialName} error={tar.tarError} onEdit={tar.clearTarError}
         onClose={() => tar.setTarDialog(null)} onSubmit={tar.submitTar} />
       <BatchDialogs
         sessionId={sessionId} drivePort={drivePort} picker={batchOps.picker} confirm={batchOps.confirm} batch={batchOps.batch}

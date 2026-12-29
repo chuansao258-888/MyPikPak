@@ -109,7 +109,6 @@ export function WorkspaceDialogs({
         <Suspense fallback={null}><UploadConfirmDialog
           candidates={draft.candidates}
           target={draft.target}
-          busy={upload.uploadBusy}
           hidden={upload.choosingUploadTarget}
           error={upload.uploadError}
           admission={upload.uploadAdmission}

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FolderPickerDialogProps, IconName } from "../../../components";
+import { useStepAsideNotice } from "../../../components/feedback/useStepAsideNotice";
 import { driveSpaceCode, type DriveSpaceCode } from "../../../domain/driveSpace";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type {
@@ -19,6 +20,7 @@ export interface ExtractJob {
   targetName: string;
   extractId: string | null;
   resultFolderId: string | null;
+  starting?: boolean;
 }
 
 function archiveBaseName(name: string): string {
@@ -59,8 +61,21 @@ export function useExtractJob({
   /** SPC-B02/B04: the quota refusal that ended this extraction. */
   const [spaceRefusal, setSpaceRefusal] = useState<DriveSpaceCode | null>(null);
 
+  const mountedRef = useRef(true);
+  const startingRef = useRef(false);
+  const notices = useStepAsideNotice({ sessionId });
+  const noticesRef = useRef(notices);
+  noticesRef.current = notices;
+
   useEffect(() => {
-    if (!job || job.state !== "extracting" || !watching) return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!job || job.state !== "extracting" || job.starting || !job.operationId || !watching) return;
     let active = true;
     const timer = window.setTimeout(() => {
       port.getStatus({ expectedSessionId: sessionId, operationId: job.operationId }).then(
@@ -117,72 +132,141 @@ export function useExtractJob({
   };
 
   const confirmExtract = async () => {
-    if (!target || busy) return;
-    setBusy(true);
+    if (!target || startingRef.current) return;
+    startingRef.current = true;
+    const submittedSession = sessionId;
+    const submittedTarget = target;
+    const submittedPaths = [...selected];
+    const submittedPassword = password;
+    let operationId = extractOperation.current;
+
+    // Close the confirm panel and show the job card immediately (LC-125 R5).
+    setConfirmOpen(false);
     setNotice(null);
     setSpaceRefusal(null);
+    setWatching(true);
+    setPollingFailed(false);
+    setJob({
+      operationId: operationId ?? "",
+      state: "extracting",
+      completedCount: 0,
+      totalCount: submittedPaths.length,
+      targetFolderId: submittedTarget.id,
+      targetName: submittedTarget.name,
+      extractId: null,
+      resultFolderId: null,
+      starting: true,
+    });
+
     try {
-      let operationId = extractOperation.current;
       if (!operationId) {
         operationId = await port.issueOperationId({
-          expectedSessionId: sessionId,
+          expectedSessionId: submittedSession,
           archiveFileId,
-          targetFolderId: target.id,
-          selectedPaths: [...selected],
+          targetFolderId: submittedTarget.id,
+          selectedPaths: submittedPaths,
         });
+        if (!noticesRef.current.isCurrentSession(submittedSession)) return;
         extractOperation.current = operationId;
+        const issuedId = operationId;
+        if (mountedRef.current) {
+          setJob((prev) => prev ? { ...prev, operationId: issuedId } : prev);
+        }
       }
       const started = await port.startExtract({
-        expectedSessionId: sessionId,
+        expectedSessionId: submittedSession,
         operationId,
         archiveFileId,
-        targetFolderId: target.id,
-        selectedPaths: [...selected],
-        password,
+        targetFolderId: submittedTarget.id,
+        selectedPaths: submittedPaths,
+        password: submittedPassword,
       });
-      setConfirmOpen(false);
+      if (!noticesRef.current.isCurrentSession(submittedSession)) return;
+      if (!mountedRef.current) {
+        if (started.state === "outcome_unknown") {
+          noticesRef.current.attention({
+            replaceKey: `extract:${archiveFileId}`,
+            message: labels.extractUnknownNotice(archiveName, resolveMessage("archive.outcome_unknown")),
+            kind: "partial",
+            tone: "warning",
+          });
+        }
+        return;
+      }
       setWatching(true);
       setPollingFailed(false);
       setJob({
         operationId: started.operationId,
         state: started.state,
         completedCount: 0,
-        totalCount: selected.size,
-        targetFolderId: target.id,
-        targetName: target.name,
+        totalCount: submittedPaths.length,
+        targetFolderId: submittedTarget.id,
+        targetName: submittedTarget.name,
         extractId: started.extractId,
         resultFolderId: null,
+        starting: false,
       });
       if (started.state === "outcome_unknown") {
         setNotice({ tone: "warning", message: labels.unknownBody });
       }
     } catch (raw) {
+      if (!noticesRef.current.isCurrentSession(submittedSession)) return;
       const failure = handleFailure(raw);
+      const reason = resolveMessage(failure.messageKey);
       if (failure.code === "outcome_unknown" || failure.retry === "reconcile") {
-        if (extractOperation.current) {
-          setConfirmOpen(false);
-          setJob({
-            operationId: extractOperation.current,
-            state: "outcome_unknown",
-            completedCount: 0,
-            totalCount: selected.size,
-            targetFolderId: target.id,
-            targetName: target.name,
-            extractId: null,
-            resultFolderId: null,
+        if (mountedRef.current) {
+          if (operationId) {
+            setJob({
+              operationId,
+              state: "outcome_unknown",
+              completedCount: 0,
+              totalCount: submittedPaths.length,
+              targetFolderId: submittedTarget.id,
+              targetName: submittedTarget.name,
+              extractId: null,
+              resultFolderId: null,
+              starting: false,
+            });
+          } else {
+            setJob(null);
+            setTarget(submittedTarget);
+            setConfirmOpen(true);
+          }
+          setNotice({ tone: "error", message: reason });
+        } else {
+          // FT-8: unknown outcome after leaving the page gets a lasting notice without 查看.
+          noticesRef.current.attention({
+            replaceKey: `extract:${archiveFileId}`,
+            message: labels.extractUnknownNotice(archiveName, reason),
+            kind: "partial",
+            tone: "warning",
           });
         }
+        return;
       }
       const space = driveSpaceCode(failure);
+      const detail = space ? zhCN.driveSpace.undone.extract : reason;
+      if (!mountedRef.current) {
+        noticesRef.current.attention({
+          replaceKey: `extract:${archiveFileId}`,
+          message: labels.extractFailedNotice(archiveName, detail),
+          kind: "error",
+          tone: "error",
+        });
+        return;
+      }
+      setJob(null);
+      setTarget(submittedTarget);
+      setConfirmOpen(true);
       setSpaceRefusal(space);
-      if (!space) setNotice({ tone: "error", message: resolveMessage(failure.messageKey) });
+      if (!space) setNotice({ tone: "error", message: detail });
     } finally {
-      setBusy(false);
+      startingRef.current = false;
     }
   };
 
   const checkStatus = async () => {
-    if (!job || busy || job.state === "failed") return;
+    if (!job || busy || job.state === "failed" || job.starting || !job.operationId) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -214,6 +298,13 @@ export function useExtractJob({
 
   const extractSummary = useMemo(() => {
     if (!job) return null;
+    if (job.starting) {
+      return {
+        icon: "clock" as const,
+        title: labels.startingTitle,
+        body: labels.processingHint,
+      };
+    }
     switch (job.state) {
       case "extracting":
         return {
@@ -243,7 +334,7 @@ export function useExtractJob({
   }, [job, archiveName]);
 
   const jobTerminal = job !== null && job.state !== "extracting";
-  const jobReconcilable = job !== null && (job.state === "outcome_unknown" || (job.state === "extracting" && !watching));
+  const jobReconcilable = job !== null && !job.starting && (job.state === "outcome_unknown" || (job.state === "extracting" && !watching));
 
   return {
     choosing,

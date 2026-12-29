@@ -8,7 +8,7 @@ const formatBytes = (bytes: number) => formatByteSize(bytes, "file", "");
 const MAX_VISIBLE_LARGE_ITEMS = 8;
 
 export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, onRemove, onClose,
-  onConfirm, busy, hidden, error, admission, large = false, freeSpaceBytes = null, originElement }: {
+  onConfirm, hidden, error, admission, large = false, freeSpaceBytes = null, originElement }: {
   candidates: UploadCandidate[];
   target: UploadTarget;
   chooseTarget?: (origin: HTMLElement) => void;
@@ -16,7 +16,6 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
   onRemove: (id: string) => void;
   onClose: () => void;
   onConfirm: () => void;
-  busy: boolean;
   hidden: boolean;
   error: UploadError | null;
   admission: UploadAdmission | null;
@@ -34,7 +33,7 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
   const folderCount = candidates.filter((item) => item.kind === "directory").length;
   const hasEmpty = candidates.some((item) => item.emptyDirectoryCount > 0);
   const spaceExceeded = freeSpaceBytes !== null && freeSpaceBytes >= 0 && bytes > freeSpaceBytes;
-  const canConfirm = !busy && (isLarge ? candidates.length > 0 : files > 0);
+  const canConfirm = isLarge ? candidates.length > 0 : files > 0;
   const visibleCandidates = isLarge && candidates.length > MAX_VISIBLE_LARGE_ITEMS
     ? candidates.slice(0, MAX_VISIBLE_LARGE_ITEMS)
     : candidates;
@@ -52,26 +51,26 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
     : labels.selection(candidates.length, files, formatBytes(bytes));
 
   return (
-    <Dialog open={!hidden} closeDisabled={busy} labelledBy="upload-confirm-title" closeLabel={zhCN.common.close}
+    <Dialog open={!hidden} labelledBy="upload-confirm-title" closeLabel={zhCN.common.close}
       title={<h2 id="upload-confirm-title">{labels.confirmTitle}</h2>}
       footer={<>
-        <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
+        <Button variant="secondary" data-dialog-cancel>{labels.cancel}</Button>
         <Button data-dialog-confirm variant="primary" disabled={!canConfirm} onClick={onConfirm}>
           {isLarge ? labels.startImmediate : labels.start(files)}
         </Button>
       </>}
-      className="mp-upload-confirm" originElement={originElement} onClose={onClose} pending={busy} dirty={candidates.length > 0}>
+      className="mp-upload-confirm" originElement={originElement} onClose={onClose} dirty={candidates.length > 0}>
       <div className="mp-dialog-body">
       <div className="mp-upload-target">
         <Icon name="folder" size={20} />
         <div><small>{labels.target}</small><span>{labels.targetPath(target.name)}</span></div>
-        {chooseTarget ? <Button variant="secondary" size={isLarge ? "sm" : undefined} disabled={busy} onClick={(event) => chooseTarget(event.currentTarget)}>{labels.change}</Button> : null}
+        {chooseTarget ? <Button variant="secondary" size={isLarge ? "sm" : undefined} onClick={(event) => chooseTarget(event.currentTarget)}>{labels.change}</Button> : null}
       </div>
       <div className="mp-upload-draft-tools">
         <p className="mp-upload-num" aria-live="polite">{summaryText}</p>
         <div>
-          <Button variant="secondary" size={isLarge ? "sm" : undefined} disabled={busy} onClick={() => onPick("files")}>{labels.add.files}</Button>
-          <Button variant="secondary" size={isLarge ? "sm" : undefined} disabled={busy} onClick={() => onPick("folder")}>{labels.add.folder}</Button>
+          <Button variant="secondary" size={isLarge ? "sm" : undefined} onClick={() => onPick("files")}>{labels.add.files}</Button>
+          <Button variant="secondary" size={isLarge ? "sm" : undefined} onClick={() => onPick("folder")}>{labels.add.folder}</Button>
         </div>
       </div>
       <div className="mp-batch-list mp-upload-draft-list" role="list" aria-label={labels.sources}>
@@ -92,7 +91,7 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
                 <span className="mp-text-truncate" title={item.displayName}>{item.displayName}</span>
                 <small className="mp-text-truncate mp-upload-num" title={subtitle}>{subtitle}</small>
               </span>
-              <IconButton size="sm" tone="danger" className="mp-press" disabled={busy}
+              <IconButton size="sm" tone="danger" className="mp-press"
                 label={labels.removeItem(item.displayName)} onClick={() => onRemove(item.sourceGrantId)}>
                 <Icon name="x" size={16} />
               </IconButton>

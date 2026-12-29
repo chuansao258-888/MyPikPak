@@ -23,11 +23,19 @@ export function useEntities(port: LibraryPort, sessionId: string, kind: LibraryE
   const scopeKey = useMemo(() => JSON.stringify([sessionId, kind, sort, debouncedQuery, active]), [active, debouncedQuery, kind, sessionId, sort]);
   const pagination = useCursorPagination({ scopeKey });
   const limit = kind === "tag" ? 500 : 200;
+  const rowsRef = useRef<LibraryEntity[]>(rows);
+  rowsRef.current = rows;
+  const removedIndexRef = useRef<Map<number, number>>(new Map());
+  const confirmedNamesRef = useRef<Map<number, string>>(new Map());
+  const rememberConfirmed = useCallback((items: readonly LibraryEntity[]) => {
+    for (const item of items) confirmedNamesRef.current.set(item.entityId, item.name);
+  }, []);
   const appendPage = useCallback((page: LibraryEntityPage) => {
+    rememberConfirmed(page.items);
     setItems((previous) => [...previous, ...page.items.filter((item) => !previous.some((known) => known.entityId === item.entityId))]);
     if (page.total !== null) setTotal(page.total);
     setAppendFailedScope(null);
-  }, []);
+  }, [rememberConfirmed]);
   const loadFirst = useCallback(async (force = false) => {
     if (!active && !force) return;
     setLoading(true);
@@ -37,6 +45,8 @@ export function useEntities(port: LibraryPort, sessionId: string, kind: LibraryE
       () => port.entitiesPage({ expectedSessionId: sessionId, kind, sort, query: debouncedQuery || null, limit }),
       { onPage: (page) => {
         firstLoaded = true;
+        confirmedNamesRef.current.clear();
+        rememberConfirmed(page.items);
         setItems(page.items);
         setRowsQuery(debouncedQuery);
         if (page.total !== null) setTotal(page.total);
@@ -67,9 +77,47 @@ export function useEntities(port: LibraryPort, sessionId: string, kind: LibraryE
     { onPage: appendPage, onError: () => setAppendFailedScope(scopeKey) },
   ), [appendPage, debouncedQuery, kind, limit, pagination.loadMore, port, scopeKey, sessionId, sort]);
   useEffect(() => { void loadFirst(); }, [loadFirst]);
+  const renameLocal = useCallback((entityId: number, name: string) => {
+    const next = rowsRef.current.map((item) => (item.entityId === entityId ? { ...item, name } : item));
+    rowsRef.current = next;
+    setItems(next);
+  }, []);
+  const confirmRenameLocal = useCallback((entityId: number, name: string) => {
+    confirmedNamesRef.current.set(entityId, name);
+  }, []);
+  const rollbackRenameLocal = useCallback((entityId: number, attemptedName: string, fallbackOldName?: string) => {
+    const current = rowsRef.current.find((item) => item.entityId === entityId);
+    // FT-6: only roll back while the row still shows the name of this failed order.
+    if (!current || current.name !== attemptedName) return;
+    const targetName = confirmedNamesRef.current.get(entityId) ?? fallbackOldName;
+    if (targetName === undefined || current.name === targetName) return;
+    const next = rowsRef.current.map((item) => (item.entityId === entityId ? { ...item, name: targetName } : item));
+    rowsRef.current = next;
+    setItems(next);
+  }, []);
+  const removeLocal = useCallback((entityId: number) => {
+    const index = rowsRef.current.findIndex((item) => item.entityId === entityId);
+    if (index < 0) return;
+    removedIndexRef.current.set(entityId, index);
+    const next = rowsRef.current.filter((item) => item.entityId !== entityId);
+    rowsRef.current = next;
+    setItems(next);
+    setTotal((prev) => Math.max(0, prev - 1));
+  }, []);
+  const restoreLocal = useCallback((entity: LibraryEntity) => {
+    if (rowsRef.current.some((item) => item.entityId === entity.entityId)) return;
+    const savedIndex = removedIndexRef.current.get(entity.entityId);
+    removedIndexRef.current.delete(entity.entityId);
+    const next = rowsRef.current.slice();
+    const insertAt = savedIndex === undefined ? next.length : Math.min(Math.max(0, savedIndex), next.length);
+    next.splice(insertAt, 0, entity);
+    rowsRef.current = next;
+    setItems(next);
+    setTotal((prev) => prev + 1);
+  }, []);
   // U3/U5: after a failure the rows and the number of another search text are not shown under this one.
   const foreign = error !== "" && rowsQuery !== debouncedQuery;
   const loaded = rowsQuery !== null && !foreign;
   const items = foreign ? NO_ITEMS : rows;
-  return { items, total, loaded, missingPhotos, setMissingPhotos, loading: loading || pagination.inFlight, error, appendError: appendFailedScope === scopeKey, query, setQuery, nextCursor: pagination.nextCursor, reload: loadFirst, loadNext };
+  return { items, total, loaded, missingPhotos, setMissingPhotos, loading: loading || pagination.inFlight, error, appendError: appendFailedScope === scopeKey, query, setQuery, nextCursor: pagination.nextCursor, reload: loadFirst, loadNext, renameLocal, confirmRenameLocal, rollbackRenameLocal, removeLocal, restoreLocal };
 }

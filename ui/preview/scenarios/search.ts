@@ -178,7 +178,18 @@ export function createSyntheticSearch(
     },
     async namesTaken(input) {
       const account = accountFor(input.expectedSessionId);
-      await wait(10);
+      const lc125Conflict = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("lc125Conflict") === "1";
+      await wait(lc125Conflict ? 350 : 10);
+      if (lc125Conflict) {
+        return {
+          parentId: input.parentId,
+          items: input.items.map((item, idx) => ({
+            taken: idx === 0,
+            takenBy: idx === 0 ? "lc125-taken" : null,
+            suggestedName: item.name,
+          })),
+        };
+      }
       const rows = records.filter((row) => row.account === account);
       const excluded = input.renameEntryId ? rows.find((row) => row.entry.id === input.renameEntryId) : undefined;
       const parentId = excluded ? excluded.parent : input.parentId;

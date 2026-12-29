@@ -1,6 +1,6 @@
 import { PinnedEntriesPage, parseDrivePortError, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, SpaceNoticeContext, Toast, useOptionalFeedback, type IconName, type SpaceNoticeContextValue } from "../components";
+import { ActiveSessionProvider, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, SpaceNoticeContext, Toast, useOptionalFeedback, type IconName, type SpaceNoticeContextValue } from "../components";
 import { FolderPickerContext, type FolderPickerContextValue } from "../components/FolderPickerDialog";
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
@@ -104,7 +104,11 @@ function WorkspaceApp({
   }, []);
   const [archiveRequest, setArchiveRequest] = useState<ArchiveRequest | null>(null);
   // COL-R09: one app-owned collection picker request shared by Files and search results.
-  const [collectionPickerRequest, setCollectionPickerRequest] = useState<{ sessionId: string; entryIds: string[] } | null>(null);
+  const [collectionPickerRequest, setCollectionPickerRequest] = useState<{
+    sessionId: string;
+    entryIds: string[];
+    restore?: { changes: Record<string, boolean>; error: string };
+  } | null>(null);
   const canUpload = Boolean(uploadPort && transferPort);
   // FB-22: one local-index folder search and picker copy provider for every FolderPickerDialog caller.
   const folderPicker = useMemo<FolderPickerContextValue>(
@@ -326,7 +330,7 @@ function WorkspaceApp({
   });
   const folderFilesView = useFolderFilesView(sessionId);
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
-  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); feedback.clearAppToast(); }, [sessionId]);
+  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); setCollectionPickerRequest(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); feedback.clearAppToast(); inlineFeedback?.clearRegion("app"); }, [sessionId]);
   // LNK-4/F8: a card opening with a remembered folder checks it once in the background.
   useEffect(() => {
     if (!clipboard.magnetHit) return;
@@ -346,7 +350,7 @@ function WorkspaceApp({
   const upload = useUploadFlow({
     sessionId, activeSessionIdRef, uploadPort, dropPort, drivePort, activePage, currentFilesFolderId,
     namesTaken: searchPort?.namesTaken,
-    announceApp: feedback.announceApp, publishFeedback: publishNotice, openSegment, showSegment,
+    announceApp: feedback.announceApp, publishFeedback: publishNotice, withdrawFeedback: feedback.withdrawAppToast, openSegment, showSegment,
     handleSessionChanged: sessionLife.handleSessionChanged,
     setTransferNotice: transfers.setTransferNotice,
     onFoldersEnqueued: transfers.applyEnqueuedFolders,
@@ -453,6 +457,7 @@ function WorkspaceApp({
   }
 
   return (
+    <ActiveSessionProvider sessionIdRef={activeSessionIdRef}>
     <KeyHintFormatContext.Provider value={zhCN.shell.components.keyHint}>
     <FolderPickerContext.Provider value={folderPicker}>
     <SpaceNoticeContext.Provider value={spaceNotice}>
@@ -661,7 +666,10 @@ function WorkspaceApp({
             port={collectionsPort}
             sessionId={session.sessionId} accountKey={session.accountLabel ?? session.sessionId}
             entryIds={collectionPickerRequest.entryIds}
+            restore={collectionPickerRequest.restore}
             onClose={() => setCollectionPickerRequest(null)}
+            onReopen={(ids, restore) => setCollectionPickerRequest({ sessionId: session.sessionId, entryIds: ids, restore })}
+            onPublishFeedback={publishNotice}
           />
         ) : null}
         {trash.trashUndo?.toast && trashToastReady ? (
@@ -715,5 +723,6 @@ function WorkspaceApp({
     </SpaceNoticeContext.Provider>
     </FolderPickerContext.Provider>
     </KeyHintFormatContext.Provider>
+    </ActiveSessionProvider>
   );
 }

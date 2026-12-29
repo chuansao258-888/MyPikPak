@@ -1,4 +1,10 @@
 export {
+  ActiveSessionProvider,
+  useActiveSessionIdRef,
+  type ActiveSessionIdRef,
+  type ActiveSessionProviderProps,
+} from "./ActiveSessionContext";
+export {
   FeedbackProvider,
   useFeedback,
   useOptionalFeedback,

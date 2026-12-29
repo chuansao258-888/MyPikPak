@@ -33,7 +33,6 @@ it("spc_b01_upload_failed_row_uses_the_shared_space_sentence", () => {
       onRemove={vi.fn()}
       onClose={vi.fn()}
       onConfirm={vi.fn()}
-      busy={false}
       hidden={false}
       error={null}
       admission={admission}

@@ -1,2 +1,2 @@
 export { CollectionsPage } from "./CollectionsPage";
-export { CollectionPickerDialog } from "./components/CollectionPickerDialog";
+export { CollectionPickerDialog, runCollectionPickerSave, type CollectionPickerSubmission } from "./components/CollectionPickerDialog";

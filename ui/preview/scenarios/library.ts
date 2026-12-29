@@ -422,6 +422,10 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
     async tagRename({ expectedSessionId, entityId, name, confirmMerge }) {
       const data = state(expectedSessionId);
       if (!data.tags.has(entityId)) throw new Error("not_found");
+      if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("lc125FailTagRename") === "1") {
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        throw { code: "rate_limited", messageKey: "ipc.rate_limited" };
+      }
       const targetId = [...data.tags.entries()].find(([id, tag]) => id !== entityId && foldLibraryName(tag) === foldLibraryName(name))?.[0];
       if (targetId !== undefined && !confirmMerge) {
         const workCount = visible(expectedSessionId).filter((work) => (data.workTags.get(work.folderId) ?? []).includes(targetId)).length;

@@ -266,7 +266,6 @@ describe("LUP-U3 large folder uploads", () => {
         onRemove={vi.fn()}
         onClose={vi.fn()}
         onConfirm={onConfirm}
-        busy={false}
         hidden={false}
         error={null}
         admission={null}
@@ -1169,14 +1168,13 @@ describe("LUP-U3 large folder uploads", () => {
     expect(await within(dialog).findByText("拖入大套图")).toBeVisible();
     expect(within(dialog).getByText("已选文件.pdf")).toBeVisible();
 
-    // (c) Start enqueue (in flight), then drop again -> refused with notice instead of silence.
+    // (c) LC-125 R1: Start enqueue closes dialog at once; a drop while it is in flight is accepted separately.
     fireEvent.click(within(dialog).getByRole("button", { name: "开始上传" }));
+    expect(screen.queryByRole("dialog", { name: "确认上传" })).toBeNull();
     await waitFor(() => expect(enqueueUpload).toHaveBeenCalledTimes(1));
     drop.dropped({ dropId: "drop-while-busy" });
-    expect(drop.takeDroppedSources).toHaveBeenCalledTimes(1);
-    await waitFor(() => {
-      expect(document.querySelector(".mp-toast-text")).toHaveTextContent(/正在加入上传队列/);
-    });
+    await waitFor(() => expect(drop.takeDroppedSources).toHaveBeenCalledTimes(2));
+    expect(enqueueUpload.mock.calls[0]?.[0].sourceGrantIds).not.toContain("drop-while-busy");
 
     await act(async () => {
       pendingEnqueue.resolve({

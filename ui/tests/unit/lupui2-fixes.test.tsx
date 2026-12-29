@@ -175,7 +175,6 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
         onRemove={vi.fn()}
         onClose={vi.fn()}
         onConfirm={vi.fn()}
-        busy={false}
         hidden={false}
         error={null}
         admission={null}

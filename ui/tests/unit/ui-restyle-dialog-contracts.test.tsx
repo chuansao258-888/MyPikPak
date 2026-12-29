@@ -119,7 +119,7 @@ it("Upload target picker receives its visible change trigger as the dialog origi
   render(<UploadConfirmDialog
     candidates={[{ sourceGrantId: "source", displayName: "photo.jpg", relativeDir: "", kind: "file", fileCount: 1, emptyDirectoryCount: 0, totalBytes: 1 }]}
     target={{ id: null, name: "根目录" }} chooseTarget={chooseTarget} onPick={vi.fn()} onRemove={vi.fn()}
-    onClose={vi.fn()} onConfirm={vi.fn()} busy={false} hidden={false} error={null} admission={null} />);
+    onClose={vi.fn()} onConfirm={vi.fn()} hidden={false} error={null} admission={null} />);
   const change = screen.getByRole("button", { name: "更改" });
   fireEvent.click(change);
   expect(chooseTarget).toHaveBeenCalledExactlyOnceWith(change);
@@ -129,7 +129,7 @@ it("UI-59 the upload card says that the app asks about a file of the same name",
   render(<UploadConfirmDialog
     candidates={[{ sourceGrantId: "source", displayName: "photo.jpg", relativeDir: "", kind: "file", fileCount: 1, emptyDirectoryCount: 0, totalBytes: 1 }]}
     target={{ id: null, name: "根目录" }} onPick={vi.fn()} onRemove={vi.fn()}
-    onClose={vi.fn()} onConfirm={vi.fn()} busy={false} hidden={false} error={null} admission={null} />);
+    onClose={vi.fn()} onConfirm={vi.fn()} hidden={false} error={null} admission={null} />);
   expect(screen.getByText("遇到同名文件会先询问，已有文件不会被覆盖。")).toBeVisible();
 });
 

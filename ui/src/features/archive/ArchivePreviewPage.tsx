@@ -192,7 +192,6 @@ export function ArchivePreviewPage({
         <ArchiveConfirmPanel
           selected={selected}
           target={target}
-          busy={busy}
           needBytes={knownTotalBytes(entries.filter((entry) => selected.has(entry.path)).map((entry) => entry.isDirectory ? null : entry.sizeBytes))}
           spaceRefusal={spaceRefusal}
           onChangeTarget={target.id !== null && listFolders ? () => setChoosing(true) : undefined}

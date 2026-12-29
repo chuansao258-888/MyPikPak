@@ -61,7 +61,6 @@ it("spc_b04_tar_pack_dialog_shows_space_notice_for_a_quota_rejection", async () 
   const { openQuota } = renderWithSpace(
     <TarPackDialog
       open
-      busy={false}
       originElement={null}
       nameEditable={false}
       error={{ code: "drive_space_full", messageKey: "drive.space_full", retry: "manual" }}

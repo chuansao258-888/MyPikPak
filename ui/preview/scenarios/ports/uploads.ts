@@ -400,6 +400,14 @@ export function syntheticUploads(
   const uploadPort: UploadPort = {
     async pickUploadSources({ mode, expectedSessionId }) {
       activate(expectedSessionId);
+      const lc125Conflict = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("lc125Conflict") === "1";
+      if (mode === "files" && lc125Conflict) {
+        filePicks += 1;
+        const name = "海边日记.mp4";
+        const file = candidate(`lc125-conflict-${filePicks}`, name, 2048);
+        grants.set(file.sourceGrantId, [file]);
+        return { cancelled: false, candidates: [file] };
+      }
       if (mode === "files" && ++filePicks === 2 && !recovery) return { cancelled: true, candidates: [] };
       if (mode === "folder") {
         if (lupState === "confirm") {

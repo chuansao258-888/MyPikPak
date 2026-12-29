@@ -718,8 +718,17 @@ function LibrarySession({
         onCloseManage={() => rootActions.setManageOpen(false)}
         onRemoveRoot={(root) => void rootActions.removeRoot(root)}
         onImportFromManage={() => rootActions.setDialogOpen(true)}
-        onRenameTagSaved={() => { void refreshTagSurfaces(); void model.reload(); }}
+        onRenameTagSaved={(savedName, entityId) => {
+          if (savedName !== undefined && entityId !== undefined) tags.confirmRenameLocal(entityId, savedName);
+          void refreshTagSurfaces(); void model.reload();
+        }}
         onDeleteTagSaved={() => { void refreshTagSurfaces(); void model.reload(); }}
+        onOptimisticRenameTag={tags.renameLocal}
+        onRollbackRenameTag={tags.rollbackRenameLocal}
+        onOptimisticDeleteTag={tags.removeLocal}
+        onRollbackDeleteTag={tags.restoreLocal}
+        knownTags={tags.items}
+        onPublishFeedback={onPublishFeedback}
         batchWorks={selectedWorks}
         tagOptions={tagOptions}
         onBatchSaved={() => { onPublishFeedback(zhCN.library.metadata.batchSaved, "check"); refreshTagSurfaces(); }}

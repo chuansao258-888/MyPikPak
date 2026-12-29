@@ -88,8 +88,9 @@ it("LC-5 release path: says what happens, is busy in the same frame, then shows 
   const submit = within(dialog).getByRole("button", { name: "打包" });
   fireEvent.click(submit);
   fireEvent.click(submit);
-  // UX-01: the pressed button is busy before the backend answers, and a second click sends nothing.
-  expect(submit).toHaveAttribute("aria-busy", "true");
+  // UX-01 / LC-125 R2: the dialog closes in the same frame before the backend answers, and a second click sends nothing.
+  expect(screen.queryByRole("dialog", { name: "打包为 tar" })).toBeNull();
+  expect(screen.getByRole("option", { name: /旅行照片/ })).toHaveTextContent("打包中…");
   expect(createTarPack).toHaveBeenCalledOnce();
   expect(createTarPack).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["one"], originFolderId: null, fileName: "", expectedSessionId: "s" }));
 
@@ -108,15 +109,21 @@ it("LC-5 release path: says what happens, is busy in the same frame, then shows 
   expect(barAction("打包为 tar")).toBeNull();
 });
 
-it("LC-5 release path: a refused request keeps the card open with the reason", async () => {
+it("LC-5 release path: a refused request closes the dialog and reopens it via 查看 with the reason", async () => {
   const createTarPack = vi.fn().mockRejectedValue({ code: "cloud.provider_failed", messageKey: "cloud.provider_failed", retry: "manual" });
-  render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={createTarPack} tarNameManagedByServer />);
+  const onPublishFeedback = vi.fn();
+  render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} onPublishFeedback={onPublishFeedback} createTarPack={createTarPack} tarNameManagedByServer />);
   fireEvent.click(await screen.findByRole("option"));
   fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
   const dialog = screen.getByRole("dialog", { name: "打包为 tar" });
   fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
-  expect(await within(dialog).findByText("云端下载服务暂时不可用，请稍后重试。")).toBeVisible();
-  expect(within(dialog).getByRole("button", { name: "打包" })).toBeEnabled();
+  expect(screen.queryByRole("dialog", { name: "打包为 tar" })).toBeNull();
+  await waitFor(() => expect(onPublishFeedback).toHaveBeenCalledWith("没有打包「旅行照片」：云端下载服务暂时不可用，请稍后重试。", "alert", expect.objectContaining({ label: "查看" })));
+  const viewAction = onPublishFeedback.mock.calls[0]![2] as { label: string; onClick: () => void };
+  act(() => viewAction.onClick());
+  const reopened = await screen.findByRole("dialog", { name: "打包为 tar" });
+  expect(within(reopened).getByText("云端下载服务暂时不可用，请稍后重试。")).toBeVisible();
+  expect(within(reopened).getByRole("button", { name: "打包" })).toBeEnabled();
 });
 
 it("validates the tar dialog and submits a frozen selection", async () => {
@@ -136,7 +143,7 @@ it("validates the tar dialog and submits a frozen selection", async () => {
 
 it("uses the server-owned name hint on the real adapter path while preserving fake input", () => {
   const submit = vi.fn();
-  render(<TarPackDialog open busy={false} originElement={null} nameEditable={false} onClose={vi.fn()} onSubmit={submit} />);
+  render(<TarPackDialog open originElement={null} nameEditable={false} onClose={vi.fn()} onSubmit={submit} />);
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.getByText(SERVER_NAME_HINT)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "打包" }));
@@ -177,7 +184,7 @@ it("A1 a pack that becomes unknown in the feed settles with reconciliation", asy
   expect(within(batchNotice()!).getByRole("button", { name: "重新核对" })).toBeEnabled();
 });
 
-it("keeps the tar dialog open on a submit failure with the typed name and lets the user retry", async () => {
+it("reopens the tar dialog on a submit failure with the typed name and lets the user retry", async () => {
   const createTarPack = vi.fn().mockRejectedValue({
     code: "cloud.provider_failed", messageKey: "cloud.provider_failed", retry: "manual",
   });
@@ -191,13 +198,17 @@ it("keeps the tar dialog open on a submit failure with the typed name and lets t
   const input = within(dialog).getByRole("textbox");
   fireEvent.change(input, { target: { value: "资料" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
+  expect(screen.queryByRole("dialog", { name: "打包为 tar" })).toBeNull();
 
-  expect(await within(dialog).findByText("云端下载服务暂时不可用，请稍后重试。")).toBeVisible();
-  expect(screen.getByRole("dialog", { name: "打包为 tar" })).toBeVisible();
-  expect(input).toHaveValue("资料");
-  expect(within(dialog).getByRole("button", { name: "打包" })).not.toBeDisabled();
-  expect(onPublishFeedback).not.toHaveBeenCalled();
-  fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
+  await waitFor(() => expect(onPublishFeedback).toHaveBeenCalledWith("没有打包「资料」：云端下载服务暂时不可用，请稍后重试。", "alert", expect.objectContaining({ label: "查看" })));
+  const viewAction = onPublishFeedback.mock.calls[0]![2] as { label: string; onClick: () => void };
+  act(() => viewAction.onClick());
+  const reopened = await screen.findByRole("dialog", { name: "打包为 tar" });
+  expect(within(reopened).getByText("云端下载服务暂时不可用，请稍后重试。")).toBeVisible();
+  expect(reopened).toBeVisible();
+  expect(within(reopened).getByRole("textbox")).toHaveValue("资料");
+  expect(within(reopened).getByRole("button", { name: "打包" })).not.toBeDisabled();
+  fireEvent.click(within(reopened).getByRole("button", { name: "打包" }));
   await waitFor(() => expect(createTarPack).toHaveBeenCalledTimes(2));
 });
 
@@ -249,16 +260,18 @@ it("LC-61 the row says 打包中… from the click to the end of the run, and is
   expect(batchNotice()).toHaveTextContent("结果未知 1 项旅行照片");
 });
 
-it("LC-61 a refused pack takes the sign away while the card stays open", async () => {
+it("LC-61 a refused pack takes the sign away and offers 查看", async () => {
   const createTarPack = vi.fn().mockRejectedValue({ code: "cloud.provider_failed", messageKey: "cloud.provider_failed", retry: "manual" });
-  render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={createTarPack} tarNameManagedByServer />);
+  const onPublishFeedback = vi.fn();
+  render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} onPublishFeedback={onPublishFeedback} createTarPack={createTarPack} tarNameManagedByServer />);
   const row = await screen.findByRole("option");
   fireEvent.click(row);
   fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
   const dialog = screen.getByRole("dialog", { name: "打包为 tar" });
   fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
+  expect(screen.queryByRole("dialog", { name: "打包为 tar" })).toBeNull();
   expect(row).toHaveTextContent("打包中…");
-  expect(await within(dialog).findByText("云端下载服务暂时不可用，请稍后重试。")).toBeVisible();
+  await waitFor(() => expect(onPublishFeedback).toHaveBeenCalledWith("没有打包「旅行照片」：云端下载服务暂时不可用，请稍后重试。", "alert", expect.objectContaining({ label: "查看" })));
   expect(row).not.toHaveTextContent("打包中…");
 });
 
@@ -403,7 +416,7 @@ it("A13 UI-56 reconciles a pack without an answer in the batch notice, rejects m
 
 it("LC-29 submits TarPackDialog on Enter when valid and ignores invalid or IME composing", () => {
   const submit = vi.fn();
-  render(<TarPackDialog open busy={false} originElement={null} nameEditable onClose={vi.fn()} onSubmit={submit} />);
+  render(<TarPackDialog open originElement={null} nameEditable onClose={vi.fn()} onSubmit={submit} />);
   const input = screen.getByRole("textbox");
   fireEvent.keyDown(input, { key: "Enter", isComposing: true });
   expect(submit).not.toHaveBeenCalled();

@@ -56,6 +56,8 @@ interface DialogCase {
   fill?: () => Promise<unknown> | void;
   /** No confirming action: Enter on the panel does nothing at all. */
   informs?: true;
+  /** LC-125: the yes of its own field handler closes the dialog at once. */
+  closesOnYes?: true;
 }
 
 const noop = () => undefined;
@@ -175,7 +177,7 @@ const CASES: DialogCase[] = [
   { name: "NameDialog", focus: "field", fill: () => typeInto("文件夹名称", "新的"),
     ui: (onClose) => <NameDialog open mode="create" onClose={onClose} onSubmit={noop} /> },
   { name: "TarPackDialog", focus: "field",
-    ui: (onClose) => <TarPackDialog open busy={false} originElement={null} onClose={onClose} onSubmit={noop} /> },
+    ui: (onClose) => <TarPackDialog open originElement={null} onClose={onClose} onSubmit={noop} /> },
   { name: "BubbleConfirm", focus: "confirm",
     ui: (onClose) => <BubbleConfirm mode="clear" tab="download" rows={[]} busy={false} onCancel={onClose} onConfirm={noop} /> },
   { name: "HistoryClearDialog", focus: "confirm",
@@ -184,7 +186,7 @@ const CASES: DialogCase[] = [
   { name: "HistoryDeleteDialog", focus: "confirm",
     ui: (onClose) => <HistoryDeleteDialog onCancel={onClose} onConfirm={noop}
       confirm={{ entryIds: ["a"], entryName: null, submitting: false, origin: null } as never} /> },
-  { name: "TagRenameDialog", focus: "field",
+  { name: "TagRenameDialog", focus: "field", closesOnYes: true,
     ui: (onClose) => <TagRenameDialog open tag={tag} port={{ tagRename: vi.fn() }} sessionId="s" originElement={null} onClose={onClose} onSaved={noop} /> },
   { name: "TagDeleteDialog", focus: "confirm",
     ui: (onClose) => <TagDeleteDialog open tag={tag} port={{ tagDelete: vi.fn() }} sessionId="s" originElement={null} onClose={onClose} onSaved={noop} /> },
@@ -228,7 +230,7 @@ const CASES: DialogCase[] = [
     ui: (onClose) => <UploadConfirmDialog
       candidates={[{ sourceGrantId: "source", displayName: "photo.jpg", relativeDir: "", kind: "file", fileCount: 1, emptyDirectoryCount: 0, totalBytes: 1 }]}
       target={{ id: null, name: "根目录" }} chooseTarget={noop} onPick={noop} onRemove={noop} onClose={onClose} onConfirm={noop}
-      busy={false} hidden={false} error={null} admission={null} /> },
+      hidden={false} error={null} admission={null} /> },
   { name: "UploadConflictDialog", focus: "confirm",
     ui: (onClose) => <UploadConflictDialog open name="同名.pdf" count={1} onCancel={onClose} onKeepBoth={noop} onSkip={noop} /> },
   // Dialogs that only inform or hold several actions of equal rank: nothing to confirm.
@@ -338,7 +340,8 @@ describe("KBD-2 / KBD-3: every dialog opens on its field or its confirming butto
       await user.keyboard("{Enter}");
       expect(confirmed, "Enter confirms once").toBe(1);
     }
-    expect(onClose).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(entry.closesOnYes ? 1 : 0);
+    onClose.mockClear();
     // A field that adds an entry is empty again after its Enter.
     await waitFor(async () => {
       if (confirm()!.disabled) await entry.fill?.();
@@ -439,18 +442,17 @@ describe("KBD-2 / KBD-3 on the shared dialog", () => {
 
   it("Q11 the merge question of 重命名标签 ignores a press that began before it appeared", async () => {
     const user = userEvent.setup();
-    let answer!: (value: unknown) => void;
-    const tagRename = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
-    render(<TagRenameDialog open tag={tag} port={{ tagRename } as never} sessionId="s" originElement={null} onClose={noop} onSaved={noop} />);
-    // The press that sent the name is still down; another one was made while the request was open.
+    const tagRename = vi.fn(() => new Promise(() => undefined));
+    render(<TagRenameDialog open tag={tag} port={{ tagRename } as never} sessionId="s" originElement={null}
+      knownTags={[{ entityId: 8, name: "新标签", count: 3 }]} onClose={noop} onSaved={noop} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "新标签" } });
+    // LC-125 R4: a name the page knows is asked about before anything is sent; the press is still down.
     fireEvent.keyDown(focused(), { key: "Enter" });
-    expect(tagRename).toHaveBeenCalledOnce();
-    fireEvent.keyDown(focused(), { key: "Enter" });
-    await act(async () => answer({ affectedWorks: 0, mergeRequired: { targetEntityId: 8, targetName: "新标签", targetWorkCount: 3 } }));
+    expect(tagRename).not.toHaveBeenCalled();
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.keyDown(focused(), { key: "Enter", repeat: true });
     fireEvent.keyUp(focused(), { key: "Enter" });
-    expect(tagRename).toHaveBeenCalledOnce();
+    expect(tagRename).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
     expect(tagRename).toHaveBeenLastCalledWith(expect.objectContaining({ confirmMerge: true }));
   });
