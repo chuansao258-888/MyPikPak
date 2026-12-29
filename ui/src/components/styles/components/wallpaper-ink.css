@@ -194,6 +194,10 @@
   :root[data-glass-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
     --frame-edge: rgb(255 255 255 / 10%);
   }
+  /* LC-132: the glass of the frame is thinner than a card, so its text buttons keep the ink. */
+  :root :is(.mp-sidebar, .mp-toolbar) .mp-btn--ghost {
+    --surface-accent: initial;
+  }
   :root:not([data-glass-ink]) :is(.mp-sidebar, .mp-toolbar) {
     --glass-ink: initial;
     --glass-ink-shadow: initial;
@@ -216,6 +220,7 @@
     --color-ink-location: var(--glass-ink, var(--plain-ink-location));
     --color-accent-link: var(--glass-ink, var(--plain-accent-link));
     --color-accent-text: var(--glass-ink, var(--plain-accent-text));
+    --surface-accent: var(--glass-accent, var(--plain-accent-text));
     --color-danger: var(--glass-ink, var(--plain-danger));
     --color-danger-text: var(--glass-ink, var(--plain-danger-text));
     --color-success: var(--glass-ink, var(--plain-success));
@@ -253,6 +258,7 @@
     --color-ink-location: var(--plain-ink-location);
     --color-accent-link: var(--plain-accent-link);
     --color-accent-text: var(--plain-accent-text);
+    --surface-accent: var(--plain-accent-text);
     --color-danger: var(--plain-danger);
     --color-danger-text: var(--plain-danger-text);
     --color-success: var(--plain-success);
@@ -325,5 +331,7 @@
     --color-ink-subtle: var(--plain-ink-primary);
     --color-accent-link: var(--plain-ink-primary);
     --color-accent-text: var(--plain-ink-primary);
+    /* LC-132: a deeper blue, for the strong colours that shine through a clear dialog. */
+    --surface-accent: color-mix(in srgb, var(--plain-accent-text) 75%, var(--color-black));
   }
 }

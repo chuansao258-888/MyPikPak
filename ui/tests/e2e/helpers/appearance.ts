@@ -62,7 +62,8 @@ async function letterContrast(page: Page, selectors: string[], icons = false) {
     for (const { selector, ink, left, top, width, height } of items) {
       const a = letters!.getImageData(left, top, width, height).data;
       const b = ground!.getImageData(left, top, width, height).data;
-      const own = luminance(ink.match(/[\d.]+/g)!.map(Number));
+      // A mixed colour is given in parts of one: color(srgb 0 0.2 0.4).
+      const own = luminance(ink.match(/[\d.]+/g)!.map((part) => Number(part) * (ink.startsWith("color(") ? 255 : 1)));
       const ratios = [];
       for (let i = 0; i < a.length; i += 4) {
         if (Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!) < 90) continue;

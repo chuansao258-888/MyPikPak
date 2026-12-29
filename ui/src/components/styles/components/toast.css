@@ -90,4 +90,4 @@ body:has(.mp-scrape-dock) .mp-toast {
 .mp-toast .mp-toast-text { white-space: nowrap; }
 /* LC-121: the one action stays blue on every ground (--glass-accent, wallpaper-ink.css); in the ink of the
    message it would read as part of it. */
-.mp-toast .mp-btn--ghost { --color-accent-link: var(--glass-accent, var(--plain-accent-text, var(--color-accent-text))); }
+.mp-toast .mp-btn--ghost { --surface-accent: var(--glass-accent, var(--plain-accent-text, var(--color-accent-text))); }

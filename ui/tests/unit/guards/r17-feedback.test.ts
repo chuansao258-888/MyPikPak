@@ -284,7 +284,10 @@ describe("LC-121 the action of a notice", () => {
 
   it("lc121_the_short_notice_keeps_its_blue", () => {
     const [ink, toast] = ["wallpaper-ink", "toast"].map((name) => [...readSources(SRC_ROOT, [`components/styles/components/${name}.css`]).values()][0]!);
-    expect(toast).toMatch(/\.mp-toast \.mp-btn--ghost \{ --color-accent-link: var\(--glass-accent, /);
+    expect(toast).toMatch(/\.mp-toast \.mp-btn--ghost \{ --surface-accent: var\(--glass-accent, /);
+    const shell = [...readSources(SRC_ROOT, ["components/styles/components/shell.css"]).values()][0]!;
+    expect(shell.replaceAll("\r\n", "\n")).toMatch(/\.mp-btn--ghost \{\n  background: transparent;\n  color: var\(--surface-accent, /);
+    expect(ink).toContain("--surface-accent: var(--glass-accent, var(--plain-accent-text));");
     expect(ink!.match(/--glass-accent: var\(--plain-accent-text\);/g)).toHaveLength(2);
     expect(ink!.match(/--glass-accent: var\(--wall-ink-light-accent\);/g)).toHaveLength(2);
   });

@@ -213,9 +213,10 @@ a:focus-visible,
   background: var(--color-white-78);
 }
 
+/* LC-132: on a card, in a list or in a dialog a text button keeps its blue (--surface-accent, wallpaper-ink.css). */
 .mp-btn--ghost {
   background: transparent;
-  color: var(--color-accent-link);
+  color: var(--surface-accent, var(--color-accent-text));
 }
 
 .mp-btn--ghost:hover:not(:disabled) {
