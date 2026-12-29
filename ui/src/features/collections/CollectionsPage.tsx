@@ -3,6 +3,7 @@ import { ActionButton, Button, EmptyState, ErrorState, FileList, InlineNotice, L
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
 import type { CollectionsPort } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
+import type { PlaybackOrder } from "../../domain/playback";
 import { newRequestId } from "../../domain/id";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
 import { fileListLabels, zhCN } from "../../locales/zh-CN";
@@ -57,7 +58,7 @@ interface CollectionTrashPort {
 interface Props {
   port: CollectionsPort; sessionId: string; drivePort: CollectionDrivePort; trashPort?: CollectionTrashPort; hostedInLibrary?: boolean;
   accountLabel?: string;
-  onOpenMedia?: (entry: DriveEntry, autoResume?: boolean) => void;
+  onOpenMedia?: (entry: DriveEntry, autoResume?: boolean, order?: PlaybackOrder) => void;
   onOpenEntry?: (entry: DriveEntry) => void;
   onRevealEntry?: (entry: DriveEntry) => void;
   onDownload?: (entries: DriveEntry[]) => void;
@@ -311,7 +312,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       if (!summary?.isWork) { openRoutedEntry(entry); return; }
       const detail = await worksPort.workDetail({ expectedSessionId: sessionId, folderId: entry.id });
       const first = detail.videos.find((video) => video.entry.id === (summary.resume?.entryId ?? summary.firstVideoId))?.entry ?? detail.videos[0]?.entry;
-      if (first) onOpenMedia?.(first, summary.resume?.entryId === first.id); else void route.open(entry, async () => true);
+      if (first) onOpenMedia?.(first, summary.resume?.entryId === first.id, "parts"); else void route.open(entry, async () => true);
     } catch { openRoutedEntry(entry); }
   };
   const remove = async () => {
@@ -602,7 +603,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
         currentCollectionId={collections.activeId}
         onPlay={(id, autoResume) => {
           const entry = workDetail.detail?.videos.find((video) => video.entry.id === id)?.entry;
-          if (entry) onOpenMedia?.(entry, autoResume);
+          if (entry) onOpenMedia?.(entry, autoResume, "parts");
         }}
         onReveal={() => onOpenEntry?.(workFolder)}
         onRevealEntry={(entry) => onRevealEntry?.(entry)}

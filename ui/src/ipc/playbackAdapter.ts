@@ -10,6 +10,7 @@ import type {
   PlaybackStatus,
   ViewerHostAction,
 } from "../features/viewer";
+import type { PlaybackOpenInput } from "../domain/playback";
 import {
   createPlaybackEventMultiplexer,
   createPlayerPort,
@@ -401,7 +402,7 @@ export async function closeCurrentViewerWindow(): Promise<void> {
 export type WorkspaceFeedbackEvent = WorkspaceFeedbackDto_Deserialize;
 
 export interface WorkspacePlaybackPort {
-  openMedia(input: { entryId: string; expectedSessionId: string }): Promise<OpenedPlayback>;
+  openMedia(input: PlaybackOpenInput): Promise<OpenedPlayback>;
   openDefaultApp(input: { entryId: string; expectedSessionId: string }): Promise<{ opened: boolean }>;
   subscribeFeedback(
     expectedSessionId: string,

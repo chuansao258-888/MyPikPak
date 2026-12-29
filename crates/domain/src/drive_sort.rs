@@ -117,6 +117,21 @@ fn significant_digits(digits: &str) -> &str {
     }
 }
 
+pub fn compare_parts(left: &DriveEntry, right: &DriveEntry) -> Ordering {
+    natural_case_insensitive_cmp(
+        name_without_extension(&left.name),
+        name_without_extension(&right.name),
+    )
+    .then_with(|| natural_case_insensitive_cmp(&left.name, &right.name))
+    .then_with(|| left.id.0.cmp(&right.id.0))
+}
+
+fn name_without_extension(name: &str) -> &str {
+    name.rsplit_once('.')
+        .filter(|(stem, _)| !stem.is_empty())
+        .map_or(name, |(stem, _)| stem)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,6 +197,136 @@ mod tests {
         assert_eq!(
             natural_case_insensitive_cmp("İ2", "i\u{307}2"),
             Ordering::Equal
+        );
+    }
+
+    #[test]
+    fn lc100_the_part_without_a_number_comes_first() {
+        let mut numbered = [
+            entry(
+                "v2",
+                "[x]abc-476-2.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry(
+                "v3",
+                "[x]abc-476-3.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry(
+                "v4",
+                "[x]abc-476-4.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry(
+                "v1",
+                "[x]abc-476.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+        ];
+        numbered.sort_by(compare_parts);
+        assert_eq!(
+            numbered
+                .iter()
+                .map(|part| part.id.0.as_str())
+                .collect::<Vec<_>>(),
+            ["v1", "v2", "v3", "v4"]
+        );
+
+        let mut copies = [
+            entry(
+                "copy",
+                "ABC-1 (2).mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry("first", "ABC-1.mp4", EntryKind::File, EntryCategory::Video),
+        ];
+        copies.sort_by(compare_parts);
+        assert_eq!(copies[0].id.0, "first");
+
+        let mut tens = [
+            entry(
+                "ten",
+                "abc-476-10.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry(
+                "nine",
+                "abc-476-9.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+        ];
+        tens.sort_by(compare_parts);
+        assert_eq!(tens[0].id.0, "nine");
+
+        let mut extensions = [
+            entry(
+                "mp4",
+                "archive.tar.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry(
+                "mkv",
+                "archive.tar.mkv",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry("id-b", "same.mp4", EntryKind::File, EntryCategory::Video),
+            entry("id-a", "same.mp4", EntryKind::File, EntryCategory::Video),
+        ];
+        extensions.sort_by(compare_parts);
+        assert_eq!(
+            extensions
+                .iter()
+                .map(|part| part.id.0.as_str())
+                .collect::<Vec<_>>(),
+            ["mkv", "mp4", "id-a", "id-b"]
+        );
+    }
+
+    #[test]
+    fn lc100_file_list_order_is_unchanged() {
+        let mut entries = [
+            entry(
+                "v2",
+                "[x]abc-476-2.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry(
+                "v3",
+                "[x]abc-476-3.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry(
+                "v4",
+                "[x]abc-476-4.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+            entry(
+                "v1",
+                "[x]abc-476.mp4",
+                EntryKind::File,
+                EntryCategory::Video,
+            ),
+        ];
+        sort_entries(&mut entries, SortField::Name, SortDirection::Asc, true);
+        assert_eq!(
+            entries
+                .iter()
+                .map(|part| part.id.0.as_str())
+                .collect::<Vec<_>>(),
+            ["v2", "v3", "v4", "v1"]
         );
     }
 }

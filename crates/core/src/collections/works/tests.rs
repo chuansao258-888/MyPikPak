@@ -65,6 +65,39 @@ fn videos() -> Vec<DriveEntry> {
 }
 
 #[test]
+fn lc100_play_starts_with_the_first_part() {
+    let children = vec![
+        entry("v2", "[x]abc-476-2.mp4", EntryCategory::Video),
+        entry("v3", "[x]abc-476-3.mp4", EntryCategory::Video),
+        entry("v4", "[x]abc-476-4.mp4", EntryCategory::Video),
+        entry("v1", "[x]abc-476.mp4", EntryCategory::Video),
+    ];
+    let store = Arc::new(LocalStore {
+        reads: AtomicUsize::new(0),
+        videos: children,
+    });
+    let progress = FixedHistory(HashMap::from([
+        (EntryId("v1".into()), (10_000, 60_000, 10)),
+        (EntryId("v2".into()), (10_000, 60_000, 10)),
+        (EntryId("v3".into()), (10_000, 60_000, 10)),
+        (EntryId("v4".into()), (10_000, 60_000, 10)),
+    ]));
+    let svc = WorkService::new(store, Arc::new(progress));
+    let summary = svc.summaries("a", &["f".into()]).unwrap().remove(0);
+    let detail = svc.detail("a", "f").unwrap();
+    let first_row = detail.videos.first().map(|video| video.entry.id.0.as_str());
+    assert_eq!(summary.first_video_id.as_deref(), Some("v1"));
+    assert_eq!(summary.first_video_id.as_deref(), first_row);
+    assert_eq!(
+        summary
+            .resume
+            .as_ref()
+            .map(|resume| resume.entry_id.as_str()),
+        Some("v1")
+    );
+}
+
+#[test]
 fn col_3b_summaries_single_read_tx_per_chunk() {
     let store = Arc::new(LocalStore {
         reads: AtomicUsize::new(0),

@@ -5,6 +5,7 @@ import { type DriveDisplayModesController, type DriveEntry, type DrivePort, type
 import type { HistoryEntry, HistoryPort } from "../../features/history";
 import { type SharePort } from "../../features/shares";
 import type { OpenedArchive } from "../../domain/drive";
+import type { PlaybackOrder } from "../../domain/playback";
 import type { NamesTakenLookup } from "../../domain/namesTaken";
 import { type TransferPort, type UploadFolderJobsPort } from "../../features/transfers";
 import type { TrashPort } from "../../features/trash";
@@ -66,7 +67,7 @@ export interface WorkspacePagesProps {
   historyPort?: HistoryPort;
   historyReloadToken?: number;
   onPlayHistoryEntry?: (entry: HistoryEntry) => void;
-  onOpenMedia?: (entry: { id: string; name: string; category: string }, autoResume?: boolean) => void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }, autoResume?: boolean, order?: PlaybackOrder) => void;
   /** COL-R10-02: shared open path (media → player, folder → Files, other file → its location). */
   onOpenCollectionEntry?: (entry: DriveEntry) => void;
   onRevealCollectionEntry?: (entry: DriveEntry) => void;

@@ -18,7 +18,7 @@ use crate::{
             PlaybackFitWindowResultDto, PlaybackHostActionInputDto, PlaybackHostActionResultDto,
             PlaybackOpenInputDto, PlaybackSessionKeyInputDto, PlaybackViewerReadyInputDto,
             WorkspaceFeedbackDto, WorkspaceFeedbackSubscribeInputDto,
-            playback::{PlaybackControlActionDto, ViewerHostActionNameDto},
+            playback::{PlaybackControlActionDto, PlaybackOrderDto, ViewerHostActionNameDto},
         },
         error::IpcError,
     },
@@ -61,6 +61,7 @@ async fn playback_open_inner(
     // session from an older request is closed before it can create a viewer.
     let request_token = state.workspace_open_seq.fetch_add(1, Ordering::AcqRel) + 1;
     let entry_id = input.entry_id.clone();
+    let parts_order = matches!(input.order, Some(PlaybackOrderDto::Parts));
     let viewer_windows = state.viewer_windows.clone();
     let seq = &state.viewer_window_seq;
 
@@ -85,9 +86,10 @@ async fn playback_open_inner(
     let early_for_select = early_label.clone();
     let opened = state
         .playback
-        .open_for_kind(
+        .open_for_kind_with_order(
             &input.expected_session_id,
             EntryId(entry_id.clone()),
+            parts_order,
             |category| {
                 let kind = ViewerKind::from_category(category);
                 armed_player = matches!(kind, ViewerKind::Player);

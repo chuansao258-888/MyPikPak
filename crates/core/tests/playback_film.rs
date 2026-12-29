@@ -528,3 +528,208 @@ async fn film_local_index_is_sorted_and_instant_then_reconciled() {
     assert_eq!(remote_names, vec!["a.jpg", "b.jpg", "c.jpg"]);
     assert_eq!(reconciled.index, 1);
 }
+
+fn lc100_entry(id: &str, name: &str, category: MediaCategory) -> MediaEntryRef {
+    MediaEntryRef {
+        width: None,
+        height: None,
+        entry_id: EntryId(id.into()),
+        entry_name: name.into(),
+        category,
+        parent_id: Some(EntryId("work".into())),
+        size_bytes: Some(100),
+        modified_at: Some("2026-01-01T00:00:00Z".into()),
+    }
+}
+
+#[tokio::test]
+async fn lc100_player_follows_the_parts_of_a_work() {
+    use mypikpak_core::playback::{PinFuture, SiblingSource, SiblingsPage};
+    use mypikpak_domain::{error::DomainError, playback::PlaybackAction};
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::oneshot;
+
+    struct GatedPages {
+        pages: Vec<Vec<MediaEntryRef>>,
+        release_second: Mutex<Option<oneshot::Receiver<()>>>,
+    }
+
+    impl SiblingSource for GatedPages {
+        fn siblings_page<'a>(
+            &'a self,
+            _account: &'a str,
+            _parent: Option<&'a EntryId>,
+            _category: MediaCategory,
+            cursor: Option<&'a str>,
+        ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
+            let index = cursor
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            let items = self.pages[index].clone();
+            let next_cursor = (index + 1 < self.pages.len()).then(|| (index + 1).to_string());
+            let release = (index == 1)
+                .then(|| self.release_second.lock().unwrap().take())
+                .flatten();
+            Box::pin(async move {
+                if let Some(release) = release {
+                    let _ = release.await;
+                }
+                Ok(SiblingsPage { items, next_cursor })
+            })
+        }
+    }
+
+    let part1 = lc100_entry("v1", "[x]abc-476.mp4", MediaCategory::Video);
+    let part2 = lc100_entry("v2", "[x]abc-476-2.mp4", MediaCategory::Video);
+    let part3 = lc100_entry("v3", "[x]abc-476-3.mp4", MediaCategory::Video);
+    let part4 = lc100_entry("v4", "[x]abc-476-4.mp4", MediaCategory::Video);
+    let mut harness = Harness::new().await;
+    *harness.ports.entries.lock().unwrap() =
+        vec![part1.clone(), part2.clone(), part3.clone(), part4.clone()];
+    let (release_tx, release_rx) = oneshot::channel();
+    let pages = Arc::new(GatedPages {
+        pages: vec![vec![part2, part1.clone()], vec![part4, part3]],
+        release_second: Mutex::new(Some(release_rx)),
+    });
+    harness.service = Arc::new(
+        Arc::try_unwrap(harness.service)
+            .unwrap_or_else(|_| panic!("unique service"))
+            .with_sibling_source(pages),
+    );
+
+    let opened = with_timeout(
+        "open with parts order",
+        harness.service.open_for_kind_with_order(
+            &harness.session_id,
+            EntryId("v1".into()),
+            true,
+            |_| "viewer-a".into(),
+        ),
+    )
+    .await
+    .expect("open");
+    assert_eq!(
+        opened
+            .film
+            .items
+            .iter()
+            .map(|item| item.entry_id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["v1"]
+    );
+
+    let first_page = with_timeout("first streamed page", async {
+        loop {
+            let film = harness
+                .service
+                .bootstrap("viewer-a")
+                .expect("bootstrap")
+                .opened
+                .film;
+            if film.items.len() == 2 {
+                break film;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    })
+    .await;
+    assert_eq!(
+        first_page
+            .items
+            .iter()
+            .map(|item| item.entry_id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["v1", "v2"]
+    );
+
+    let switched = harness
+        .control(&opened.key, PlaybackAction::StepNext)
+        .await
+        .expect("switch to the next part");
+    assert_eq!(
+        switched.film.items[switched.film.index as usize].entry_id.0,
+        "v2"
+    );
+
+    let _ = release_tx.send(());
+    with_timeout(
+        "siblings finish",
+        harness.service.wait_for_siblings("viewer-a"),
+    )
+    .await;
+    let settled = harness
+        .service
+        .bootstrap("viewer-a")
+        .expect("bootstrap")
+        .opened;
+    assert_eq!(
+        settled
+            .film
+            .items
+            .iter()
+            .map(|item| item.entry_id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["v1", "v2", "v3", "v4"]
+    );
+    assert_eq!(
+        settled.film.items[settled.film.index as usize].entry_id.0,
+        "v2"
+    );
+
+    let next = harness
+        .control(&switched.key, PlaybackAction::StepNext)
+        .await
+        .expect("switch again");
+    assert_eq!(next.film.items[next.film.index as usize].entry_id.0, "v3");
+}
+
+#[tokio::test]
+async fn lc100_player_follows_the_folder_without_the_wish() {
+    let videos = vec![
+        lc100_entry("v1", "[x]abc-476.mp4", MediaCategory::Video),
+        lc100_entry("v2", "[x]abc-476-2.mp4", MediaCategory::Video),
+        lc100_entry("v3", "[x]abc-476-3.mp4", MediaCategory::Video),
+        lc100_entry("v4", "[x]abc-476-4.mp4", MediaCategory::Video),
+    ];
+    let harness = Harness::new().await;
+    *harness.ports.entries.lock().unwrap() = videos;
+    let opened = harness.open("viewer-a", "v1").await.expect("open");
+    assert_eq!(
+        opened
+            .film
+            .items
+            .iter()
+            .map(|item| item.entry_id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["v2", "v3", "v4", "v1"]
+    );
+
+    let images = vec![
+        lc100_entry("i1", "[x]abc-476.jpg", MediaCategory::Image),
+        lc100_entry("i2", "[x]abc-476-2.jpg", MediaCategory::Image),
+    ];
+    let harness = Harness::new().await;
+    *harness.ports.entries.lock().unwrap() = images;
+    harness
+        .service
+        .open_for_kind_with_order(&harness.session_id, EntryId("i1".into()), true, |_| {
+            "viewer-img".into()
+        })
+        .await
+        .expect("open image");
+    harness.service.wait_for_siblings("viewer-img").await;
+    let opened = harness
+        .service
+        .bootstrap("viewer-img")
+        .expect("bootstrap")
+        .opened;
+    assert_eq!(
+        opened
+            .film
+            .items
+            .iter()
+            .map(|item| item.entry_id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["i2", "i1"]
+    );
+}

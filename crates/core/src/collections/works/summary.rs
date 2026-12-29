@@ -1,7 +1,7 @@
 use super::{Cover, CoverSource, SUMMARY_CHILD_LIMIT, choose_cover, pair_subtitles};
 use mypikpak_domain::{
     drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
-    drive_sort::natural_case_insensitive_cmp,
+    drive_sort::{compare_parts, natural_case_insensitive_cmp},
     error::DomainError,
     playback::HistoryStatus,
 };
@@ -100,10 +100,7 @@ fn sort_natural(entries: &mut [DriveEntry]) {
 }
 
 fn sort_videos(videos: &mut [WorkVideo]) {
-    videos.sort_by(|a, b| {
-        natural_case_insensitive_cmp(&a.entry.name, &b.entry.name)
-            .then_with(|| a.entry.id.0.cmp(&b.entry.id.0))
-    });
+    videos.sort_by(|a, b| compare_parts(&a.entry, &b.entry));
 }
 
 pub(super) fn make_summary(
@@ -123,16 +120,14 @@ pub(super) fn make_summary(
         .iter()
         .filter(|entry| entry.category == EntryCategory::Video)
         .collect::<Vec<_>>();
-    videos.sort_by(|a, b| {
-        natural_case_insensitive_cmp(&a.name, &b.name).then_with(|| a.id.0.cmp(&b.id.0))
-    });
+    videos.sort_by(|a, b| compare_parts(a, b));
     let images = files
         .iter()
         .filter(|entry| entry.category == EntryCategory::Image)
         .count();
     let paired = pair_subtitles(&files);
     // Latest resumable progress by server updated time; ties keep the first
-    // item in natural order.
+    // item in part order.
     let mut resume: Option<(WorkProgress, i64)> = None;
     for video in &videos {
         let Some(&(position, duration, updated_at)) = progress.get(&video.id) else {

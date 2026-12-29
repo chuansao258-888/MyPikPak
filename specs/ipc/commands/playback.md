@@ -4,7 +4,7 @@
 
 | Command | Window | Input | Output |
 | --- | --- | --- | --- |
-| `playback_open` | `workspace` | `{ entryId, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants, resumeFromMs? }` |
+| `playback_open` | `workspace` | `{ entryId, expectedSessionId, order? }` | `{ playbackId, windowId, generation, state, film, variants, resumeFromMs? }` |
 | `playback_bootstrap` | `viewer` | `{}` (no input) | `{ opened, expectedSessionId, hostActions }` |
 | `playback_control` | `viewer` | `{ playbackId, windowId, generation, action, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
 | `playback_read_image` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ url }` (`mypikpak-media` handle URL) |
@@ -28,7 +28,7 @@
 | `playback_event` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }`, `onEvent` | `PlaybackEventDto` stream |
 | `workspace_feedback` | `workspace` | `{ expectedSessionId }`, `onEvent` | `WorkspaceFeedbackDto` stream |
 
-- `playback_open` opens the session before creating the `viewer-<hex>` window loading `viewer.html`; window creation failure closes the session and returns `window_failed`.
+- `playback_open` opens the session before creating the `viewer-<hex>` window loading `viewer.html`; window creation failure closes the session and returns `window_failed`. `order: "parts"` uses part order for videos in this session; absent or `null` keeps the folder order. Other categories always use the folder order.
 - `playback_read_image` and `playback_read_thumbnail` store validated image bytes (max 64 MiB / 1 MiB, magic-byte checked) in `MediaHandleRegistry` (max 512 items / 256 MiB, FIFO eviction) and serve them exclusively to the owning window via `mypikpak-media` (`http://mypikpak-media.localhost/<handle>` on Windows, `mypikpak-media://localhost/<handle>` otherwise) with `Cache-Control: no-store`.
 - `playback_request_host_action` routes `keepLongEdge` to the viewer event stream (`PlaybackEventKind::KeepLongEdge`) and forwards all other actions (with `entryId` and `entryName`) to `workspace_feedback`, returning `accepted: false` when no valid workspace subscriber is active; on accepted workspace-routed delivery, Rust unminimizes and focuses the `workspace` window.
 - `playback_close_window` closes the caller's playback session, releases its media handles and active streams, and destroys the caller viewer window without granting `core:window` permissions to `viewer`.

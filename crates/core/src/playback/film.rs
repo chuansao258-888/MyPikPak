@@ -8,7 +8,7 @@ use mypikpak_domain::{
         DriveEntry, EntryCategory, EntryId as DriveEntryId, EntryKind, SortDirection, SortField,
         folder_display_key, resolve_folder_sort,
     },
-    drive_sort::sort_entries,
+    drive_sort::{compare_parts, sort_entries},
     error::DomainError,
     playback::{FilmQueue, MediaCategory, MediaEntryRef, PlaybackEvent, PlaybackEventKind},
 };
@@ -26,6 +26,12 @@ use super::{
 pub use crate::limits::FILM_PAGE_CAP;
 pub use crate::limits::FILM_QUEUE_LIMIT;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FilmOrder {
+    Folder(SortField, SortDirection, bool),
+    Parts,
+}
+
 pub(super) fn single_item_queue(current: &MediaEntryRef) -> FilmQueue {
     FilmQueue {
         items: vec![current.clone()],
@@ -39,14 +45,28 @@ pub(super) fn resolve_parent_sort(
     display_store: Option<&dyn FolderDisplayStore>,
     account: &str,
     parent_id: Option<&DriveEntryId>,
-) -> (SortField, SortDirection, bool) {
+) -> FilmOrder {
     let Some(store) = display_store else {
-        return (SortField::ModifiedAt, SortDirection::Desc, true);
+        return FilmOrder::Folder(SortField::ModifiedAt, SortDirection::Desc, true);
     };
     let key = folder_display_key(parent_id);
     let global = store.get(account, "global").ok().flatten();
     let folder = store.get(account, &key).ok().flatten();
-    resolve_folder_sort(global.as_ref(), folder.as_ref())
+    let (field, direction, folders_first) = resolve_folder_sort(global.as_ref(), folder.as_ref());
+    FilmOrder::Folder(field, direction, folders_first)
+}
+
+pub(super) fn resolve_film_order(
+    display_store: Option<&dyn FolderDisplayStore>,
+    account: &str,
+    parent_id: Option<&DriveEntryId>,
+    category: MediaCategory,
+    parts: bool,
+) -> FilmOrder {
+    if parts && category == MediaCategory::Video {
+        return FilmOrder::Parts;
+    }
+    resolve_parent_sort(display_store, account, parent_id)
 }
 
 fn to_drive_category(category: MediaCategory) -> EntryCategory {
@@ -61,7 +81,7 @@ fn to_drive_category(category: MediaCategory) -> EntryCategory {
 
 pub(super) fn sort_media_entries(
     items: Vec<MediaEntryRef>,
-    sort_config: (SortField, SortDirection, bool),
+    order: FilmOrder,
 ) -> Vec<MediaEntryRef> {
     let mut by_id: HashMap<String, VecDeque<MediaEntryRef>> = HashMap::with_capacity(items.len());
     let mut drive_entries: Vec<DriveEntry> = Vec::with_capacity(items.len());
@@ -84,12 +104,12 @@ pub(super) fn sort_media_entries(
             .or_default()
             .push_back(item);
     }
-    sort_entries(
-        &mut drive_entries,
-        sort_config.0,
-        sort_config.1,
-        sort_config.2,
-    );
+    match order {
+        FilmOrder::Folder(field, direction, folders_first) => {
+            sort_entries(&mut drive_entries, field, direction, folders_first);
+        }
+        FilmOrder::Parts => drive_entries.sort_by(compare_parts),
+    }
     drive_entries
         .into_iter()
         .filter_map(|d| by_id.get_mut(&d.id.0).and_then(VecDeque::pop_front))
@@ -100,7 +120,7 @@ pub(super) fn initial_film_from_local(
     local_film_source: Option<&dyn LocalFilmSource>,
     account: &str,
     current: &MediaEntryRef,
-    sort_config: (SortField, SortDirection, bool),
+    order: FilmOrder,
 ) -> (Vec<MediaEntryRef>, FilmQueue) {
     // LC-57: a file without a preview has no previous and next.
     let Some(source) = local_film_source.filter(|_| current.category != MediaCategory::NoPreview)
@@ -111,7 +131,7 @@ pub(super) fn initial_film_from_local(
     else {
         return (Vec::new(), single_item_queue(current));
     };
-    let mut sorted = sort_media_entries(local.items, sort_config);
+    let mut sorted = sort_media_entries(local.items, order);
     if let Some(item) = sorted
         .iter_mut()
         .find(|item| item.entry_id == current.entry_id)
@@ -150,7 +170,7 @@ pub(super) async fn stream_into_record(
     record: Arc<SessionRecord>,
     prefetch: NeighborPrefetch,
     initial_entry: MediaEntryRef,
-    sort_config: (SortField, SortDirection, bool),
+    order: FilmOrder,
     local_seed: Vec<MediaEntryRef>,
 ) {
     if initial_entry.category == MediaCategory::NoPreview {
@@ -173,7 +193,7 @@ pub(super) async fn stream_into_record(
             } else {
                 merge_local_and_remote(&local_seed, &remote_items)
             };
-            let sorted = sort_media_entries(collected, sort_config);
+            let sorted = sort_media_entries(collected, order);
             if sorted.iter().any(|i| i.entry_id == current.entry_id) {
                 let queue = center_window(sorted, &current.entry_id, true);
                 apply_and_emit_film(&record, &prefetch, queue);
@@ -201,7 +221,7 @@ pub(super) async fn stream_into_record(
         remote_items.extend(page);
         let Some(next) = next_cursor else {
             let current = record.current_entry();
-            let sorted = sort_media_entries(remote_items, sort_config);
+            let sorted = sort_media_entries(remote_items, order);
             if sorted.iter().any(|i| i.entry_id == current.entry_id) {
                 let queue = center_window(sorted, &current.entry_id, false);
                 apply_and_emit_film(&record, &prefetch, queue);
@@ -220,7 +240,7 @@ pub(super) async fn stream_into_record(
         } else {
             merge_local_and_remote(&local_seed, &remote_items)
         };
-        let sorted = sort_media_entries(collected, sort_config);
+        let sorted = sort_media_entries(collected, order);
         if sorted.iter().any(|i| i.entry_id == current.entry_id) {
             let queue = center_window(sorted, &current.entry_id, true);
             apply_and_emit_film(&record, &prefetch, queue);

@@ -8,11 +8,19 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use specta_typescript::Number;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackOrderDto {
+    Parts,
+}
+
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlaybackOpenInputDto {
     pub entry_id: String,
     pub expected_session_id: String,
+    #[serde(default)]
+    pub order: Option<PlaybackOrderDto>,
 }
 
 /// VWR-B17 / PV2-P02: the page echoes this open attempt's reveal token; the
@@ -367,4 +375,36 @@ pub struct WorkspaceFeedbackDto {
     #[specta(type = Option<Number>)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affected_count: Option<u64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn lc100_open_input_without_order_is_accepted() {
+        let absent: PlaybackOpenInputDto = serde_json::from_value(json!({
+            "entryId": "entry-a",
+            "expectedSessionId": "session-a",
+        }))
+        .unwrap();
+        assert_eq!(absent.order, None);
+
+        let null: PlaybackOpenInputDto = serde_json::from_value(json!({
+            "entryId": "entry-a",
+            "expectedSessionId": "session-a",
+            "order": null,
+        }))
+        .unwrap();
+        assert_eq!(null.order, None);
+
+        let parts: PlaybackOpenInputDto = serde_json::from_value(json!({
+            "entryId": "entry-a",
+            "expectedSessionId": "session-a",
+            "order": "parts",
+        }))
+        .unwrap();
+        assert_eq!(parts.order, Some(PlaybackOrderDto::Parts));
+    }
 }

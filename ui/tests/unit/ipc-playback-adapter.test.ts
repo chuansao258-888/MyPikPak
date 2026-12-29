@@ -168,6 +168,64 @@ describe("playbackAdapter & bindings contract", () => {
     expect(commands.playbackCloseWindow).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards the parts order only when a work page asks for it", async () => {
+    const opened = {
+      playbackId: "pb-1",
+      windowId: "viewer-a",
+      generation: 1,
+      state: {
+        phase: "playing" as const,
+        positionMs: 0,
+        durationMs: 60_000,
+        variantId: "original",
+        rate: "r1_0" as const,
+        volume: 100,
+        muted: false,
+        audioTrack: null,
+        subtitleTrack: null,
+        tracks: [],
+      },
+      film: {
+        items: [{
+          entryId: "v1",
+          entryName: "[x]abc-476.mp4",
+          category: "video" as const,
+          parentId: "work",
+          width: null,
+          height: null,
+          sizeBytes: 1000,
+        }],
+        index: 0,
+        total: 1,
+        truncated: false,
+      },
+      variants: [],
+      resumeFromMs: undefined,
+    };
+    const playbackOpen = vi.spyOn(commands, "playbackOpen").mockResolvedValue(opened);
+    const playback = createWorkspacePlaybackAdapter({
+      operations: [cap("media.stream.resolve", true)],
+    }).workspacePlayback!;
+
+    await playback.openMedia({
+      entryId: "v1",
+      expectedSessionId: "sess-1",
+      order: "parts",
+    });
+    expect(playbackOpen).toHaveBeenLastCalledWith({
+      entryId: "v1",
+      expectedSessionId: "sess-1",
+      order: "parts",
+    });
+
+    await playback.openMedia({ entryId: "v1", expectedSessionId: "sess-1" });
+    expect(playbackOpen.mock.calls.at(-1)?.[0]).toEqual({
+      entryId: "v1",
+      expectedSessionId: "sess-1",
+    });
+    expect(playbackOpen.mock.calls.at(-1)?.[0]).not.toHaveProperty("order");
+  });
+
   it("readImage releases handle URL on image load failure or 15s timeout", async () => {
     vi.useFakeTimers();
     vi.spyOn(commands, "playbackReadImage").mockResolvedValue({ url: "http://mypikpak-media.localhost/h1" });

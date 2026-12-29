@@ -240,7 +240,7 @@ export const commands = {
 	windowAckCloseRequest: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_ack_close_request", { input }, options),
 	windowConfirmClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_confirm_close", { input }, options),
 	windowCancelClose: (input: WindowCloseRequestInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("window_cancel_close", { input }, options),
-	playbackOpen: (input: PlaybackOpenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_open", { input }, options),
+	playbackOpen: (input: PlaybackOpenInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_open", { input }, options),
 	playbackBootstrap: (options?: InvokeOptions) => __TAURI_INVOKE<PlaybackBootstrapResultDto_Serialize>("playback_bootstrap", undefined, options),
 	playbackViewerReady: (input: PlaybackViewerReadyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_viewer_ready", { input }, options),
 	playbackControl: (input: PlaybackControlInputDto, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_control", { input }, options),
@@ -3322,10 +3322,21 @@ export type PlaybackLoadServerSubtitleInputDto = {
 	expectedSessionId: string,
 };
 
-export type PlaybackOpenInputDto = {
+export type PlaybackOpenInputDto = PlaybackOpenInputDto_Serialize | PlaybackOpenInputDto_Deserialize;
+
+export type PlaybackOpenInputDto_Deserialize = {
 	entryId: string,
 	expectedSessionId: string,
+	order?: PlaybackOrderDto | null,
 };
+
+export type PlaybackOpenInputDto_Serialize = {
+	entryId: string,
+	expectedSessionId: string,
+	order: PlaybackOrderDto | null,
+};
+
+export type PlaybackOrderDto = "parts";
 
 export type PlaybackPhase = "loading" | "playing" | "paused" | "buffering" | "reconnecting" | "ended" | { failed: PlaybackFailure };
 

@@ -9,6 +9,7 @@ import {
 } from "../../ipc/playbackAdapter";
 import { sendPlaybackTimelineMark } from "../../ipc/playbackTimeline";
 import { zhCN } from "../../locales/zh-CN";
+import type { PlaybackOrder } from "../../domain/playback";
 import type { AppRoute } from "../routes";
 
 export interface HostActionRequest {
@@ -219,7 +220,7 @@ export function useWorkspaceFeedback({
   }, [sessionId, workspacePlayback, activeSessionIdRef]);
 
   const openMediaEntry = useCallback(
-    (entryId: string, fromHistory = false, _category?: string): Promise<void> => {
+    (entryId: string, fromHistory = false, _category?: string, order?: PlaybackOrder): Promise<void> => {
       const clickAt = performance.now();
       if (!workspacePlayback || !sessionId) return Promise.resolve();
       const reqSessionId = sessionId;
@@ -234,7 +235,11 @@ export function useWorkspaceFeedback({
         if (openRequestTokenRef.current !== requestToken) return;
         sendPlaybackTimelineMark("click", clickAt);
         try {
-          await workspacePlayback.openMedia({ entryId, expectedSessionId: reqSessionId });
+          await workspacePlayback.openMedia({
+            entryId,
+            expectedSessionId: reqSessionId,
+            ...(order ? { order } : {}),
+          });
         } catch (err) {
           if (openRequestTokenRef.current !== requestToken) return;
           if (activeSessionIdRef.current !== reqSessionId) return;

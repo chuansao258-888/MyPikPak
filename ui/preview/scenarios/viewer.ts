@@ -5,6 +5,7 @@ import type {
   PlaybackPort,
   PlaybackSessionKey,
 } from "../../src/features/viewer";
+import type { PlaybackOpenInput } from "../../src/domain/playback";
 
 // M8-R98b-2 preview seam: the open-outcome feedback event, typed structurally
 // (preview must not import src/ipc — FE-AC-09 boundary).
@@ -223,7 +224,7 @@ export function createSyntheticPlaybackPort(
 }
 
 export function createPreviewPlayback(failOpen: boolean | "timeout" = false, delayMs = 0, subtitlePreview = false) {
-  const opens: { entryId: string; expectedSessionId: string }[] = [];
+  const opens: PlaybackOpenInput[] = [];
   const defaultAppOpens: { entryId: string; expectedSessionId: string }[] = [];
   // R98b-2 e2e seam: preview has no player host, so it replays the host's
   // open-outcome feedback itself shortly after a successful open.
@@ -231,7 +232,7 @@ export function createPreviewPlayback(failOpen: boolean | "timeout" = false, del
   return {
     opens,
     defaultAppOpens,
-    async openMedia(input: { entryId: string; expectedSessionId: string }) {
+    async openMedia(input: PlaybackOpenInput) {
       opens.push(input);
       if (subtitlePreview && !failOpen) {
         const query = new URLSearchParams({ scenario: "player-subtitle-auto", entryId: input.entryId });

@@ -76,13 +76,30 @@ impl PlaybackService {
         entry_id: EntryId,
         select_window: impl FnOnce(MediaCategory) -> String,
     ) -> Result<OpenedPlayback, DomainError> {
+        self.open_for_kind_with_order(expected_session_id, entry_id, false, select_window)
+            .await
+    }
+
+    /// Opens a session with the optional work-page parts order.
+    pub async fn open_for_kind_with_order(
+        &self,
+        expected_session_id: &str,
+        entry_id: EntryId,
+        parts_order: bool,
+        select_window: impl FnOnce(MediaCategory) -> String,
+    ) -> Result<OpenedPlayback, DomainError> {
         let _fg = self.foreground_gate.enter();
         let account = self
             .fence(expected_session_id)
             .ok()
             .map(|(account, _)| account);
         let result = self
-            .open_for_kind_inner(expected_session_id, entry_id.clone(), select_window)
+            .open_for_kind_inner(
+                expected_session_id,
+                entry_id.clone(),
+                parts_order,
+                select_window,
+            )
             .await;
         if result.is_err()
             && let Some(account) = account
@@ -96,6 +113,7 @@ impl PlaybackService {
         &self,
         expected_session_id: &str,
         entry_id: EntryId,
+        parts_order: bool,
         select_window: impl FnOnce(MediaCategory) -> String,
     ) -> Result<OpenedPlayback, DomainError> {
         self.capability.require_enabled(STREAM_RESOLVE_OPERATION)?;
@@ -163,7 +181,7 @@ impl PlaybackService {
         let selected_variant = select_initial_variant(metadata.category, &descriptor.variants)?;
         // BA-10: both local film reads hit the store; keep them off the async
         // worker and inside the one shared open deadline (VWR-B01).
-        let (sort_config, local_seed, film) = {
+        let (film_order, local_seed, film) = {
             let display_store = self.display_store.clone();
             let local_film_source = self.local_film_source.clone();
             let account = account.clone();
@@ -171,18 +189,20 @@ impl PlaybackService {
             let joined = before_deadline(
                 deadline.as_mut(),
                 crate::tasks::spawn_blocking(move || {
-                    let sort_config = film::resolve_parent_sort(
+                    let film_order = film::resolve_film_order(
                         display_store.as_deref(),
                         &account,
                         metadata.parent_id.as_ref(),
+                        metadata.category,
+                        parts_order,
                     );
                     let (local_seed, film) = film::initial_film_from_local(
                         local_film_source.as_deref(),
                         &account,
                         &metadata,
-                        sort_config,
+                        film_order,
                     );
-                    (sort_config, local_seed, film)
+                    (film_order, local_seed, film)
                 }),
             )
             .await?;
@@ -372,7 +392,7 @@ impl PlaybackService {
                     bg_record,
                     prefetch,
                     bg_entry,
-                    sort_config,
+                    film_order,
                     local_seed,
                 )
                 .await;

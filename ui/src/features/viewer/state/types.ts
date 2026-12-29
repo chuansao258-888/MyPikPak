@@ -1,3 +1,5 @@
+import type { PlaybackOpenInput } from "../../../domain/playback";
+
 export type PlaybackControlAction =
   | "play"
   | "pause"
@@ -107,7 +109,7 @@ export interface PlaybackBootstrapResult {
 }
 
 export interface PlaybackPort {
-  open?(input: { entryId: string; expectedSessionId: string }): Promise<OpenedPlayback>;
+  open?(input: PlaybackOpenInput): Promise<OpenedPlayback>;
   bootstrap?(): Promise<PlaybackBootstrapResult>;
   control(input: {
     playbackId: string;

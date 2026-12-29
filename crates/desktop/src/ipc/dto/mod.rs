@@ -75,10 +75,10 @@ pub use playback::{
     MediaOpenDefaultAppResultDto, OpenedPlaybackDto, PlaybackBootstrapResultDto,
     PlaybackCloseResultDto, PlaybackControlActionDto, PlaybackControlInputDto, PlaybackEventDto,
     PlaybackFitWindowInputDto, PlaybackFitWindowResultDto, PlaybackHostActionInputDto,
-    PlaybackHostActionResultDto, PlaybackOpenInputDto, PlaybackReadThumbnailInputDto,
-    PlaybackReleaseMediaInputDto, PlaybackReleaseMediaResultDto, PlaybackSessionKeyInputDto,
-    PlaybackStateDto, PlaybackViewerReadyInputDto, TextReadDto, WorkspaceFeedbackDto,
-    WorkspaceFeedbackKindDto, WorkspaceFeedbackSubscribeInputDto,
+    PlaybackHostActionResultDto, PlaybackOpenInputDto, PlaybackOrderDto,
+    PlaybackReadThumbnailInputDto, PlaybackReleaseMediaInputDto, PlaybackReleaseMediaResultDto,
+    PlaybackSessionKeyInputDto, PlaybackStateDto, PlaybackViewerReadyInputDto, TextReadDto,
+    WorkspaceFeedbackDto, WorkspaceFeedbackKindDto, WorkspaceFeedbackSubscribeInputDto,
 };
 pub use player::{
     ExternalPlayerDto, PickedSubtitleDto, PlaybackExternalPlayersResultDto,

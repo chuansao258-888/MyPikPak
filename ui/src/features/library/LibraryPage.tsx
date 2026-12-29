@@ -5,6 +5,7 @@ import { WithScrapeJob } from "./components/WithScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
 import { LibraryImportAction } from "./components/LibraryImportAction";
 import type { DriveEntry } from "../../domain/drive";
+import type { PlaybackOrder } from "../../domain/playback";
 import { useThumbnails, type ThumbnailPort } from "../../components/useThumbnails";
 import { PosterWall } from "../../components/works/PosterWall";
 import { useWorkSummaries } from "../../components/works/useWorkSummaries";
@@ -76,7 +77,7 @@ interface Props {
   };
   sessionId: string;
   accountKey: string;
-  onOpenMedia?: (entry: { id: string; name: string; category: string }, autoResume?: boolean) => void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }, autoResume?: boolean, order?: PlaybackOrder) => void;
   resolveFolder?: (id: string) => Promise<{ name: string; path: string }>;
   /** R2: 片单 keeps its own trail; the callback adds the leading 影库 crumb. */
   collectionsContent: (active: boolean, onLibraryRoot: () => void) => ReactNode;
@@ -677,7 +678,7 @@ function LibrarySession({
               summary={summaries[selectedWork]}
               thumbnails={thumbs.thumbnailUrls}
               onVisibleThumbnails={thumbTargets.onVisibleThumbnails}
-              onPlay={(video, autoResume) => onOpenMedia?.(video, autoResume)}
+              onPlay={(video, autoResume) => onOpenMedia?.(video, autoResume, "parts")}
               onRevealWorkFolder={onRevealWorkFolder}
               onRevealEntry={onRevealEntry}
               onDownloadWork={onDownloadWork}

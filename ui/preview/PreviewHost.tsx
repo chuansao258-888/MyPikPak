@@ -212,7 +212,7 @@ declare global {
     previewShareCalls?: ReturnType<typeof createSyntheticShare>["calls"];
     previewSearchCalls?: { query: number; status: number; rebuild: number; cancel: number };
     previewWindowCloseTest?: ReturnType<typeof createSyntheticWindowClosePort>;
-    previewPlaybackOpens?: { entryId: string; expectedSessionId: string }[];
+    previewPlaybackOpens?: { entryId: string; expectedSessionId: string; order?: "parts" | null }[];
     /** Set by a test: the next read of the top folder answers with something that is no page. */
     previewBreakNextRead?: boolean;
     previewDriveChangeTest?: {

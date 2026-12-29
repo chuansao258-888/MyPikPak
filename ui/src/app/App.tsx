@@ -34,6 +34,7 @@ import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import { useStorageRefresh, withStorageQuotaRefresh } from "./hooks/useStorageRefresh";
 import { useQuotaDialog } from "./hooks/useQuotaDialog";
 import { spaceShortfall } from "../domain/driveSpace";
+import type { PlaybackOrder } from "../domain/playback";
 import { useBatchRename } from "./hooks/useBatchRename";
 import { WorkspacePages } from "./WorkspacePages";
 import { useCollectionMemberships } from "./hooks/useCollectionMemberships";
@@ -370,7 +371,7 @@ function WorkspaceApp({
     [onPlayHistoryEntry, workspacePlayback, mediaFeedback.openMediaEntry],
   );
   const handleOpenMedia = useMemo(
-    () => (workspacePlayback ? (entry: { id: string; name: string; category: string }, autoResume = false) => { void mediaFeedback.openMediaEntry(entry.id, autoResume, entry.category); } : undefined),
+    () => (workspacePlayback ? (entry: { id: string; name: string; category: string }, autoResume = false, order?: PlaybackOrder) => { void mediaFeedback.openMediaEntry(entry.id, autoResume, entry.category, order); } : undefined),
     [workspacePlayback, mediaFeedback.openMediaEntry],
   );
   const backToSearch = useMemo(() => (
