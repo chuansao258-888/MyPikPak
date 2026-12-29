@@ -640,6 +640,7 @@
   /* UI-74: light ink on a dark wallpaper, used by wallpaper-ink.css only. */
   --ink-shadow: none;
   --wall-ink-light: #ffffff;
+  --wall-ink-light-accent: #a9d1ff;
   --wall-ink-light-shadow: 0 0 1px rgb(16 20 28 / 90%), 0 0 2px rgb(16 20 28 / 90%), 0 0 3px rgb(16 20 28 / 70%), 0 0 5px rgb(16 20 28 / 35%);
   --wall-ink-light-hover: rgb(255 255 255 / 16%);
   --wall-ink-light-glass: rgb(20 24 32 / 34%);

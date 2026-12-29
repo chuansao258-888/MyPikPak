@@ -136,7 +136,7 @@ export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: 
       className={`mp-toast${isError ? " mp-toast--error" : ""}`}
       role="status"
       action={action ? (
-        <Button variant="secondary" size="sm" onClick={() => { action.onClick(); onDoneRef.current(); }}>{action.label}</Button>
+        <Button variant="ghost" size="md" onClick={() => { action.onClick(); onDoneRef.current(); }}>{action.label}</Button>
       ) : undefined}
       onMouseEnter={hold}
       onMouseLeave={release}

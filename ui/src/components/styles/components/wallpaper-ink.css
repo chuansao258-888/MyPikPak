@@ -157,18 +157,22 @@
   :root[data-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
     --glass-ink: var(--color-ink-primary);
     --glass-ink-shadow: none;
+    --glass-accent: var(--plain-accent-text);
   }
   :root[data-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
     --glass-ink: var(--wall-ink-light);
     --glass-ink-shadow: var(--wall-ink-light-shadow);
+    --glass-accent: var(--wall-ink-light-accent);
   }
   :root[data-panel-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-content-panel, .mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
     --glass-ink: var(--plain-ink-primary);
     --glass-ink-shadow: none;
+    --glass-accent: var(--plain-accent-text);
   }
   :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-content-panel, .mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
     --glass-ink: var(--wall-ink-light);
     --glass-ink-shadow: var(--wall-ink-light-shadow);
+    --glass-accent: var(--wall-ink-light-accent);
   }
   :root:not([data-panel-card-ink]) .mp-content-panel {
     --glass-ink: initial;
@@ -181,6 +185,14 @@
   :root[data-glass-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
     --glass-ink: var(--wall-ink-light);
     --glass-ink-shadow: var(--wall-ink-light-shadow);
+  }
+  /* LC-122: the edge of the frame fades with its glass; over a dark wallpaper a white line would be the
+     brightest thing on the page. */
+  :root:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
+    --frame-edge: rgb(255 255 255 / calc(0.72 * min(1, var(--glass-alpha-scale))));
+  }
+  :root[data-glass-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
+    --frame-edge: rgb(255 255 255 / 10%);
   }
   :root:not([data-glass-ink]) :is(.mp-sidebar, .mp-toolbar) {
     --glass-ink: initial;

@@ -241,8 +241,10 @@ export function stockR17Violations(): SiteViolation[] {
   return findR17Violations(readSources(SRC_ROOT, files));
 }
 
-// LC-121 (user 2026-12-29 「ui不对」, 「这个是怎么过门禁的？」): on clear glass the accent colour becomes the ink of the
-// notice (UI-74), so an action that is only coloured text looks like more of the message. It has a ground of its own.
+// LC-121 (user 2026-12-29 「ui不对」, 「难道不是个蓝色的字体吗」): on clear glass the accent colour becomes the ink of the
+// notice (UI-74), so an action that is only coloured text looks like more of the message. The short notice keeps its
+// blue by a rule in toast.css (e2e lc121 looks at the colour); an action elsewhere has a ground of its own.
+const KEEPS_ACCENT = "components/Toast.tsx";
 const NOTICE_TAGS = new Set(["NoticeCard", "InlineNotice"]);
 const GROUNDLESS_VARIANTS = new Set(["ghost", "bare"]);
 
@@ -259,7 +261,7 @@ export function findNoticeActionsWithoutGround(sources: SourceMap): SiteViolatio
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const tag = node.tagName.getText(tree);
         if (tag === "button" || tag === "a") report(node);
-        if (tag === "Button" && GROUNDLESS_VARIANTS.has(jsxAttributeLiteral(node, "variant") ?? "")) report(node);
+        if (tag === "Button" && file !== KEEPS_ACCENT && GROUNDLESS_VARIANTS.has(jsxAttributeLiteral(node, "variant") ?? "")) report(node);
       }
       ts.forEachChild(node, scanAction);
     };
@@ -278,6 +280,25 @@ export function findNoticeActionsWithoutGround(sources: SourceMap): SiteViolatio
 describe("LC-121 the action of a notice", () => {
   it("lc121_a_notice_action_has_a_ground_of_its_own", () => {
     expect(findNoticeActionsWithoutGround(readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".tsx"])))).toEqual([]);
+  });
+
+  it("lc121_the_short_notice_keeps_its_blue", () => {
+    const [ink, toast] = ["wallpaper-ink", "toast"].map((name) => [...readSources(SRC_ROOT, [`components/styles/components/${name}.css`]).values()][0]!);
+    expect(toast).toMatch(/\.mp-toast \.mp-btn--ghost \{ --color-accent-link: var\(--glass-accent, /);
+    expect(ink!.match(/--glass-accent: var\(--plain-accent-text\);/g)).toHaveLength(2);
+    expect(ink!.match(/--glass-accent: var\(--wall-ink-light-accent\);/g)).toHaveLength(2);
+  });
+
+  // LC-122 (user 2026-12-29 「这种边上的线条太难看了」): the edge of the frame follows its glass and its ink.
+  it("lc122_the_frame_edge_is_never_a_fixed_white", () => {
+    const sheet = (name: string) => [...readSources(SRC_ROOT, [`components/styles/components/${name}.css`]).values()][0]!;
+    for (const name of ["sidebar", "toolbar"]) {
+      const edges = sheet(name).match(/inset 0 0 0 var\(--surface-border-width\) [^;]+;/g) ?? [];
+      expect(edges.length, name).toBeGreaterThan(0);
+      for (const edge of edges) expect(edge, name).toContain("var(--frame-edge, var(--surface-border-color))");
+    }
+    expect(sheet("wallpaper-ink")).toMatch(/--frame-edge: rgb\(255 255 255 \/ calc\([^;]*--glass-alpha-scale/);
+    expect(sheet("wallpaper-ink")).toMatch(/--frame-edge: rgb\(255 255 255 \/ 10%\);/);
   });
 
   it("lc121_text_only_actions_are_found", () => {
