@@ -219,6 +219,7 @@ declare global {
       emitForRoot: () => void;
       emitForFolder?: (folderId: string) => void;
       changeCinemaFolder?: (folderId: string, change: { trashed?: boolean; parent?: string | null; name?: string }) => void;
+      addCover?: (folderId: string, name?: string) => void;
     };
     previewAccountQuota?: PreviewAccountQuotaHandle;
   }

@@ -3,7 +3,12 @@ import type { LibraryWork } from "../../../domain/library";
 import type { ScrapeJobActions, ScrapeJobState } from "./useScrapeJob";
 
 /** D2: what 影库 lends to the job while it is mounted. */
-export interface LibraryBinding { reload: () => Promise<void>; works: readonly LibraryWork[] }
+export interface LibraryBinding {
+  reload: () => Promise<void>;
+  works: readonly LibraryWork[];
+  /** LC-96 R3: re-read the files of the open work after its subtitle job ends. */
+  refreshWork?: (folderId: string) => void;
+}
 
 const NO_LIBRARY: LibraryBinding = { reload: async () => undefined, works: [] };
 const nothing = () => undefined;

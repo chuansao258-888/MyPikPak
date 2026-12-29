@@ -19,6 +19,10 @@ interface Options {
   selectedWork: string | null;
   job: Pick<ScrapeJobActions, "refreshSubtitleStatus">;
   worksPort?: CollectionWorksPort;
+  subscribeChanges?: (
+    input: { expectedSessionId: string },
+    onEvent: (event: { parents: (string | null)[] }) => void,
+  ) => () => void;
   works: LibraryWork[];
   /** How often the list was read, see useLibraryWorks. */
   reads: number;
@@ -36,6 +40,7 @@ export function useOpenedWork({
   selectedWork,
   job,
   worksPort,
+  subscribeChanges,
   works,
   reads,
   setWorks,
@@ -61,7 +66,10 @@ export function useOpenedWork({
 
   useEffect(() => { setCoverOverride(null); }, [selectedWork]);
 
-  const collectionWorkDetail = useWorkDetail(worksPort, sessionId, selectedWork);
+  const collectionWorkDetail = useWorkDetail(worksPort, sessionId, selectedWork, subscribeChanges);
+  const refreshFiles = useCallback((folderId: string) => {
+    if (folderId === selectedWork) collectionWorkDetail.refresh();
+  }, [collectionWorkDetail.refresh, selectedWork]);
   const { listed, openedWork, patchRow } = useOpenedRows({ works, setWorks, selectedWork, kept: openedRows, setKept: setOpenedRows });
 
   const [revision, setRevision] = useState(0);
@@ -170,5 +178,6 @@ export function useOpenedWork({
     tagsSaved,
     saveCode,
     onSetCover,
+    refreshFiles,
   };
 }

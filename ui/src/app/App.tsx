@@ -552,7 +552,7 @@ function WorkspaceApp({
           onOpenMedia={handleOpenMedia}
           onOpenCollectionEntry={entryActions.handleOpenCollectionEntry}
           onRevealCollectionEntry={entryActions.handleRevealCollectionEntry}
-          onRevealWorkFolder={(folderId) => entryActions.handleRevealCollectionEntry({ id: folderId, name: folderId, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false })}
+          onRevealWorkFolder={(folderId) => entryActions.handleOpenCollectionEntry({ id: folderId, name: folderId, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false })}
           onDownloadWork={transfers.handleDownload}
           onAddWorkToCollection={collectionsPort && !isRestoring ? (folderId) => appActions.openCollectionPicker([folderId]) : undefined}
           accountLabel={session.accountLabel}

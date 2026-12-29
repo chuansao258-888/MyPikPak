@@ -125,6 +125,10 @@ export interface LibrarySubtitleStatus {
   lang: string | null;
   error: string | null;
 }
+export interface LibrarySubtitleChanged {
+  sessionId: string;
+  status: LibrarySubtitleStatus;
+}
 export type LibraryActorPhotoState = "running" | "done" | "stopped" | "failed";
 export interface LibraryActorPhotoChange { entityId: number; photoAt: number }
 export interface LibraryActorPhotoProgress {
@@ -156,6 +160,8 @@ export interface LibraryScrapePort {
   subtitleEnqueue(input: Session & { folderIds: string[] }): Promise<void>;
   /** SCRX R14: read the per-folder subtitle job state. */
   subtitleStatus(input: Session & { folderIds: string[] }): Promise<LibrarySubtitleStatus[]>;
+  /** LC-96: every stored state change of a subtitle job. */
+  onSubtitleChanged(handler: (event: LibrarySubtitleChanged) => void): () => void;
   writeOpsList(input: Session): Promise<LibraryWriteOp[]>;
   writeRetry(input: Session & { opId: string }): Promise<void>;
   writeDiscard(input: Session & { opId: string }): Promise<void>;

@@ -290,6 +290,19 @@ test("col_3a_reveal_still_navigates_files", async ({ page }) => {
   await expect(page.getByRole("listbox", { name: "文件与文件夹列表" }).getByRole("option", { name: /剧照 01.jpg/ })).toHaveAttribute("aria-selected", "true");
 });
 
+test("lc103_the_folder_of_the_work_opens_in_files", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  await openPoster(page);
+  await stage(page).getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menuitem", { name: "打开所在文件夹" }).click();
+  await expect(stage(page)).toBeHidden();
+  // The folder itself is open: its files are the list, nothing is selected.
+  const list = page.getByRole("listbox", { name: "文件与文件夹列表" });
+  await expect(list.getByRole("option", { name: /剧照 01.jpg|\.mp4/ }).first()).toBeVisible();
+  await expect(list.locator('[aria-selected="true"]')).toHaveCount(0);
+});
+
 test("col_3c_also_in_navigates", async ({ page }) => {
   await start(page, 1440);
   await wall(page);

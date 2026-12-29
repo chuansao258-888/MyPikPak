@@ -9,6 +9,7 @@ import {
   type LibraryOrganizeRunDto_Serialize,
   type LibraryScrapeProgressDto_Serialize,
   type LibraryScrapeStageEventDto_Serialize,
+  type LibrarySubtitleChangedDto,
   type LibraryWriteProgressDto_Serialize,
 } from "./generated/bindings";
 import type { LibraryActorPhotoProgress, LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork, OrganizeDecision, OrganizeEntryKind, OrganizeIssueOutcome, OrganizeProgress, OrganizeRow, OrganizeRun, OrganizeRunStatus } from "../domain/library";
@@ -63,6 +64,30 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     subtitleEnqueue: (input) => callIpc("library_subtitle_enqueue", () => commands.librarySubtitleEnqueue(input)).then(() => undefined),
     subtitleStatus: (input) => callIpc("library_subtitle_status", () => commands.librarySubtitleStatus(input))
       .then((list) => list.map((item) => ({ ...item, state: item.state as LibrarySubtitleStatus["state"] }))),
+    onSubtitleChanged: (handler) => {
+      let stopped = false;
+      const listener = getCurrentWebviewWindow().listen<LibrarySubtitleChangedDto>(
+        "library://subtitle-changed",
+        ({ payload }) => {
+          if (stopped) return;
+          handler({
+            sessionId: payload.sessionId,
+            status: {
+              ...payload.status,
+              state: payload.status.state as LibrarySubtitleStatus["state"],
+              source: payload.status.source ?? null,
+              lang: payload.status.lang ?? null,
+              error: payload.status.error ?? null,
+            },
+          });
+        },
+      );
+      void listener.catch(() => undefined);
+      return () => {
+        stopped = true;
+        void listener.then((stop) => stop(), () => undefined);
+      };
+    },
     writeOpsList: (input) => callIpc("library_write_ops_list", () => commands.libraryWriteOpsList(input)),
     writeRetry: (input) => callIpc("library_write_retry", () => commands.libraryWriteRetry(input)).then(() => undefined),
     writeDiscard: (input) => callIpc("library_write_discard", () => commands.libraryWriteDiscard(input)).then(() => undefined),

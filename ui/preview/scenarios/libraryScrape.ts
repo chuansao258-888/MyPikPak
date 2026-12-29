@@ -1,5 +1,6 @@
 import type {
-  LibraryScrapePort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeEvent, ScrapeOutcome, ScrapeProgress, WriteProgress,
+  LibraryScrapePort, LibrarySubtitleChanged, LibrarySubtitleStatus, LibraryWork, LibraryWriteOp,
+  ScrapeCandidate, ScrapeEvent, ScrapeOutcome, ScrapeProgress, WriteProgress,
 } from "../../src/domain/library";
 
 /** `lastCovers` (COV-2 e/f): the last two kinds are a marked JavDB cover and a picture that did not come. */
@@ -25,19 +26,26 @@ interface SyntheticRow {
   result: ScrapeOutcome;
 }
 
+export interface SyntheticSubtitleHooks {
+  fileAdded?: (input: { expectedSessionId: string; folderId: string; name: string }) => void;
+  folderChanged?: (input: { expectedSessionId: string; folderId: string }) => void;
+}
+
 export function syntheticScrape(
   works: (s: string) => LibraryWork[],
   account: (s: string) => string,
   stepDelayMs = 30,
   lastCovers = false,
+  subtitleHooks?: SyntheticSubtitleHooks,
 ): LibraryScrapePort {
   const previews = new Set<(e: ScrapeEvent) => void>();
   const writes = new Set<(e: WriteProgress) => void>();
+  const subtitleHandlers = new Set<(event: LibrarySubtitleChanged) => void>();
   const discarded = new Set<string>();
   const rows = new Map<string, SyntheticRow>();
   const order: string[] = [];
   const timers = new Map<string, Set<ReturnType<typeof setTimeout>>>();
-  const subtitles = new Map<string, "pending" | "done">();
+  const subtitles = new Map<string, LibrarySubtitleStatus>();
   let active = "";
   let activeSession = "";
   let sequence = 0;
@@ -105,6 +113,15 @@ export function syntheticScrape(
     return work?.manualCode || work?.code ? outcome(outcomeSequence++, lastCovers) : { kind: "failed", value: "invalid_input" };
   }
 
+  function emitSubtitle(sessionId: string, status: LibrarySubtitleStatus) {
+    for (const handler of [...subtitleHandlers]) handler({ sessionId, status });
+  }
+
+  function subtitleName(sessionId: string, folderId: string): string {
+    const work = works(sessionId).find((item) => item.folderId === folderId);
+    return `${work?.code ?? work?.manualCode ?? work?.folderName ?? folderId}.zh.srt`;
+  }
+
   function scheduleRow(
     jobId: string,
     sessionId: string,
@@ -141,6 +158,10 @@ export function syntheticScrape(
     async onWriteProgress(handler) {
       writes.add(handler);
       return () => writes.delete(handler);
+    },
+    onSubtitleChanged(handler) {
+      subtitleHandlers.add(handler);
+      return () => subtitleHandlers.delete(handler);
     },
     async scrapePreview({ expectedSessionId: sessionId, folderIds, placement }) {
       const joining = Boolean(active) && activeSession === sessionId;
@@ -276,21 +297,34 @@ export function syntheticScrape(
       return { opIds };
     },
     async subtitleEnqueue({ expectedSessionId, folderIds }) {
-      for (const folderId of folderIds) subtitles.set(`${account(expectedSessionId)}:${folderId}`, "pending");
+      const scope = account(expectedSessionId);
+      const queued = folderIds.map((folderId) => {
+        const key = `${scope}:${folderId}`;
+        const alreadyDone = subtitles.get(key)?.state === "done";
+        const running: LibrarySubtitleStatus = {
+          folderId, state: "running", source: null, lang: null, error: null,
+        };
+        subtitles.set(key, running);
+        emitSubtitle(expectedSessionId, running);
+        return { key, folderId, alreadyDone };
+      });
       setTimeout(() => {
-        for (const folderId of folderIds) subtitles.set(`${account(expectedSessionId)}:${folderId}`, "done");
+        for (const { key, folderId, alreadyDone } of queued) {
+          if (!alreadyDone) {
+            subtitleHooks?.fileAdded?.({ expectedSessionId, folderId, name: subtitleName(expectedSessionId, folderId) });
+          }
+          const done: LibrarySubtitleStatus = {
+            folderId, state: "done", source: "xunlei", lang: "zh-Hans", error: null,
+          };
+          subtitles.set(key, done);
+          emitSubtitle(expectedSessionId, done);
+          if (!alreadyDone) subtitleHooks?.folderChanged?.({ expectedSessionId, folderId });
+        }
       }, 20);
     },
     async subtitleStatus({ expectedSessionId, folderIds }) {
-      return folderIds.map((folderId) => {
-        const state = subtitles.get(`${account(expectedSessionId)}:${folderId}`) ?? "none";
-        return {
-          folderId, state,
-          source: state === "done" ? "xunlei" : null,
-          lang: state === "done" ? "zh-Hans" : null,
-          error: null,
-        };
-      });
+      // Like the host: a work whose subtitles were never searched has no entry.
+      return folderIds.flatMap((folderId) => subtitles.get(`${account(expectedSessionId)}:${folderId}`) ?? []);
     },
     async writeOpsList({ expectedSessionId }) {
       return discarded.has(account(expectedSessionId)) || !works(expectedSessionId).some((w) => w.folderId === incomplete.folderId)

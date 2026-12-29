@@ -4,6 +4,7 @@ import { newRequestId } from "../../../domain/id";
 import {
   isScrapeStageEvent,
   type LibraryPort,
+  type LibrarySubtitleChanged,
   type LibrarySubtitleStatus,
   type LibraryWork,
   type LibraryWriteOp,
@@ -107,7 +108,10 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   const withSubtitles = subtitles ? subtitles.checked : localSubtitles;
   const setWithSubtitles = subtitles ? subtitles.set : setLocalSubtitles;
   /** SCRX R14: the background subtitle job state per folder. */
-  const [subtitleStates, setSubtitleStates] = useState<Record<string, LibrarySubtitleStatus>>({});
+  const [subtitleStates, subtitleStatesRef, setSubtitleStates] = useLive<Record<string, LibrarySubtitleStatus>>({});
+  /** LC-96: when a folder got its last event or order; an answer that was asked for before it is old. */
+  const subtitleNews = useRef({ clock: 0, at: new Map<string, number>() });
+  const noteSubtitle = (folderId: string) => { subtitleNews.current.at.set(folderId, ++subtitleNews.current.clock); };
   /** F7: names of works that have no row, or a row without a name. */
   const [names, namesRef, setNames] = useLive<ReadonlyMap<string, LibraryWork>>(new Map());
   const job = useRef<string | null>(null);
@@ -318,6 +322,13 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     }
   }
 
+  function receiveSubtitle(event: LibrarySubtitleChanged) {
+    if (event.sessionId !== expectedSessionId) return;
+    noteSubtitle(event.status.folderId);
+    setSubtitleStates((current) => ({ ...current, [event.status.folderId]: event.status }));
+    if (event.status.state === "done") library.current.refreshWork?.(event.status.folderId);
+  }
+
   /** R-LIB3: write progress owns `ops` for the whole job, including after commit
    *  returned (the panel is already collapsed then). `done` leaves the table.
    *  LIB-R1-3: the op keeps its real failing step (e.g. `upload`) instead of
@@ -511,6 +522,17 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       if (disposed) remove();
       else removers.push(remove);
     }
+    function registerSubtitleRemover(result: unknown) {
+      if (typeof result === "function") register(result as () => void);
+      else if (result && typeof (result as PromiseLike<unknown>).then === "function") {
+        void Promise.resolve(result).then((remove) => {
+          if (typeof remove === "function") register(remove as () => void);
+        }).catch(() => undefined);
+      }
+    }
+    registerSubtitleRemover(port.onSubtitleChanged?.((event) => {
+      if (!disposed) receiveSubtitle(event);
+    }));
     ready.current = Promise.all([
       port.onScrapeProgress((event) => { if (!disposed) receive(event); }).then(register),
       port.onWriteProgress((event) => {
@@ -831,10 +853,11 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
 
   function refreshSubtitleStatus(folderIds: string[]) {
     if (!folderIds.length) return Promise.resolve();
+    const asked = subtitleNews.current.clock;
     return port.subtitleStatus({ ...session, folderIds })
-      .then((list) => setSubtitleStates((prev) => {
-        const next = { ...prev };
-        for (const item of list) next[item.folderId] = item;
+      .then((list) => setSubtitleStates((current) => {
+        const next = { ...current };
+        for (const item of list) if ((subtitleNews.current.at.get(item.folderId) ?? 0) <= asked) next[item.folderId] = item;
         return next;
       }))
       .catch(() => undefined);
@@ -843,9 +866,30 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   /** SCRX R15: queue works for the background subtitle worker (menu entries). */
   function findSubtitle(folderIds: string[]) {
     if (!folderIds.length) return Promise.resolve();
+    const previous = new Map(folderIds.map((folderId) => [folderId, subtitleStatesRef.current[folderId]]));
+    setError("");
+    folderIds.forEach(noteSubtitle);
+    setSubtitleStates((current) => {
+      const next = { ...current };
+      for (const folderId of folderIds) {
+        next[folderId] = { folderId, state: "pending", source: null, lang: null, error: null };
+      }
+      return next;
+    });
     return port.subtitleEnqueue({ ...session, folderIds })
-      .then(() => refreshSubtitleStatus(folderIds))
-      .catch(() => setError(text.error));
+      .catch(() => {
+        setSubtitleStates((current) => {
+          const next = { ...current };
+          for (const folderId of folderIds) {
+            if (next[folderId]?.state !== "pending") continue;
+            const old = previous.get(folderId);
+            if (old) next[folderId] = old;
+            else delete next[folderId];
+          }
+          return next;
+        });
+        setError(text.error);
+      });
   }
 
   function check(checked: boolean, folderId: string) {

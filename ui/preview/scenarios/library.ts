@@ -1,5 +1,5 @@
 import { foldLibraryName, type LibraryActorPhotoProgress, type LibraryEntity, type LibraryEntityRef, type LibraryFacetFilter, type LibraryPort, type LibraryRoot, type LibraryTagGroup, type LibraryWork, type LibraryWorkDetail } from "../../src/domain/library";
-import { syntheticScrape } from "./libraryScrape";
+import { syntheticScrape, type SyntheticSubtitleHooks } from "./libraryScrape";
 import { syntheticOrganize, type SyntheticOrganizeMode } from "./libraryOrganize";
 import { scrapeStatePort } from "./scrapeStates";
 import type { PreviewSwitches } from "./switches";
@@ -71,6 +71,7 @@ export interface SyntheticLibraryOptions {
   organizeStepDelayMs?: number;
   organizeGroups?: number;
   organizeMode?: SyntheticOrganizeMode;
+  subtitleHooks?: SyntheticSubtitleHooks;
 }
 
 const actorAvatar = (index: number) => index % 4 === 3 ? null : `lib-avatar-${index + 1}`;
@@ -241,7 +242,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
   }
 
   const port: LibraryPort = {
-    ...syntheticScrape((session) => visible(session), key, options.scrapeStepDelayMs, options.scrapeLastCovers),
+    ...syntheticScrape((session) => visible(session), key, options.scrapeStepDelayMs, options.scrapeLastCovers, options.subtitleHooks),
     ...syntheticOrganize(key, options),
     async candidatePictures({ expectedSessionId, jobId }) {
       key(expectedSessionId);

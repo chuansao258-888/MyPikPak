@@ -90,6 +90,7 @@ interface Props {
   active?: boolean;
   /** R-LIB2: the work page reuses the collection callbacks (reveal / download / add). */
   onRevealWorkFolder?: (folderId: string) => void;
+  onRevealEntry?: (entry: DriveEntry) => void;
   onDownloadWork?: (entries: DriveEntry[]) => void;
   onAddWorkToCollection?: (folderId: string) => void;
 }
@@ -128,6 +129,7 @@ function LibrarySession({
   compactToolbar = null,
   active = true,
   onRevealWorkFolder,
+  onRevealEntry,
   onDownloadWork,
   onAddWorkToCollection,
 }: Props) {
@@ -152,7 +154,6 @@ function LibrarySession({
   const model = useLibraryWorks(libraryPort, sessionId, accountKey, activeFilter, prefs.sort);
   // V10: its lists name works of any filter, also while the rows of a new one are read.
   const { bindLibrary } = useContext(ScrapeJobContext);
-  useLayoutEffect(() => bindLibrary({ reload: model.reload, works: model.knownWorks }), [bindLibrary, model.knownWorks, model.reload]);
   const job = useScrapeJobActions();
   // D1: one selector for each value, so that an event of a look-up or a write does not render the wall.
   const jobOpen = useScrapeJobState((state) => state.open);
@@ -319,6 +320,7 @@ function LibrarySession({
     selectedWork,
     job,
     worksPort,
+    subscribeChanges: drivePort.subscribeChanges,
     works: model.knownWorks,
     reads: model.reads,
     setWorks: model.setWorks,
@@ -327,6 +329,11 @@ function LibrarySession({
     setPageError,
     refreshSummary: (folderId) => summaryModel.refreshAffected([folderId]),
   });
+  useLayoutEffect(() => bindLibrary({
+    reload: model.reload,
+    works: model.knownWorks,
+    refreshWork: opened.refreshFiles,
+  }), [bindLibrary, model.knownWorks, model.reload, opened.refreshFiles]);
 
   const workMetadata = useMemo(
     () => opened.detail && { ...opened.detail, actors: withSessionPhotos(opened.detail.actors, sessionPhotos.photos) },
@@ -361,6 +368,7 @@ function LibrarySession({
   const subtitleNames = (opened.collectionDetail?.others ?? [])
     .filter((entry) => isSubtitleFile(entry.name))
     .map((entry) => entry.name);
+  const subtitleCount = Math.max(opened.openedWork?.subtitleCount ?? 0, subtitleNames.length);
   const thumbs = useThumbnails({ sessionId, drivePort, upgrade: true });
 
   useEffect(() => {
@@ -646,7 +654,7 @@ function LibrarySession({
                 ? <MetadataSection
                   detail={workMetadata}
                   displayTitle={openedFolder.name}
-                  subtitleCount={openedWork.subtitleCount}
+                  subtitleCount={subtitleCount}
                   subtitleNames={subtitleNames}
                   subtitleStatus={shown.subtitleStates[openedWork.folderId]?.state}
                   subtitleErrorCode={shown.subtitleStates[openedWork.folderId]?.error ?? null}
@@ -671,6 +679,7 @@ function LibrarySession({
               onVisibleThumbnails={thumbTargets.onVisibleThumbnails}
               onPlay={(video, autoResume) => onOpenMedia?.(video, autoResume)}
               onRevealWorkFolder={onRevealWorkFolder}
+              onRevealEntry={onRevealEntry}
               onDownloadWork={onDownloadWork}
               onAddWorkToCollection={onAddWorkToCollection}
               onOpenStill={(entry) => onOpenMedia?.(entry)}

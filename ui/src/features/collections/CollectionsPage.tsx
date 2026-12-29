@@ -109,7 +109,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   const overview = useCinemaOverview(port, worksPort, sessionId, roots, !collections.activeId, drivePort.listDirectory);
   const shelves = overview ?? NO_SHELVES;
   const folderRows = folderListing?.entries ?? [];
-  const workDetail = useWorkDetail(worksPort, sessionId, workFolder?.id ?? null);
+  const workDetail = useWorkDetail(worksPort, sessionId, workFolder?.id ?? null, drivePort.subscribeChanges);
   const preferenceKey = collectionPreferenceKey(accountLabel, sessionId, collections.activeId);
   const sidebar = useCollectionSidebar(accountLabel ?? sessionId);
   useEffect(() => { if (!active) sidebar.close(); }, [active, sidebar.close]);
@@ -273,11 +273,10 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   useEffect(() => {
     if (!drivePort.subscribeChanges) return;
     return drivePort.subscribeChanges({ expectedSessionId: sessionId }, (event) => {
-      if (workFolder && event.parents.includes(workFolder.id)) workDetail.refresh();
       void route.refresh(event.parents);
       workSummaries.refreshAffected(event.parents.filter((id): id is string => Boolean(id)));
     });
-  }, [drivePort, sessionId, workFolder?.id, route.refresh, workSummaries.refreshAffected, workDetail.refresh]);
+  }, [drivePort, sessionId, route.refresh, workSummaries.refreshAffected]);
   const navigateBack = () => {
     if (workFolder) { route.truncate(trail.length); return; }
     if (trail.length) { route.truncate(trail.length - 1); return; }
@@ -605,7 +604,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
           const entry = workDetail.detail?.videos.find((video) => video.entry.id === id)?.entry;
           if (entry) onOpenMedia?.(entry, autoResume);
         }}
-        onReveal={() => onRevealEntry?.(workFolder)}
+        onReveal={() => onOpenEntry?.(workFolder)}
         onRevealEntry={(entry) => onRevealEntry?.(entry)}
         onOpenOther={(entry) => {
           if (entry.category === "video") onOpenMedia?.(entry);

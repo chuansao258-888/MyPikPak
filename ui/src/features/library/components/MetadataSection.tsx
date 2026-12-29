@@ -51,6 +51,11 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
   const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
   const copyTimer = useRef<number | null>(null);
   const sequence = useRef(0);
+  const subtitleState = subtitleStatus === "pending" ? text.subtitlePending
+    : subtitleStatus === "running" ? text.subtitleRunning
+      : subtitleStatus === "none" ? text.subtitleNone
+        : subtitleStatus === "done" && subtitleCount === 0 ? text.subtitleDone
+          : null;
 
   useEffect(() => {
     setTags(detail.tags);
@@ -134,7 +139,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
   };
 
   const showCodeRow = showCode || Boolean(manualCodeEditor);
-  const hasFacts = Boolean(showCodeRow || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length || subtitleCount > 0 || subtitleStatus === "failed");
+  const hasFacts = Boolean(showCodeRow || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length || subtitleCount > 0 || subtitleState || subtitleStatus === "failed");
   if (!hasFacts) {
     return <p className="mp-lib-meta-unscraped" role="status">{text.unscraped}</p>;
   }
@@ -171,7 +176,12 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
           {subtitleNames.length > 0 && <span className="mp-lib-subtitle-files">
             {subtitleNames.map((name) => <span key={name} className="mp-text-truncate" title={name}>{name}</span>)}
           </span>}
+          {subtitleState && <span role="status">{subtitleState}</span>}
         </dd>
+      </>}
+      {subtitleCount === 0 && subtitleState && <>
+        <dt>{text.facts.subtitle}</dt>
+        <dd className="mp-lib-subtitle"><span role="status">{subtitleState}</span></dd>
       </>}
       {subtitleStatus === "failed" && <>
         <dt>{text.facts.subtitle}</dt>

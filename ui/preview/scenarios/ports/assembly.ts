@@ -85,6 +85,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     emitForRoot: () => void;
     emitForFolder?: (folderId: string) => void;
     changeCinemaFolder?: (folderId: string, change: { trashed?: boolean; parent?: string | null; name?: string }) => void;
+    addCover?: (folderId: string, name?: string) => void;
   };
 } {
   const sessionState = { attemptCounter: 0, activeTimers: new Map<string, number[]>(), authAttempts: 0, activeSessionId: null as string | null, attemptCallbacks: new Map<string, SessionStartCallbacks>(), phoneWrongCodeUsed: false };
@@ -250,6 +251,37 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     organizeStepDelayMs: options.organizeStepDelayMs,
     organizeGroups: options.organizeGroups,
     organizeMode: options.organizeMode,
+    subtitleHooks: {
+      fileAdded: ({ expectedSessionId, folderId, name }) => {
+        try {
+          const account = accountFor(expectedSessionId);
+          if (records.some((row) => row.account === account && row.parent === folderId && row.entry.name === name)) return;
+          records.push({
+            account,
+            parent: folderId,
+            entry: {
+              id: `${folderId}-subtitle-zh`,
+              name,
+              kind: "file",
+              category: "other",
+              sizeBytes: 48_000,
+              modifiedAt: "2026-12-29T00:00:00Z",
+              starred: false,
+            },
+          });
+        } catch {
+          // The session changed before the preview subtitle finished.
+        }
+      },
+      folderChanged: ({ expectedSessionId, folderId }) => {
+        try {
+          const account = accountFor(expectedSessionId);
+          for (const send of changeSubscribers) send({ accountScope: account, parents: [folderId], facets: [] });
+        } catch {
+          // The session changed before the preview subtitle finished.
+        }
+      },
+    },
   });
   wrapFirstCall(libraryPort, "rootsList", { delayMs: options.libraryDelayMs, messageKey: "drive.load_failed" });
   wrapFirstCall(libraryPort, "rootsContains", { delayMs: options.libraryMembersFailMs, fail: options.libraryMembersFailMs !== undefined });
@@ -452,7 +484,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),
     tarNameManagedByServer: options.tarName === "server",
-    ...(options.scenario === "drive-events" || options.scenario === "col3-cinema" ? { driveChangeTest: { emitForRoot: () => {
+    ...(options.scenario === "drive-events" || options.scenario === "col3-cinema" || options.scenario === "library" ? { driveChangeTest: { emitForRoot: () => {
       const account = accountFor(driveSession.current);
       records.push({ account, parent: null, entry: {
         id: "drive-event-new", name: "事件新增文件.txt", kind: "file", category: "doc", sizeBytes: 128,
@@ -471,6 +503,18 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         if (change.name !== undefined) row.entry.name = change.name;
       }
       for (const send of changeSubscribers) send({ accountScope: account, parents, facets: [] });
+    }, addCover: (folderId, name = "fanart.jpg") => {
+      if (!sessionState.activeSessionId) return;
+      const account = accountFor(sessionState.activeSessionId);
+      if (!records.some((record) => record.account === account && record.entry.id === folderId)) return;
+      const id = `${folderId}-fanart`;
+      if (!records.some((record) => record.account === account && record.entry.id === id)) {
+        records.push({ account, parent: folderId, entry: {
+          id, name, kind: "file", category: "image", sizeBytes: 489_894,
+          modifiedAt: "2026-12-29T00:00:00Z", starred: false,
+        } });
+      }
+      for (const send of changeSubscribers) send({ accountScope: account, parents: [folderId], facets: [] });
     } } } : {}),
     ...(uploadPorts ?? {}),
     ...(cloudPort ? { cloudPort } : {}),

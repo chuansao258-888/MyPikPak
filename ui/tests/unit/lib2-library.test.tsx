@@ -93,6 +93,29 @@ describe("LIB2-2 library work actions", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "打开所在文件夹" }));
     expect(onRevealWorkFolder).toHaveBeenCalledWith("work-1");
   });
+
+  it("lc103_a_still_of_the_work_is_shown_in_its_folder_not_opened_as_one", async () => {
+    const entry = (id: string, name: string, kind: DriveEntry["kind"], category: DriveEntry["category"]): DriveEntry =>
+      ({ id, name, kind, category, sizeBytes: 1, modifiedAt: null, starred: false });
+    const still = entry("still-1", "剧照.jpg", "file", "image");
+    const onRevealEntry = vi.fn();
+    const onRevealWorkFolder = vi.fn();
+    render(<LibraryWorkRoute
+      work={{ folderId: "work-1", rootId: "root", state: "scraped", visible: true, code: "ABP-123", manualCode: null, title: "作品",
+        releaseDate: null, discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0 }}
+      job={scrapeJobStub()} saveCode={async () => "ok" as const} metadataSection={null}
+      folder={entry("work-1", "作品", "folder", "folder")}
+      detail={{ folderId: "work-1", coverage: "complete", cover: null, totalSizeBytes: 2,
+        videos: [{ entry: entry("video-1", "ABP-123.mp4", "file", "video"), subtitleEntryIds: [], history: null }],
+        stills: [still], subfolders: [], others: [], alsoIn: [] }}
+      thumbnails={new Map()} onVisibleThumbnails={() => {}} onPlay={() => {}} onSetCover={() => {}}
+      onRevealWorkFolder={onRevealWorkFolder} onRevealEntry={onRevealEntry}
+    />);
+    fireEvent.contextMenu(document.querySelector('[data-work-thumbnail="still-1"]')!);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "打开所在文件夹" }));
+    expect(onRevealEntry).toHaveBeenCalledWith(still);
+    expect(onRevealWorkFolder).not.toHaveBeenCalled();
+  });
 });
 
 describe("LIB2-6 import control", () => {

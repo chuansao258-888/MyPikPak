@@ -21,7 +21,10 @@ interface Props {
   onPlay: (videoEntry: { id: string; name: string; category: string }, autoResume?: boolean) => void;
   onSetCover: (imageEntryId: string | null) => void;
   /** R-LIB2: the same reveal / download / add-to-collection path as 片单. */
+  /** Opens the folder of the work itself (LC-103). */
   onRevealWorkFolder?: (folderId: string) => void;
+  /** Shows one file of the work in the folder that holds it. */
+  onRevealEntry?: (entry: DriveEntry) => void;
   onDownloadWork?: (entries: DriveEntry[]) => void;
   onAddWorkToCollection?: (folderId: string) => void;
   onOpenStill?: (entry: DriveEntry) => void;
@@ -42,6 +45,7 @@ export function LibraryWorkRoute({
   onPlay,
   onSetCover,
   onRevealWorkFolder,
+  onRevealEntry,
   onDownloadWork,
   onAddWorkToCollection,
   onOpenStill,
@@ -113,7 +117,7 @@ export function LibraryWorkRoute({
           }
         }}
         onReveal={() => onRevealWorkFolder?.(work.folderId)}
-        onRevealEntry={(entry) => onRevealWorkFolder?.(entry.id)}
+        onRevealEntry={onRevealEntry}
         onDownload={() => onDownloadWork?.([folder])}
         onAdd={() => onAddWorkToCollection?.(work.folderId)}
         onOpenStill={(entry) => onOpenStill?.(entry)}

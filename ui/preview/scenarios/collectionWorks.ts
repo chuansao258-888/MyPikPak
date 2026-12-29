@@ -62,7 +62,10 @@ export function createSyntheticCollectionWorks(
     const cover: WorkCover | null = entry ? { entryId: entry.id, modifiedAt: entry.modifiedAt, source: manualCover ? "manual" : entry.category === "image" ? "auto" : "videoFrame" } : null;
     const videos = rawVideos.map((video, index) => ({
       entry: video,
-      subtitleEntryIds: rows.filter((row) => row.name === video.name.replace(/\.mp4$/, ".srt")).map((row) => row.id),
+      subtitleEntryIds: rows.filter((row) => {
+        const stem = video.name.replace(/\.[^.]+$/, "");
+        return row.name.startsWith(`${stem}.`) && /\.(?:srt|ass|ssa|vtt)$/i.test(row.name);
+      }).map((row) => row.id),
       history: folderId === "col3-work-2"
         ? index === 0
           ? { positionMs: 4_170_000, durationMs: 6_700_000, status: "resumable", updatedAtMs: Date.parse(modifiedAt) }
