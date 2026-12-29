@@ -25,10 +25,12 @@ it("validates names, then fills a suggested name without submitting", async () =
     expect(create).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: "旅行" } });
     fireEvent.click(submit);
-    expect(await dialog.findByText("此文件夹中已有同名文件夹。")).toBeVisible();
-    expect(submit).toBeDisabled();
-    fireEvent.click(await dialog.findByRole("button", { name: "改用建议名称：旅行(1)" }));
-    expect(input).toHaveValue("旅行(1)");
+    // LC-128: the dialog closed with the press and comes back with the answer.
+    expect(await screen.findByText("此文件夹中已有同名文件夹。")).toBeVisible();
+    const again = within(screen.getByRole("dialog", { name: "新建文件夹" }));
+    expect(again.getByRole("button", { name: "创建" })).toBeDisabled();
+    fireEvent.click(await again.findByRole("button", { name: "改用建议名称：旅行(1)" }));
+    expect(again.getByRole("textbox")).toHaveValue("旅行(1)");
     expect(create).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("option")).toHaveLength(1);
   } finally {

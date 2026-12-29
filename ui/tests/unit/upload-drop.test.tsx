@@ -193,9 +193,9 @@ it("native drop enqueues straight into the current folder and toasts in the caps
     targetFolderId: "folder-1",
     sourceGrantIds: ["g1", "g2", "g3"],
   });
-  const toast = await screen.findByRole("status");
+  const toast = (await screen.findByText("已加入上传队列 3 项", { selector: ".mp-toast *" })).closest<HTMLElement>(".mp-toast")!;
   expect(toast).toHaveClass("mp-toast");
-  expect(toast).toHaveTextContent("已添加 3 个上传");
+  expect(toast).toHaveTextContent("已加入上传队列 3 项");
   expect(within(toast).getByRole("button", { name: "查看" })).toBeVisible();
   view.unmount();
 });
@@ -218,7 +218,7 @@ it("over-limit drop error falls back to the upload error state without enqueuein
   view.unmount();
 });
 
-it("enqueue failure opens the upload error state", async () => {
+it("enqueue failure names the file and the reason in a notice that stays", async () => {
   const drop = dropHarness();
   drop.takeDroppedSources.mockResolvedValue({
     cancelled: false, candidates: [candidate("g1", "拖入A.pdf")],
@@ -232,7 +232,7 @@ it("enqueue failure opens the upload error state", async () => {
   });
   await screen.findByRole("heading", { name: "全部文件" });
   drop.dropped({ dropId: "d2" });
-  expect(await screen.findByText("所选文件或目录超出本次上传上限。")).toBeVisible();
+  expect(await screen.findByText("「拖入A.pdf」没有加入上传：所选文件或目录超出本次上传上限。")).toBeVisible();
   expect(document.querySelector(".mp-drop-ring")).toBeNull();
   expect(document.querySelector(".mp-drop-pill")).toBeNull();
   view.unmount();

@@ -16,6 +16,10 @@ export interface UseNameCheckOptions {
   entryId?: string;
   entryKind: NameEntryKind;
   initialValue: string;
+  initialDraft?: string;
+  initialError?: string | null;
+  initialSuggestion?: string | null;
+  initialBlocked?: boolean;
   parentId: string | null;
   drivePort: DrivePort;
   namesTaken?: NamesTakenLookup;
@@ -43,6 +47,10 @@ export function useNameCheck({
   entryId,
   entryKind,
   initialValue,
+  initialDraft,
+  initialError = null,
+  initialSuggestion = null,
+  initialBlocked = false,
   parentId,
   drivePort,
   namesTaken,
@@ -87,14 +95,26 @@ export function useNameCheck({
 
   useEffect(() => {
     seqRef.current += 1;
-    nameRef.current = null;
-    lastLookupRef.current = null;
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    if (open && (initialError || initialSuggestion)) {
+      const seededName = (initialDraft ?? initialValue).trim();
+      nameRef.current = seededName;
+      lastLookupRef.current = initialSuggestion ? { name: seededName, suggestedName: initialSuggestion } : null;
+      setCheck({
+        name: seededName,
+        error: initialError,
+        suggestion: initialSuggestion,
+        blocked: initialBlocked,
+      });
+      return;
+    }
+    nameRef.current = null;
+    lastLookupRef.current = null;
     setCheck(EMPTY);
-  }, [open, sessionId, mode, entryId, entryKind, initialValue, parentId]);
+  }, [open, sessionId, mode, entryId, entryKind, initialValue, initialDraft, initialError, initialSuggestion, initialBlocked, parentId]);
 
   const runLookup = useCallback(async (name: string, seq: number) => {
     if (!namesTaken) return;
@@ -156,24 +176,17 @@ export function useNameCheck({
     }, DEBOUNCE_MS);
   }, [clearTimer, initialValue, mode, namesTaken, open, runLookup]);
 
-  const setServerConflict = useCallback((rawName: string, fallbackSuggestion: string | null) => {
-    const name = rawName.trim();
-    if (nameRef.current !== null && nameRef.current !== name) return;
-    seqRef.current += 1;
-    clearTimer();
-    nameRef.current = name;
+  /** The free name the lookup already found for exactly this name; it is newer than the server's. */
+  const lookedUpSuggestion = useCallback((rawName: string): string | null => {
     const lookup = lastLookupRef.current;
-    const suggestion = lookup && lookup.name === name && lookup.suggestedName
-      ? lookup.suggestedName
-      : fallbackSuggestion;
-    setCheck({ name, error: takenText(entryKind), suggestion, blocked: true });
-  }, [clearTimer, entryKind]);
+    return lookup && lookup.name === rawName.trim() ? lookup.suggestedName : null;
+  }, []);
 
   return {
     error: check.error,
     suggestion: check.suggestion,
     blocked: check.blocked,
     reportDraft,
-    setServerConflict,
+    lookedUpSuggestion,
   };
 }

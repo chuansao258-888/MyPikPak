@@ -71,7 +71,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   const [manualChoices, setManualChoices] = useState<Record<string, ManualChoice>>({});
   const [skippedGroups, setSkippedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
-  const [pendingSingleGroup, setPendingSingleGroup] = useState<{ ids: string[]; bytes: number; memberships: number; keepNoneGroups: number } | null>(null);
+  const [singleGroupTarget, setSingleGroupTarget] = useState<{ ids: string[]; bytes: number; memberships: number; keepNoneGroups: number } | null>(null);
   const [skippedOpen, setSkippedOpen] = useState(false);
   const skippedListId = useId();
 
@@ -123,7 +123,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
     [groups, keepPlanByGroup],
   );
 
-  const cleanup = useDuplicateCleanup(port, sessionId, () => { onContentRevision(); query.reload(); });
+  const cleanup = useDuplicateCleanup(port, sessionId, () => { onContentRevision(); query.reload(); }, active);
   useEffect(() => { setSkippedOpen(false); }, [cleanup.notice]);
   const visibleGroups = useMemo(() => groups.slice(0, visibleLimit), [groups, visibleLimit]);
   const thumbnails = useThumbnails({ sessionId, drivePort, scope: query.result?.generation ?? 0 });
@@ -185,10 +185,10 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   const coverUrl = (id: string) => thumbnails.thumbnailUrls.get(id) ?? null;
   const coverage = query.result?.coverage;
   const scopeLabel = viewScope.kind === "folder" ? t.scopeFolder : viewScope.kind === "entries" ? t.scopeEntries : t.scopeAll;
-  const confirmCount = pendingSingleGroup ? pendingSingleGroup.ids.length : deleteIds.length;
-  const confirmBytes = pendingSingleGroup ? pendingSingleGroup.bytes : deleteBytes;
-  const confirmMemberships = pendingSingleGroup ? pendingSingleGroup.memberships : memberships;
-  const confirmKeepNoneGroups = pendingSingleGroup ? pendingSingleGroup.keepNoneGroups : keepNoneGroups;
+  const confirmCount = singleGroupTarget ? singleGroupTarget.ids.length : deleteIds.length;
+  const confirmBytes = singleGroupTarget ? singleGroupTarget.bytes : deleteBytes;
+  const confirmMemberships = singleGroupTarget ? singleGroupTarget.memberships : memberships;
+  const confirmKeepNoneGroups = singleGroupTarget ? singleGroupTarget.keepNoneGroups : keepNoneGroups;
 
   const saveRules = (next: KeepRule[]) => {
     setRulesOpen(false);
@@ -310,10 +310,8 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
       ) : null}
 
       {query.loading && !query.result ? (
-        <div className="mp-duplicates-loading">
-          <LoadingState inline delayMs={0} label={t.searching} showLabel />
-          <Button variant="secondary" size="sm" onClick={query.stop}>{t.stop}</Button>
-        </div>
+        <LoadingState delayMs={0} label={t.searching} showLabel
+          action={<Button variant="secondary" size="sm" onClick={query.stop}>{t.stop}</Button>} />
       ) : null}
       {query.error ? (query.result ? (
         <ErrorState variant="inline" title={t.findFailed} description={query.error}
@@ -355,7 +353,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
                 onToggleCopy={(id) => handleToggleKeep(group, id)}
                 onCleanGroup={() => {
                   const groupKeepNone = Boolean(plan && plan.deleteIds.length > 0 && plan.keepIds.length === 0);
-                  setPendingSingleGroup({
+                  setSingleGroupTarget({
                     ids: groupDeleteEntries.map((entry) => entry.id),
                     bytes: groupDeleteEntries.length * group.sizeBytes,
                     memberships: groupKeepNone ? 0 : groupDeleteEntries.filter((entry) => entry.inCollections > 0).length,
@@ -439,7 +437,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
           label: t.moveToTrash,
           tone: "danger",
           disabled: cleanup.pending || deleteIds.length === 0,
-          onSelect: () => { setPendingSingleGroup(null); cleanup.setConfirmation(true); },
+          onSelect: () => { setSingleGroupTarget(null); cleanup.setConfirmation(true); },
         }]}
       />
       </div>
@@ -450,11 +448,11 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         bytes={confirmBytes}
         membershipCount={confirmMemberships}
         keepNoneGroups={confirmKeepNoneGroups}
-        pending={cleanup.pending}
-        onCancel={() => { setPendingSingleGroup(null); cleanup.setConfirmation(false); }}
+        confirmDisabled={confirmCount === 0}
+        onCancel={() => { setSingleGroupTarget(null); cleanup.setConfirmation(false); }}
         onConfirm={() => {
-          const targetIds = pendingSingleGroup ? pendingSingleGroup.ids : deleteIds;
-          setPendingSingleGroup(null);
+          const targetIds = singleGroupTarget ? singleGroupTarget.ids : deleteIds;
+          setSingleGroupTarget(null);
           void cleanup.cleanup(groups, keepIds, targetIds);
         }}
       />

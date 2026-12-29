@@ -4,11 +4,9 @@
 // - "local": sends nothing (navigates, chooses, saves in memory, or closes with a sync callback)
 // - "steps-aside": closes in the same frame before the port answers (proven by a G3 test)
 // - "shows-answer": closed G4 list; may only shrink (growth needs GATE-WAIVER)
-// - "to-repair": temporary marker for surfaces being migrated by LC-124 / LC-125 / LC-128
 
-export type Ux01ConfirmKind = "local" | "steps-aside" | "shows-answer" | "to-repair";
+export type Ux01ConfirmKind = "local" | "steps-aside" | "shows-answer";
 export type Ux01ConfirmElement = "data-dialog-confirm" | "ConfirmDialog" | "confirm-panel";
-export type Ux01RepairRule = "LC-124" | "LC-125" | "LC-128";
 
 export interface Ux01ConfirmEntry {
   file: string;
@@ -20,7 +18,6 @@ export interface Ux01ConfirmEntry {
   reason?: string;
   test?: string;
   testFile?: string;
-  rule?: Ux01RepairRule;
 }
 
 export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
@@ -171,6 +168,7 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     element: "ConfirmDialog",
     index: 1,
     kind: "steps-aside",
+    owner: "CloudTasksPage",
     test: "lc126_cloud_task_remove_steps_aside",
     testFile: "tests/unit/cloud-tasks-polling-remove.test.tsx",
   },
@@ -191,18 +189,20 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "CollectionDeleteDialog",
     element: "ConfirmDialog",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Waits for performDelete before closing the dialog (useCollectionDeletion.ts:76-78).",
+    kind: "steps-aside",
+    owner: "useCollectionDeletion",
+    test: "lc128_collection_delete_dialog_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
   {
     file: "features/collections/components/CollectionMoveDialog.tsx",
     component: "CollectionMoveDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Waits for onMove with pending={busy} before closing (CollectionMoveDialog.tsx:26-36,55).",
+    kind: "steps-aside",
+    owner: "CollectionTree",
+    test: "lc128_collection_move_dialog_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
   {
     file: "features/collections/components/CollectionPickerDialog.tsx",
@@ -219,9 +219,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "CollectionTrashDialog",
     element: "ConfirmDialog",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Waits for moveToTrash before closing (CollectionsPage.tsx:326-339).",
+    kind: "steps-aside",
+    owner: "CollectionsPage",
+    test: "lc128_collection_trash_dialog_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
 
   // features/duplicates/
@@ -230,9 +231,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "CleanupDialog",
     element: "ConfirmDialog",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Closes immediately but still passes pending={pending} on ConfirmDialog (CleanupDialog.tsx:36).",
+    kind: "steps-aside",
+    owner: "DuplicatesView",
+    test: "lc128_cleanup_dialog_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
   {
     file: "features/duplicates/components/KeepRulesDialog.tsx",
@@ -249,9 +251,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "NameDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Waits for createFolder/renameEntry with pending/closeDisabled (useNameDialog.ts:100-140).",
+    kind: "steps-aside",
+    owner: "useNameDialog",
+    test: "lc128_name_dialog_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
   {
     file: "features/files/dialogs/TarPackDialog.tsx",
@@ -270,9 +273,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "BubbleConfirm",
     element: "ConfirmDialog",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Closes immediately but still passes pending={busy} on ConfirmDialog (BubbleConfirm.tsx:74).",
+    kind: "steps-aside",
+    owner: "FloatingBubble",
+    test: "lc128_bubble_confirm_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
 
   // features/history/
@@ -281,18 +285,20 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "HistoryClearDialog",
     element: "ConfirmDialog",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Closes immediately but still passes pending/closeDisabled/confirmDisabled (HistoryClearDialog.tsx:37-39).",
+    kind: "steps-aside",
+    owner: "HistoryPage",
+    test: "lc128_history_clear_dialog_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
   {
     file: "features/history/dialogs/HistoryDeleteDialog.tsx",
     component: "HistoryDeleteDialog",
     element: "ConfirmDialog",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Closes immediately but still passes pending/closeDisabled (HistoryDeleteDialog.tsx:24-25).",
+    kind: "steps-aside",
+    owner: "HistoryPage",
+    test: "lc128_history_delete_dialog_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
 
   // features/library/
@@ -353,9 +359,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "OrganizeDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Closes before organizeStart but still passes pending={model.starting} (OrganizeDialog.tsx:153).",
+    kind: "steps-aside",
+    owner: "useOrganize",
+    test: "lc128_organize_dialog_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
   {
     file: "features/library/organize/OrganizeFlow.tsx",
@@ -410,9 +417,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "SharesPage",
     element: "ConfirmDialog",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-128",
-    reason: "Closes immediately on revoke but still passes pending/closeDisabled (SharesPage.tsx:530-531).",
+    kind: "steps-aside",
+    owner: "SharesPage",
+    test: "lc128_shares_revoke_steps_aside",
+    testFile: "tests/unit/lc128-steps-aside.test.tsx",
   },
   {
     file: "features/shares/dialogs/ShareCreateDialog.tsx",
@@ -454,6 +462,7 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     element: "ConfirmDialog",
     index: 1,
     kind: "steps-aside",
+    owner: "TransfersPage",
     test: "lc126_transfer_delete_steps_aside",
     testFile: "tests/unit/transfers-controls-remove.test.tsx",
   },
@@ -465,6 +474,7 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     element: "ConfirmDialog",
     index: 1,
     kind: "steps-aside",
+    owner: "TrashPage",
     test: "lc126_trash_confirm_steps_aside",
     testFile: "tests/unit/trash-optimistic.test.tsx",
   },

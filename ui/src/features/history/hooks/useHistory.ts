@@ -1,3 +1,4 @@
+import { useAwayNotice } from "../../../components/feedback/useAwayNotice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { parsePortError } from "../../../domain/portError";
 import { selectInList, type ListSelection } from "../../../components/selection/listSelection";
@@ -168,10 +169,9 @@ export function useHistory({
   const [loadMoreError, setLoadMoreError] = useState(false);
   const [ownerSessionId, setOwnerSessionId] = useState(sessionId);
 
+  const { mountedRef, activeRef, failAway } = useAwayNotice(active);
   const activeSessionIdRef = useRef(sessionId);
   activeSessionIdRef.current = sessionId;
-  const activeRef = useRef(active);
-  activeRef.current = active;
   const hasLoadedRef = useRef(false);
   // AUD-R11: the prefetched snapshot is an `all`-filter read tagged with its session;
   // it is consumed at most once and never re-applied after manual work.
@@ -746,26 +746,42 @@ export function useHistory({
       }
       // The list was read while the rows were hidden: under another filter, or up to an end that is none now.
       if (filterRef.current !== removal.filter || listSeqRef.current !== removal.listSeq) void loadList(filterRef.current, reqSessionId, false, { silent: true });
+      const anyDialogOpen = typeof document !== "undefined"
+        && document.querySelector("dialog[open], [role='dialog']") !== null;
+      const canShowInPage = mountedRef.current && activeRef.current;
       if (parsed.code === "confirmation_invalidated") {
-        // The pending scope changed server-side: reopen the confirm with a fresh token.
-        setConfirm({
-          scope,
-          entryName,
-          token: null,
-          affectedCount: null,
-          loadingToken: true,
-          submitting: false,
-          notice: zhCN.history.clearInvalidatedNotice,
-          origin,
-        });
-        void requestClearToken(scope, reqSessionId, zhCN.history.clearInvalidatedNotice);
+        if (canShowInPage && !anyDialogOpen) {
+          // The pending scope changed server-side: reopen the confirm with a fresh token.
+          setConfirm({
+            scope,
+            entryName,
+            token: null,
+            affectedCount: null,
+            loadingToken: true,
+            submitting: false,
+            notice: zhCN.history.clearInvalidatedNotice,
+            origin,
+          });
+          void requestClearToken(scope, reqSessionId, zhCN.history.clearInvalidatedNotice);
+        } else {
+          failAway(reqSessionId, {
+            replaceKey: `history-clear:${removalId}`,
+            message: scope.kind === "all" ? zhCN.history.clearFailedNotice : zhCN.history.deleteFailedNotice,
+          });
+        }
         return;
       }
-      setDeleteError(
-        scope.kind === "all" ? zhCN.history.clearFailedNotice : zhCN.history.deleteFailedNotice,
-      );
+      const message = scope.kind === "all" ? zhCN.history.clearFailedNotice : zhCN.history.deleteFailedNotice;
+      if (canShowInPage) {
+        setDeleteError(message);
+      } else {
+        failAway(reqSessionId, {
+          replaceKey: `history-clear:${removalId}`,
+          message,
+        });
+      }
     }
-  }, [confirm, endRemoval, loadList, onPublishFeedback, onSessionChanged, requestClearToken, rollBackRemoval, startRemoval]);
+  }, [confirm, endRemoval, failAway, loadList, onPublishFeedback, onSessionChanged, requestClearToken, rollBackRemoval, startRemoval]);
 
   // TOP-R5: the standard selection model over the loaded row order.
   useEffect(() => {
@@ -828,7 +844,14 @@ export function useHistory({
       const parsed = normalizeHistoryError(err);
       // CON-P-4: roll the optimistic removal (and the selection it pruned) back.
       rollBackRemoval(removal);
-      setDeleteError(zhCN.history.deleteFailedNotice);
+      if (mountedRef.current && activeRef.current) {
+        setDeleteError(zhCN.history.deleteFailedNotice);
+      } else {
+        failAway(reqSessionId, {
+          replaceKey: `history-delete:${removalId}`,
+          message: zhCN.history.deleteFailedNotice,
+        });
+      }
       if (parsed.code === "session_changed" || parsed.code === "stale_session") {
         onSessionChangedRef.current?.(parsed, reqSessionId);
         return;
@@ -836,7 +859,7 @@ export function useHistory({
       if (parsed.code === "invalid_input") return;
       void loadList(filterRef.current, reqSessionId, false, { silent: true });
     }
-  }, [deleteConfirm, endRemoval, loadList, onPublishFeedback, rollBackRemoval, startRemoval]);
+  }, [deleteConfirm, endRemoval, failAway, loadList, onPublishFeedback, rollBackRemoval, startRemoval]);
 
   return {
     entries: ownerSessionId === sessionId ? entries : [],

@@ -35316,8 +35316,8 @@
       "kind": "ts-component",
       "name": "LoadingState",
       "path": "ui/src/components/states/LoadingState.tsx",
-      "line": 24,
-      "signature": "export function LoadingState({ delayMs = LOADING_STATE_DELAY_MS, variant = \"spinner\", label = LOADING_COPY, showLabel = false, inline = false, rows = 3, className = \"\", }: LoadingStateProps)",
+      "line": 26,
+      "signature": "export function LoadingState({ delayMs = LOADING_STATE_DELAY_MS, variant = \"spinner\", label = LOADING_COPY, showLabel = false, action, inline = false, rows = 3, className = \"\", }: LoadingStateProps)",
       "doc": "reuse-ignore: UIF R24 entry point; composes Spinner with the 150 ms delay"
     },
     {

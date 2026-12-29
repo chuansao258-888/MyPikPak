@@ -121,6 +121,7 @@ export function useUploadFlow({
 
   const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
   const confirming = draft !== null;
+  const asking = confirming || uploadConflict !== null;
   const draftRef = useRef<UploadDraft | null>(draft);
   draftRef.current = draft;
   const uploadConflictRef = useRef(uploadConflict);
@@ -171,13 +172,13 @@ export function useUploadFlow({
   // LC-4: the confirm dialog opens centred (`originElement={null}`), so it cannot return the focus
   // itself. This effect runs after the dialog's own cleanup and gives it to the upload's opener.
   useEffect(() => {
-    if (confirming) return;
+    if (asking) return;
     const opener = uploadOpener.current;
     uploadOpener.current = null;
     if (opener?.isConnected && !document.querySelector('[aria-modal="true"], dialog[open]')) {
       opener.focus({ preventScroll: true });
     }
-  }, [confirming]);
+  }, [asking]);
 
   /** Ends the open upload draft before anything is sent: the confirm and the conflict dialog close. */
   const closeUpload = useCallback(() => {
@@ -212,6 +213,7 @@ export function useUploadFlow({
     // FT-3: never replace an open draft or conflict question.
     if (draftRef.current || uploadConflictRef.current) return false;
     uploadConflictRef.current = conflict;
+    uploadOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setUploadConflict(conflict);
     return true;
   }, []);

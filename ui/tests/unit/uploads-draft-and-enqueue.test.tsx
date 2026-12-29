@@ -74,7 +74,9 @@ it("retains drafts on picker cancellation, dedupes only grant IDs, and submits t
   await waitFor(() => expect(screen.getByRole("heading", { name: "传输" })).toBeVisible());
   await user.click(await screen.findByRole("button", { name: "本地上传" }));
   expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByText(/failed\.txt/)).toBeVisible();
+  // LC-125: what was refused stands in a notice; 「查看」 brings the dialog back with it.
+  await user.click(within(screen.getByText("已接纳 1 项，1 项没能加入上传").closest<HTMLElement>(".mp-inline-notice, .mp-feedback, [role]")!).getByRole("button", { name: "查看" }));
+  expect(within(await screen.findByRole("dialog", { name: "确认上传" })).getByText(/failed\.txt/)).toBeVisible();
 });
 
 it("cancels a draft without admission and hides entry when the capability is absent", async () => {

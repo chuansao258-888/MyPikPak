@@ -229,26 +229,31 @@ describe("COL-2.2 collection hierarchy", () => {
     await waitFor(() => expect(screen.getByRole("treeitem", { name: "片单根" })).toHaveFocus());
   });
 
-  it("col_2d_failed_move_stays_in_the_dialog_with_error_and_retry", async () => {
+  it("col_2d_failed_move_closes_the_dialog_says_so_and_can_be_done_again", async () => {
     const onMove = vi.fn()
       .mockRejectedValueOnce(new Error("move failed"))
       .mockResolvedValueOnce(undefined);
-    treeView({ tree: [root, { ...child, collectionId: "sibling", parentId: null, name: "旁边片单" }], expanded: [], onMove });
-    const rootItem = screen.getByRole("treeitem", { name: "片单根" });
-    fireEvent.mouseOver(rootItem); fireEvent.click(screen.getByRole("button", { name: "片单根 操作" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "移动到…" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "目标片单" }));
-    fireEvent.click(screen.getByRole("option", { name: "旁边片单" }));
-    fireEvent.click(screen.getByRole("button", { name: "移动" }));
-
-    expect(await screen.findByText("移动失败，请重试")).toBeVisible();
-    expect(screen.getByRole("dialog", { name: "移动到…" })).toBeVisible();
+    const onError = vi.fn();
+    treeView({ tree: [root, { ...child, collectionId: "sibling", parentId: null, name: "旁边片单" }], expanded: [], onMove, onError });
+    const move = () => {
+      fireEvent.mouseOver(screen.getByRole("treeitem", { name: "片单根" }));
+      fireEvent.click(screen.getByRole("button", { name: "片单根 操作" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "移动到…" }));
+      fireEvent.click(screen.getByRole("combobox", { name: "目标片单" }));
+      fireEvent.click(screen.getByRole("option", { name: "旁边片单" }));
+      expect(screen.getByRole("combobox", { name: "目标片单" })).toHaveTextContent("旁边片单");
+      fireEvent.click(screen.getByRole("button", { name: "移动" }));
+      // LC-128: closed with the press; the page says what came of it.
+      expect(screen.queryByRole("dialog", { name: "移动到…" })).toBeNull();
+    };
+    move();
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("移动失败，请重试"));
     expect(onMove).toHaveBeenCalledTimes(1);
     expect(onMove).toHaveBeenCalledWith("root", "sibling", null);
-    expect(screen.getByRole("combobox", { name: "目标片单" })).toHaveTextContent("旁边片单");
 
-    fireEvent.click(screen.getByRole("button", { name: "移动" }));
+    move();
     await waitFor(() => expect(onMove).toHaveBeenCalledTimes(2));
+    expect(onError).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "移动到…" })).toBeNull());
   });
 

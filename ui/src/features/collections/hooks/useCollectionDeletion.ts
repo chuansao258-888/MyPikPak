@@ -39,8 +39,32 @@ export function useCollectionDeletion({
 }: Options) {
   const t = collectionsCopy(hostedInLibrary);
   const [deletePrompt, setDeletePrompt] = useState<CollectionDeletePrompt | null>(null);
+  const promptRef = useRef<CollectionDeletePrompt | null>(null);
+  promptRef.current = deletePrompt;
+  const submittingPromptRef = useRef<CollectionDeletePrompt | null>(null);
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
   const undoSnapshot = useRef<DeletedCollectionSnapshot | null>(null);
-  useEffect(() => { undoSnapshot.current = null; }, [sessionId, accountLabel]);
+  useEffect(() => {
+    undoSnapshot.current = null;
+    return () => {
+      // LC-128 R3: leaving the page/session settles an open delete prompt promise.
+      const open = promptRef.current;
+      if (open && submittingPromptRef.current !== open) {
+        promptRef.current = null;
+        open.reject(new Error("cancelled"));
+      }
+    };
+  }, [sessionId, accountLabel]);
+  useEffect(() => () => {
+    // LC-128 R3: switching collections settles an open delete prompt promise.
+    const open = promptRef.current;
+    if (open && submittingPromptRef.current !== open) {
+      promptRef.current = null;
+      setDeletePrompt(null);
+      open.reject(new Error("cancelled"));
+    }
+  }, [activeId]);
   const publishDeleteUndo = (snapshot: DeletedCollectionSnapshot) => {
     undoSnapshot.current = snapshot;
     onPublishFeedback(t.deleteUndone, "check", { label: t.undo, onClick: () => {
@@ -53,7 +77,8 @@ export function useCollectionDeletion({
   };
   const performDelete = async (collectionId: string) => {
     const snapshot = await port.delete({ expectedSessionId: sessionId, collectionId });
-    const activeDeleted = activeId && [snapshot.root, ...snapshot.descendants].some((item) => item.id === activeId);
+    const currentActiveId = activeIdRef.current;
+    const activeDeleted = currentActiveId && [snapshot.root, ...snapshot.descendants].some((item) => item.id === currentActiveId);
     if (activeDeleted) { setActiveId(null); setSelected([]); }
     await refreshTree();
     publishDeleteUndo(snapshot);
@@ -71,11 +96,21 @@ export function useCollectionDeletion({
     }).catch((error: unknown) => { setError(t.deleteFailed); reject(error instanceof Error ? error : new Error("delete failed")); });
   });
   const confirmCollectionDelete = async () => {
-    const pending = deletePrompt; if (!pending) return;
+    const pending = promptRef.current;
+    if (!pending || submittingPromptRef.current === pending) return;
+    submittingPromptRef.current = pending;
+    // LC-128 R3: close in the frame of the press; tree/undo follow the answer.
+    promptRef.current = null;
+    setDeletePrompt(null);
     try {
       await performDelete(pending.node.collectionId);
-      setDeletePrompt(null); pending.resolve();
-    } catch { setError(t.deleteFailed); setDeletePrompt(null); pending.reject(new Error("delete failed")); }
+      pending.resolve();
+    } catch {
+      setError(t.deleteFailed);
+      pending.reject(new Error("delete failed"));
+    } finally {
+      if (submittingPromptRef.current === pending) submittingPromptRef.current = null;
+    }
   };
   return { deletePrompt, setDeletePrompt, publishDeleteUndo, deleteCollection, confirmCollectionDelete };
 }

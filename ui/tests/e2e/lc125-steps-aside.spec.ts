@@ -114,7 +114,9 @@ for (const vp of VIEWPORTS) {
     await page.getByRole("menuitem", { name: "重命名…" }).click();
     const dialog = page.getByRole("dialog", { name: "重命名标签" });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("textbox")).toBeFocused();
     await dialog.getByRole("textbox").fill("改名测试");
+    await expect(dialog.getByRole("textbox")).toHaveValue("改名测试");
     await dialog.getByRole("button", { name: "重命名标签" }).click();
 
     await expect(dialog).toHaveCount(0);
@@ -131,7 +133,7 @@ for (const vp of VIEWPORTS) {
   test(`lc125 two uploads with taken names show question and notice at ${vp.width}`, async ({ page }, testInfo) => {
     await page.setViewportSize(vp);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/?scenario=m5a-uploads&chrome=hidden&lc125Conflict=1&delayMs=250");
+    await page.goto("/?scenario=m5a-uploads&chrome=hidden&lc125Conflict=1&delayMs=1500");
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 
@@ -151,8 +153,8 @@ for (const vp of VIEWPORTS) {
     await secondConfirm.getByRole("button", { name: /开始上传/ }).click();
     await expect(secondConfirm).toHaveCount(0);
 
-    await expect(page.getByRole("dialog", { name: "存在同名文件" })).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText("有同名文件，等你选择")).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole("dialog", { name: "存在同名文件" })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("有同名文件，等你选择")).toBeVisible({ timeout: 10000 });
     await page.screenshot({ path: testInfo.outputPath(`upload-two-conflicts-${vp.width}.png`), animations: "disabled" });
   });
 }

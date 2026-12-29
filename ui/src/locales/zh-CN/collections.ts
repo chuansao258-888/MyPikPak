@@ -12,6 +12,7 @@ export function collectionsCopy(_hostedInLibrary = false) {
     removeFailed: "移出失败，请重试",
     trashPartialFailed: "部分文件未能移到回收站",
     trashFailed: "移到回收站失败，请重试",
+    trashFailedCount: (count: number, reason: string) => `${count} 部没有移到回收站：${reason}`,
     removeAction: `移出${noun}`,
     addAction: `加入${noun}`,
     shareAction: "分享",

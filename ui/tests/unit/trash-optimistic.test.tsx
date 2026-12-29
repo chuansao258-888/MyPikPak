@@ -1,9 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { expectStepsAside } from "./helpers/stepsAside";
-import { TrashConfirmDialog } from "../../src/features/trash/dialogs/TrashConfirmDialog";
-import type { ConfirmState } from "../../src/features/trash/state/types";
+import { TrashPage } from "../../src/features/trash/TrashPage";
+import type { TrashDeleteResult, TrashPort } from "../../src/features/trash/state/types";
 import {
   applyTrashDeleteResult,
   beginTrashLoadMore,
@@ -105,44 +104,51 @@ it("TRH-FIX-1 more pages load next page instead of showing empty", () => {
 });
 
 it("lc126_trash_confirm_steps_aside", async () => {
-  let rejectDelete!: (error: unknown) => void;
-  const portDelete = () => new Promise<void>((_, reject) => { rejectDelete = reject; });
-  function Harness() {
-    const [confirm, setConfirm] = useState<ConfirmState | null>({
-      mode: "delete_selected",
-      count: 1,
-      name: "demo.bin",
-      selection: "entry-1",
-      confirmationToken: "tok-1",
-      origin: null,
-    });
-    const [error, setError] = useState<string | null>(null);
-    return (
-      <div>
-        {confirm ? (
-          <TrashConfirmDialog
-            confirm={confirm}
-            onClose={() => setConfirm(null)}
-            onSubmit={() => {
-              setConfirm(null);
-              void portDelete().catch(() => setError("删除失败"));
-            }}
-          />
-        ) : null}
-        {error ? <p role="status">{error}</p> : null}
-      </div>
-    );
+  if (!HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   }
-  render(<Harness />);
+  if (!HTMLDialogElement.prototype.close) {
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  }
+  let rejectDelete!: (error: unknown) => void;
+  const trashEntry = item("entry-1", "demo.bin");
+  const trashPort: TrashPort = {
+    list: vi.fn(async () => ({ items: [trashEntry], nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 1 })),
+    restore: vi.fn(async () => ({ status: "restored" as const, results: [], targetLabel: "根目录" })),
+    issueConfirmation: vi.fn(async () => ({
+      confirmationToken: "tok-1",
+      scope: { kind: "delete_selected" as const, targetIds: ["entry-1"] },
+    })),
+    deletePermanently: vi.fn(() => new Promise<TrashDeleteResult>((_, reject) => { rejectDelete = reject; })),
+    reconcileMutation: vi.fn(async () => ({ status: "unresolved" as const, results: [] })),
+  };
+  render(
+    <TrashPage
+      sessionId="s1"
+      trashPort={trashPort}
+      onSessionChanged={vi.fn()}
+    />,
+  );
+  const row = await screen.findByText("demo.bin");
+  fireEvent.click(row.closest("[role='option'], tr, .mp-file-row") ?? row);
+  fireEvent.click(screen.getByRole("button", { name: "更多操作 demo.bin" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
+  const confirmBtn = await waitFor(() => {
+    const btn = document.querySelector<HTMLButtonElement>("button[data-dialog-confirm]");
+    expect(btn).not.toBeNull();
+    return btn!;
+  });
   await expectStepsAside({
     confirm: () => {
-      fireEvent.click(screen.getByRole("button", { name: "永久删除" }));
+      fireEvent.click(confirmBtn);
     },
-    fail: () => {
-      rejectDelete(new Error("boom"));
+    fail: async () => {
+      await act(async () => {
+        rejectDelete(new Error("boom"));
+      });
     },
     expectAfterFailure: () => {
-      expect(screen.getByText("删除失败")).toBeVisible();
+      expect(screen.getByText("demo.bin")).toBeVisible();
     },
   });
 });

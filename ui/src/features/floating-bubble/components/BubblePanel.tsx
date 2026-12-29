@@ -93,7 +93,6 @@ export interface BubblePanelProps {
   scrape?: ScrapeSection;
   completedRows: QueueSummaryItem[];
   completedHiddenFolderCount?: number;
-  busy: boolean;
   style: CSSProperties;
   canMutate: boolean;
   onTabKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
@@ -123,7 +122,6 @@ export function BubblePanel({
   scrape,
   completedRows,
   completedHiddenFolderCount = 0,
-  busy,
   style,
   canMutate,
   onTabKeyDown,
@@ -292,7 +290,6 @@ export function BubblePanel({
                   size="sm"
                   className="mp-bubble-row-remove"
                   label={labels.removeItem(row.name)}
-                  disabled={busy}
                   onClick={() => onRequestRemove(row)}
                 >
                   <Icon name="x" size={14} />
@@ -418,7 +415,7 @@ export function BubblePanel({
       case "cloud":
       case "completed":
         return canMutate && clearableForTab(tab) ? (
-          <Button variant="ghost" size="sm" className="mp-bubble-clear" disabled={busy} onClick={onRequestClear}>
+          <Button variant="ghost" size="sm" className="mp-bubble-clear" onClick={onRequestClear}>
             {labels.clearAction}
           </Button>
         ) : null;

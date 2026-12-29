@@ -98,7 +98,7 @@ describe("CONS-R13 destructive confirm button style", () => {
 
   it("CONS-R13 BubbleConfirm file-deleting confirm is danger-tint secondary", () => {
     const rows = [{ taskId: "d0", name: "a.bin", state: "completed", source: "download" as const }];
-    render(<BubbleConfirm mode="delete" tab="download" rows={rows} busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />);
+    render(<BubbleConfirm mode="delete" tab="download" rows={rows} onCancel={vi.fn()} onConfirm={vi.fn()} />);
     const dialog = document.querySelector(".mp-confirm-dialog")!;
     const boxes = Array.from(dialog.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
     expect(boxes.length).toBeGreaterThan(0);

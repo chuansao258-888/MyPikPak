@@ -213,23 +213,25 @@ describe("NAM-3 / NAM-4 name check inline hint", () => {
     }));
     const onPublishFeedback = vi.fn();
     const { toolbar } = renderFiles({ namesTaken, createFolder, onPublishFeedback });
-    const { dialog, input, submit } = await openCreate(toolbar);
+    const { input, submit } = await openCreate(toolbar);
 
     fireEvent.change(input, { target: { value: "新目录" } });
     await waitFor(() => expect(namesTaken).toHaveBeenCalledTimes(1));
     await act(async () => { await Promise.resolve(); });
     fireEvent.click(submit);
+    // LC-128: the dialog closes with the press and comes back with the answer.
+    expect(screen.queryByRole("dialog", { name: "新建文件夹" })).toBeNull();
 
     expect(await screen.findByText("此文件夹中已有同名文件夹。")).toBeVisible();
-    expect(dialog.getByRole("button", { name: "改用建议名称：新目录(1)" })).toBeVisible();
-    expect(input).toHaveValue("新目录");
-    expect(screen.getByRole("dialog", { name: "新建文件夹" })).toBeVisible();
-    expect(submit).toBeDisabled();
+    const again = within(screen.getByRole("dialog", { name: "新建文件夹" }));
+    expect(await again.findByRole("button", { name: "改用建议名称：新目录(1)" })).toBeVisible();
+    expect(again.getByRole("textbox")).toHaveValue("新目录");
+    expect(again.getByRole("button", { name: "创建" })).toBeDisabled();
     expect(onPublishFeedback).not.toHaveBeenCalled();
 
-    fireEvent.change(input, { target: { value: "另一个" } });
+    fireEvent.change(again.getByRole("textbox"), { target: { value: "另一个" } });
     await waitFor(() => expect(screen.queryByText("此文件夹中已有同名文件夹。")).toBeNull());
-    await waitFor(() => expect(submit).not.toBeDisabled());
+    await waitFor(() => expect(again.getByRole("button", { name: "创建" })).not.toBeDisabled());
   });
 
   it("keeps another write failure in the card with its text and calls no page handler", async () => {
@@ -243,14 +245,15 @@ describe("NAM-3 / NAM-4 name check inline hint", () => {
 
     fireEvent.change(input, { target: { value: "新目录" } });
     fireEvent.click(submit);
+    expect(screen.queryByRole("dialog", { name: "新建文件夹" })).toBeNull();
     expect(await screen.findByText("操作失败，未产生变更，请重试。")).toBeVisible();
-    expect(input).toHaveValue("新目录");
-    expect(screen.getByRole("dialog", { name: "新建文件夹" })).toBeVisible();
-    expect(submit).not.toBeDisabled();
+    const again = within(screen.getByRole("dialog", { name: "新建文件夹" }));
+    expect(again.getByRole("textbox")).toHaveValue("新目录");
+    expect(again.getByRole("button", { name: "创建" })).not.toBeDisabled();
     expect(onPublishFeedback).not.toHaveBeenCalled();
     expect(onSessionChanged).not.toHaveBeenCalled();
 
-    fireEvent.click(submit);
+    fireEvent.click(again.getByRole("button", { name: "创建" }));
     await waitFor(() => expect(createFolder).toHaveBeenCalledTimes(2));
   });
 

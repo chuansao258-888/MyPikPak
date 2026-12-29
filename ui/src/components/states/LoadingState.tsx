@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LOADING_COPY } from "../../domain/format";
 import { Spinner } from "../Spinner";
 import { PageState } from "./PageState";
@@ -13,6 +13,8 @@ export interface LoadingStateProps {
   label?: string;
   /** Shows the label under the spinner; without it the label is read out only. */
   showLabel?: boolean;
+  /** What the user can do while it runs, such as stopping it. */
+  action?: ReactNode;
   /** Beside rows that stay (the next page is on its way). Otherwise the state takes the middle of the page. */
   inline?: boolean;
   rows?: number;
@@ -26,6 +28,7 @@ export function LoadingState({
   variant = "spinner",
   label = LOADING_COPY,
   showLabel = false,
+  action,
   inline = false,
   rows = 3,
   className = "",
@@ -81,6 +84,7 @@ export function LoadingState({
     <div ref={hostRef} className={classes} aria-busy="true">
       {onScreen ? <Spinner label={label} /> : null}
       {showLabel ? <p className="mp-loading-state-label">{label}</p> : null}
+      {action ? <div className="mp-state-actions">{action}</div> : null}
     </div>
   );
   return inline ? state : <PageState>{state}</PageState>;
