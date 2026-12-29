@@ -94,14 +94,15 @@ test.describe("DUP-10 every copy can be chosen for the trash", () => {
 
       await first.check();
       await expect(first).toBeChecked();
-      await expect(second).not.toBeChecked();
+      await expect(second).toBeChecked();
       await expect(firstRow.locator(".mp-duplicate-status")).toHaveText("移到回收站");
-      await expect(secondRow.locator(".mp-duplicate-status")).toHaveText("保留");
+      await expect(secondRow.locator(".mp-duplicate-status")).toHaveText("移到回收站");
       await expect(firstRow.locator(".mp-duplicate-name")).toHaveCSS("text-decoration-line", "line-through");
       await expect(firstRow.getByRole("button", { name: "移到回收站" })).toHaveCount(0);
+      await expect(page.locator(".mp-duplicate-card-head").getByText("这组一份都不留", { exact: true })).toBeVisible();
 
       const bar = page.locator(".mp-selection-bar[data-open='true']:not([aria-hidden='true'])");
-      await expect(bar).toContainText("已标记 1 个");
+      await expect(bar).toContainText("已标记 2 个");
       await expect.poll(() => rowLayout(page)).toEqual({
         documentOverflow: false,
         scrollerOverflow: false,
@@ -109,13 +110,18 @@ test.describe("DUP-10 every copy can be chosen for the trash", () => {
         overlaps: [],
       });
       await page.screenshot({
-        path: testInfo.outputPath(`dup-10-${width}x${height}.png`),
+        path: testInfo.outputPath(`dup-10-${width}x${height}-group.png`),
         animations: "disabled",
       });
 
       await bar.getByRole("button", { name: "移到回收站" }).click({ timeout: 5_000 });
       const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("heading", { name: "将 1 个重复文件移到回收站？", exact: true })).toBeVisible();
+      await expect(dialog.getByRole("heading", { name: "将 2 个重复文件移到回收站？", exact: true })).toBeVisible();
+      await expect(dialog.getByText("其中 1 组一份都不留。", { exact: true })).toBeVisible();
+      await page.screenshot({
+        path: testInfo.outputPath(`dup-10-${width}x${height}-dialog.png`),
+        animations: "disabled",
+      });
     });
   }
 });

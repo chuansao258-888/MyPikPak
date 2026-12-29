@@ -29,6 +29,7 @@ export const duplicates = {
   emptyTitle: "没有找到重复文件",
   emptyDescription: "可调整类型或最小大小筛选条件。",
   needsManualChoice: "多份受保护，请手动选择",
+  keepNoneWarning: "这组一份都不留",
   cleanupBar: (count: number, size: string) => `已标记 ${count} 个 · 可释放 ${size}`,
   moveToTrash: "移到回收站",
   cleanupNotice: (succeeded: number, skipped: number, failed = 0, unknown = 0, unverified = skipped) => {
@@ -99,6 +100,7 @@ export const duplicates = {
   openContainingFolder: "打开所在文件夹",
   cleanupTitle: (count: number) => `将 ${count} 个重复文件移到回收站？`,
   cleanupReclaim: (size: string) => `可释放 ${size}；可在回收站中恢复。`,
+  cleanupKeepNone: (groups: number) => `其中 ${groups} 组一份都不留。`,
   cleanupMembership: (count: number) => `将把 ${count} 个文件的片单归属转到保留的文件上。`,
   cleanupMembershipNote: "撤销时不会恢复被删副本的片单归属（已转到保留的文件上）。",
   cancel: "取消",

@@ -40,6 +40,7 @@ export function GroupCard({
   const entries = expanded ? group.entries : group.entries.slice(0, DEFAULT_VISIBLE_ROWS);
   const protectedCount = group.entries.filter((entry) => entry.starred || entry.inCollections > 0).length;
   const deleteCount = group.entries.filter((entry) => included && deleteIds.has(entry.id)).length;
+  const keepNone = included && group.entries.length > 0 && deleteCount === group.entries.length;
   const primaryName = group.entries[0]?.name ?? "";
   const ext = primaryName.includes(".") ? primaryName.split(".").pop()?.slice(0, 4).toUpperCase() : "FILE";
 
@@ -69,7 +70,9 @@ export function GroupCard({
           </div>
         </div>
         <div className="mp-duplicate-card-head-right">
-          {protectedCount > 1 ? (
+          {keepNone ? (
+            <span className="mp-duplicate-protect-warn" role="status">{t.keepNoneWarning}</span>
+          ) : protectedCount > 1 ? (
             <span className="mp-duplicate-protect-warn" role="status">{t.needsManualChoice}</span>
           ) : null}
           {onCleanGroup ? (

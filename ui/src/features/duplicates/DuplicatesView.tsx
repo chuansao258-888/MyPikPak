@@ -27,7 +27,7 @@ import type { ThumbnailPort } from "../../components/useThumbnails";
 import { formatByteSize } from "../../domain/format";
 import type { DuplicateCategory, DuplicateEntry, DuplicateGroup, DuplicateScope, DuplicatesPort } from "../../domain/duplicates";
 import { buildKeepFolderContext, defaultKeepRules, type KeepRule } from "../../domain/keepRules";
-import { resolveGroupChoice, toggleCopy, toggleGroupBox, type GroupChoiceState } from "../../domain/keepPolicy";
+import { resolveGroupChoice, toggleCopy, toggleGroupBox, type GroupChoiceState, type ManualChoice } from "../../domain/keepPolicy";
 import { useDuplicates } from "./hooks/useDuplicates";
 import { useDuplicateCleanup } from "./hooks/useDuplicateCleanup";
 import { GroupCard } from "./components/GroupCard";
@@ -68,10 +68,10 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   const [viewScope, setViewScope] = useState(scope);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [rulesSaveError, setRulesSaveError] = useState<string | null>(null);
-  const [manualKeep, setManualKeep] = useState<Record<string, string[]>>({});
+  const [manualChoices, setManualChoices] = useState<Record<string, ManualChoice>>({});
   const [skippedGroups, setSkippedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
-  const [pendingSingleGroup, setPendingSingleGroup] = useState<{ ids: string[]; bytes: number; memberships: number } | null>(null);
+  const [pendingSingleGroup, setPendingSingleGroup] = useState<{ ids: string[]; bytes: number; memberships: number; keepNoneGroups: number } | null>(null);
   const [skippedOpen, setSkippedOpen] = useState(false);
   const skippedListId = useId();
 
@@ -86,9 +86,9 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
 
   const keepPlanByGroup = useMemo(() => new Map(groups.map((group) => {
     const key = duplicateGroupKey(group);
-    const state: GroupChoiceState = { manualKeep: manualKeep[key], leftOut: skippedGroups.has(key) };
+    const state: GroupChoiceState = { manual: manualChoices[key], leftOut: skippedGroups.has(key) };
     return [key, resolveGroupChoice(group.entries, state, rules, folderContext)] as const;
-  })), [folderContext, groups, manualKeep, rules, skippedGroups]);
+  })), [folderContext, groups, manualChoices, rules, skippedGroups]);
 
   const keepIds = useMemo(() => new Set([...keepPlanByGroup.values()].flatMap((plan) => plan.keepIds)), [keepPlanByGroup]);
 
@@ -108,9 +108,19 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
     [deleteIdSet, groups],
   );
   const memberships = useMemo(
-    () => groups.reduce((count, group) => count
-      + group.entries.reduce((n, entry) => n + (deleteIdSet.has(entry.id) && entry.inCollections > 0 ? 1 : 0), 0), 0),
-    [deleteIdSet, groups],
+    () => groups.reduce((count, group) => {
+      const plan = keepPlanByGroup.get(duplicateGroupKey(group));
+      if (!plan || plan.keepIds.length === 0) return count;
+      return count + group.entries.reduce((n, entry) => n + (deleteIdSet.has(entry.id) && entry.inCollections > 0 ? 1 : 0), 0);
+    }, 0),
+    [deleteIdSet, groups, keepPlanByGroup],
+  );
+  const keepNoneGroups = useMemo(
+    () => groups.reduce((count, group) => {
+      const plan = keepPlanByGroup.get(duplicateGroupKey(group));
+      return count + (plan && plan.deleteIds.length > 0 && plan.keepIds.length === 0 ? 1 : 0);
+    }, 0),
+    [groups, keepPlanByGroup],
   );
 
   const cleanup = useDuplicateCleanup(port, sessionId, () => { onContentRevision(); query.reload(); });
@@ -127,13 +137,13 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   useEffect(() => { if (active) thumbnails.onVisibleEntriesChange(visibleEntries); }, [active, thumbnails.onVisibleEntriesChange, visibleEntries]);
 
   const groupChoiceState = (key: string): GroupChoiceState => ({
-    manualKeep: manualKeep[key],
+    manual: manualChoices[key],
     leftOut: skippedGroups.has(key),
   });
   const applyGroupChoice = (key: string, next: GroupChoiceState) => {
-    setManualKeep((prev) => {
+    setManualChoices((prev) => {
       const updated = { ...prev };
-      if (next.manualKeep?.length) updated[key] = [...next.manualKeep];
+      if (next.manual?.trashIds.length) updated[key] = { trashIds: [...next.manual.trashIds], keepNone: next.manual.keepNone };
       else delete updated[key];
       return updated;
     });
@@ -178,6 +188,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   const confirmCount = pendingSingleGroup ? pendingSingleGroup.ids.length : deleteIds.length;
   const confirmBytes = pendingSingleGroup ? pendingSingleGroup.bytes : deleteBytes;
   const confirmMemberships = pendingSingleGroup ? pendingSingleGroup.memberships : memberships;
+  const confirmKeepNoneGroups = pendingSingleGroup ? pendingSingleGroup.keepNoneGroups : keepNoneGroups;
 
   const saveRules = (next: KeepRule[]) => {
     setRulesOpen(false);
@@ -324,10 +335,12 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
                 onToggleInclude={(checked) => handleToggleGroup(group, checked)}
                 onToggleCopy={(id) => handleToggleKeep(group, id)}
                 onCleanGroup={() => {
+                  const groupKeepNone = Boolean(plan && plan.deleteIds.length > 0 && plan.keepIds.length === 0);
                   setPendingSingleGroup({
                     ids: groupDeleteEntries.map((entry) => entry.id),
                     bytes: groupDeleteEntries.length * group.sizeBytes,
-                    memberships: groupDeleteEntries.filter((entry) => entry.inCollections > 0).length,
+                    memberships: groupKeepNone ? 0 : groupDeleteEntries.filter((entry) => entry.inCollections > 0).length,
+                    keepNoneGroups: groupKeepNone ? 1 : 0,
                   });
                   cleanup.setConfirmation(true);
                 }}
@@ -417,6 +430,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         count={confirmCount}
         bytes={confirmBytes}
         membershipCount={confirmMemberships}
+        keepNoneGroups={confirmKeepNoneGroups}
         pending={cleanup.pending}
         onCancel={() => { setPendingSingleGroup(null); cleanup.setConfirmation(false); }}
         onConfirm={() => {

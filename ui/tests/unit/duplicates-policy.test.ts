@@ -43,29 +43,96 @@ describe("DUP-06 keep policy", () => {
 });
 
 describe("DUP-10 copy choices", () => {
-  it("dup_10_ticking_the_kept_copy_hands_over", () => {
-    const pair = [row("a"), row("b")];
-    const swapped = toggleCopy(pair, { leftOut: false }, "a", rules);
-    expect(resolveGroupChoice(pair, swapped, rules)).toMatchObject({ keepIds: ["b"], deleteIds: ["a"] });
+  it("dup_10_a_tick_changes_only_its_copy", () => {
+    const entries = [row("a"), row("b"), row("c"), row("d")];
+    const check = (state: GroupChoiceState, depth: number) => {
+      if (depth === 0) return;
+      const before = new Set(resolveGroupChoice(entries, state, rules).deleteIds);
+      for (const entry of entries) {
+        const next = toggleCopy(entries, state, entry.id, rules);
+        const after = new Set(resolveGroupChoice(entries, next, rules).deleteIds);
+        for (const candidate of entries) {
+          const expected = candidate.id === entry.id ? !before.has(candidate.id) : before.has(candidate.id);
+          expect(after.has(candidate.id), `depth=${depth} click=${entry.id} check=${candidate.id}`).toBe(expected);
+        }
+        check(next, depth - 1);
+      }
+    };
 
-    const three = [
-      row("a", { createdAt: "2024-01-01T00:00:00Z" }),
-      row("b", { createdAt: "2024-01-02T00:00:00Z" }),
-      row("c", { createdAt: "2024-01-03T00:00:00Z" }),
-    ];
-    const handedOff = toggleCopy(three, { leftOut: false }, "a", rules);
-    expect(resolveGroupChoice(three, handedOff, rules)).toMatchObject({ keepIds: ["b"], deleteIds: ["a", "c"] });
+    check({ leftOut: false }, 5);
+    check({ leftOut: true }, 3);
+  });
+
+  it("dup_10_every_copy_can_be_ticked", () => {
+    const pair = [row("a"), row("b")];
+    let state = toggleCopy(pair, { leftOut: false }, "a", rules);
+    expect(resolveGroupChoice(pair, state, rules)).toMatchObject({
+      keepIds: [],
+      deleteIds: ["a", "b"],
+      boxState: "checked",
+    });
+    expect(state.manual).toEqual({ trashIds: ["a", "b"], keepNone: true });
 
     const withProtected = [
-      row("a"),
-      row("b"),
-      row("protected", { starred: true, createdAt: "2024-01-03T00:00:00Z" }),
-      row("collected", { inCollections: 1 }),
+      row("a", { starred: true }),
+      row("b", { inCollections: 1 }),
     ];
-    const protectedHandoff = toggleCopy(withProtected, { manualKeep: ["a"], leftOut: false }, "a", rules);
-    expect(resolveGroupChoice(withProtected, protectedHandoff, rules)).toMatchObject({
-      keepIds: ["protected"],
-      deleteIds: ["a", "b", "collected"],
+    state = { leftOut: false };
+    state = toggleCopy(withProtected, state, "a", rules);
+    state = toggleCopy(withProtected, state, "b", rules);
+    expect(resolveGroupChoice(withProtected, state, rules)).toMatchObject({
+      keepIds: [],
+      deleteIds: ["a", "b"],
+      boxState: "checked",
+    });
+    expect(state.manual).toEqual({ trashIds: ["a", "b"], keepNone: true });
+
+    const single = [row("only")];
+    const singleState = toggleCopy(single, { leftOut: false }, "only", rules);
+    expect(resolveGroupChoice(single, singleState, rules)).toMatchObject({
+      keepIds: [],
+      deleteIds: ["only"],
+      boxState: "checked",
+    });
+  });
+
+  it("dup_10_new_copy_is_never_ticked", () => {
+    const before = [row("a"), row("b")];
+    const after = [row("a"), row("b"), row("c")];
+
+    const keepNoneState: GroupChoiceState = { manual: { trashIds: ["a", "b"], keepNone: true }, leftOut: false };
+    expect(resolveGroupChoice(after, keepNoneState, rules)).toMatchObject({
+      keepIds: ["c"],
+      deleteIds: ["a", "b"],
+      boxState: "checked",
+    });
+
+    const partialState: GroupChoiceState = { manual: { trashIds: ["b"], keepNone: false }, leftOut: false };
+    expect(resolveGroupChoice(before, partialState, rules).deleteIds).toEqual(["b"]);
+    expect(resolveGroupChoice(after, partialState, rules)).toMatchObject({
+      keepIds: ["a", "c"],
+      deleteIds: ["b"],
+      boxState: "indeterminate",
+    });
+  });
+
+  it("dup_10_rules_choose_again_when_the_kept_copy_is_gone", () => {
+    const before = [
+      row("a", { createdAt: "2024-01-03T00:00:00Z" }),
+      row("b", { createdAt: "2024-01-02T00:00:00Z" }),
+      row("c", { createdAt: "2024-01-01T00:00:00Z" }),
+    ];
+    let state: GroupChoiceState = { leftOut: false };
+    state = toggleCopy(before, state, "b", rules);
+    expect(state.manual).toEqual({ trashIds: ["a"], keepNone: false });
+    state = toggleCopy(before, state, "b", rules);
+    expect(state.manual).toEqual({ trashIds: ["a", "b"], keepNone: false });
+
+    const afterVanished = before.slice(0, 2);
+    expect(resolveGroupChoice(afterVanished, state, [{ kind: "keepOldest" }])).toMatchObject({
+      keepIds: ["b"],
+      deleteIds: ["a"],
+      boxState: "checked",
     });
   });
 
@@ -99,16 +166,22 @@ describe("DUP-10 copy choices", () => {
   it("dup_10_group_box_states", () => {
     const entries = [row("a"), row("b"), row("c"), row("d")];
     expect(groupBoxState(entries, { leftOut: true }, rules)).toBe("unchecked");
-    expect(groupBoxState(entries, { manualKeep: ["a", "b"], leftOut: false }, rules)).toBe("indeterminate");
-    expect(groupBoxState(entries, { manualKeep: ["a"], leftOut: false }, rules)).toBe("checked");
+    expect(groupBoxState(entries, { manual: { trashIds: ["c", "d"], keepNone: false }, leftOut: false }, rules)).toBe("indeterminate");
+    expect(groupBoxState(entries, { manual: { trashIds: ["b", "c", "d"], keepNone: false }, leftOut: false }, rules)).toBe("checked");
+    expect(groupBoxState(entries, { manual: { trashIds: ["a", "b", "c", "d"], keepNone: true }, leftOut: false }, rules)).toBe("checked");
     expect(groupBoxState(entries, { leftOut: false }, rules)).toBe("checked");
 
     const protectedPair = [row("starred", { starred: true }), row("collected", { inCollections: 1 }), row("plain")];
     expect(groupBoxState(protectedPair, { leftOut: false }, rules)).toBe("unchecked");
 
-    const leftOutWithManual = toggleGroupBox(entries, { manualKeep: ["a", "b"], leftOut: true }, true);
+    const leftOutWithManual = toggleGroupBox(entries, { manual: { trashIds: ["c", "d"], keepNone: false }, leftOut: true }, true);
     expect(resolveGroupChoice(entries, leftOutWithManual, rules).keepIds).toEqual(["a", "b"]);
-    const leftOut = toggleGroupBox(entries, { manualKeep: ["a"], leftOut: false }, false);
+
+    const leftOutWithKeepNone = toggleGroupBox(entries, { manual: { trashIds: ["a", "b", "c", "d"], keepNone: true }, leftOut: true }, true);
+    expect(leftOutWithKeepNone).toEqual({ leftOut: false });
+    expect(resolveGroupChoice(entries, leftOutWithKeepNone, [{ kind: "keepOldest" }]).keepIds).toEqual(["a"]);
+
+    const leftOut = toggleGroupBox(entries, { manual: { trashIds: ["b", "c", "d"], keepNone: false }, leftOut: false }, false);
     expect(resolveGroupChoice(entries, leftOut, rules).deleteIds).toEqual([]);
   });
 
@@ -125,41 +198,5 @@ describe("DUP-10 copy choices", () => {
       deleteIds: ["starred", "collected"],
     });
     expect(resolveGroupChoice(entries, state, [{ kind: "keepNewest" }]).keepIds).toEqual(["plain"]);
-  });
-
-  it("dup_10_at_least_one_copy_stays", () => {
-    const entries = [row("a"), row("b"), row("c"), row("d")];
-    const initial: GroupChoiceState = { leftOut: false };
-    const keyOf = (state: GroupChoiceState) => `${state.leftOut ? "out" : "in"}:${[...(state.manualKeep ?? [])].sort().join(",")}`;
-    const queue = [initial];
-    const seen = new Set([keyOf(initial)]);
-    let checked = 0;
-
-    while (queue.length > 0) {
-      const state = queue.shift()!;
-      const plan = resolveGroupChoice(entries, state, rules);
-      checked += 1;
-      expect(plan.keepIds.length, keyOf(state)).toBeGreaterThan(0);
-      expect(plan.deleteIds.length, keyOf(state)).toBeLessThan(entries.length);
-      expect(plan.keepIds.length + plan.deleteIds.length).toBe(entries.length);
-
-      const nextStates = [
-        ...entries.map((entry) => toggleCopy(entries, state, entry.id, rules)),
-        toggleGroupBox(entries, state, true),
-        toggleGroupBox(entries, state, false),
-      ];
-      for (const next of nextStates) {
-        const nextPlan = resolveGroupChoice(entries, next, rules);
-        expect(nextPlan.keepIds.length, keyOf(next)).toBeGreaterThan(0);
-        const key = keyOf(next);
-        if (!seen.has(key)) {
-          seen.add(key);
-          queue.push(next);
-        }
-      }
-    }
-
-    expect(checked).toBe(seen.size);
-    expect(checked).toBeGreaterThan(15);
   });
 });

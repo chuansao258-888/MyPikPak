@@ -129,8 +129,8 @@ describe("LC-110 keep rules", () => {
     ];
     const state: GroupChoiceState = toggleCopy(entries, { leftOut: false }, "a", [{ kind: "keepOldest" }], context);
     expect(resolveGroupChoice(entries, state, [{ kind: "keepNewest" }], context)).toMatchObject({
-      keepIds: ["b"],
-      deleteIds: ["a", "c"],
+      keepIds: [],
+      deleteIds: ["a", "b", "c"],
       reasons: {},
     });
   });
@@ -157,7 +157,7 @@ describe("LC-110 keep rules", () => {
       .toEqual({ kind: "keepFolder", folderName: "电影" });
     expect(selectKeepEntries([plain, work], [], context).reasons.work).toEqual({ kind: "keepOldest" });
     expect(selectKeepEntries([entry("star", { starred: true }), plain], [], context).reasons).toEqual({});
-    expect(resolveGroupChoice([entry("a"), entry("b")], { manualKeep: ["b"], leftOut: false }, [], context).reasons).toEqual({});
+    expect(resolveGroupChoice([entry("a"), entry("b")], { manual: { trashIds: ["b"], keepNone: false }, leftOut: false }, [], context).reasons).toEqual({});
     expect(resolveGroupChoice([entry("a"), entry("b")], { leftOut: true }, [], context).reasons).toEqual({});
   });
 

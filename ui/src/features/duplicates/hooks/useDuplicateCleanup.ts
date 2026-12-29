@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { newRequestId } from "../../../domain/id";
-import type { DuplicateGroup, DuplicateVerification, DuplicatesPort } from "../../../domain/duplicates";
+import type { DuplicateEntry, DuplicateGroup, DuplicateVerification, DuplicatesPort } from "../../../domain/duplicates";
 
 const chunks = <T,>(items: readonly T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
@@ -20,11 +20,26 @@ export interface DuplicateSkippedFile {
   unverified: boolean;
 }
 
+interface CleanupPair {
+  group: DuplicateGroup;
+  keep: DuplicateEntry | null;
+  entry: DuplicateEntry;
+}
+
 const pairKey = (
   group: DuplicateGroup,
-  keep: { id: string },
+  keep: { id: string } | null,
   entry: { id: string },
-) => `${group.contentHash}:${group.sizeBytes}:${keep.id}:${entry.id}`;
+) => `${group.contentHash}:${group.sizeBytes}:${keep?.id ?? "none"}:${entry.id}`;
+
+const matchesGroup = (verification: DuplicateVerification | undefined, group: DuplicateGroup) =>
+  Boolean(
+    verification?.exists
+      && !verification.trashed
+      && !verification.unverified
+      && verification.contentHash === group.contentHash
+      && verification.sizeBytes === group.sizeBytes,
+  );
 
 export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onFinished: () => void) {
   const [pending, setPending] = useState(false);
@@ -37,20 +52,36 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
     skipped: DuplicateSkippedFile[];
     retryIds: string[];
   } | null>(null);
-  const cleanup = async (groups: readonly DuplicateGroup[], keepIds: ReadonlySet<string>, markedIds: readonly string[]) => {
+  /** A last copy that failed is no duplicate after the new search; its group stays here for the retry. */
+  const withoutKeeper = useRef(new Map<string, DuplicateGroup>());
+  const cleanup = async (found: readonly DuplicateGroup[], keepIds: ReadonlySet<string>, markedIds: readonly string[]) => {
     if (!markedIds.length || pending) return;
+    const eligibleSet = new Set(markedIds.filter((id) => !keepIds.has(id)));
+    if (!eligibleSet.size) {
+      setConfirmation(false);
+      if (notice) {
+        const retryIds = notice.retryIds.filter((id) => !keepIds.has(id));
+        if (retryIds.length !== notice.retryIds.length) {
+          setNotice({ ...notice, retryIds });
+        }
+      }
+      return;
+    }
+    const listed = new Set(found.flatMap((group) => group.entries.map(({ id }) => id)));
+    const groups = [...found, ...[...eligibleSet].flatMap((id) => (listed.has(id) ? [] : withoutKeeper.current.get(id) ?? []))];
     setPending(true);
     setConfirmation(false);
     const markedLookup = new Map<string, { id: string; name: string }>();
     for (const group of groups) {
       for (const entry of group.entries) {
-        if (markedIds.includes(entry.id)) markedLookup.set(entry.id, { id: entry.id, name: entry.name });
+        if (eligibleSet.has(entry.id)) markedLookup.set(entry.id, { id: entry.id, name: entry.name });
       }
     }
-    const pairs = groups.flatMap((group) => {
-      const keep = group.entries.find((entry) => keepIds.has(entry.id));
-      return keep ? group.entries.filter((entry) => markedIds.includes(entry.id)).map((entry) => ({ group, keep, entry })) : [];
+    const pairs: CleanupPair[] = groups.flatMap((group) => {
+      const keep = group.entries.find((entry) => keepIds.has(entry.id)) ?? null;
+      return group.entries.filter((entry) => eligibleSet.has(entry.id)).map((entry) => ({ group, keep, entry }));
     });
+    withoutKeeper.current = new Map(pairs.flatMap(({ group, keep, entry }) => (keep ? [] : [[entry.id, { ...group, entries: [entry] }] as const])));
     const previousSucceeded = notice?.succeeded ?? [];
     const succeeded: string[] = [];
     let skipped: DuplicateSkippedFile[] = [];
@@ -59,7 +90,7 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
     let unknown = 0;
     try {
       const verifications = new Map<string, DuplicateVerification>();
-      const ids = [...new Set(pairs.flatMap(({ keep, entry }) => [keep.id, entry.id]))];
+      const ids = [...new Set(pairs.flatMap(({ keep, entry }) => (keep ? [keep.id, entry.id] : [entry.id])))];
       setProgress({ phase: "verifying", done: 0, total: ids.length });
       let verifiedCount = 0;
       for (const batch of chunks(ids, 8)) {
@@ -68,15 +99,13 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
         verifiedCount += batch.length;
         setProgress({ phase: "verifying", done: verifiedCount, total: ids.length });
       }
-      const valid = pairs.filter(({ group, keep, entry }) => {
-        const keeper = verifications.get(keep.id);
-        const duplicate = verifications.get(entry.id);
-        return keeper?.exists && !keeper.trashed && !keeper.unverified && keeper.contentHash === group.contentHash && keeper.sizeBytes === group.sizeBytes
-          && duplicate?.exists && !duplicate.trashed && !duplicate.unverified && duplicate.contentHash === group.contentHash && duplicate.sizeBytes === group.sizeBytes;
-      });
+      const valid = pairs.filter(({ group, keep, entry }) =>
+        (keep === null || matchesGroup(verifications.get(keep.id), group))
+        && matchesGroup(verifications.get(entry.id), group),
+      );
       const skippedPairs = pairs.filter((pair) => !valid.includes(pair));
       skipped = skippedPairs.map(({ group, keep, entry }) => {
-        const keeper = verifications.get(keep.id);
+        const keeper = keep ? verifications.get(keep.id) : undefined;
         const duplicate = verifications.get(entry.id);
         return {
           key: pairKey(group, keep, entry),
@@ -87,12 +116,13 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
       });
       retryIds = skippedPairs.map(({ entry }) => entry.id);
       failed = skipped.length;
-      if (valid.length) {
-        const memberships = await port.entryMemberships({ expectedSessionId: sessionId, entryIds: valid.map(({ entry }) => entry.id) });
+      const transferPairs = valid.filter((pair): pair is CleanupPair & { keep: DuplicateEntry } => pair.keep !== null);
+      if (transferPairs.length) {
+        const memberships = await port.entryMemberships({ expectedSessionId: sessionId, entryIds: transferPairs.map(({ entry }) => entry.id) });
         const membershipByEntry = new Map(memberships.map((item) => [item.entryId, item.collectionIds]));
         const validCollections = new Set(await port.listCollectionIds({ expectedSessionId: sessionId }));
         const additions = new Map<string, Set<string>>();
-        for (const { keep, entry } of valid) {
+        for (const { keep, entry } of transferPairs) {
           const target = additions.get(keep.id) ?? new Set<string>();
           membershipByEntry.get(entry.id)?.forEach((id) => { if (validCollections.has(id)) target.add(id); });
           additions.set(keep.id, target);

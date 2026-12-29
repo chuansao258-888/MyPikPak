@@ -75,8 +75,114 @@ describe("duplicate finder UI", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => expect(p.setKeepRules).toHaveBeenCalledTimes(1));
     expect(boxes[0]).toBeChecked();
-    expect(boxes[1]).not.toBeChecked();
-    expect(screen.getByText(/已标记 1 个/)).toBeVisible();
+    expect(boxes[1]).toBeChecked();
+    expect(screen.getByText("这组一份都不留")).toBeVisible();
+    expect(screen.getByText(/已标记 2 个/)).toBeVisible();
+  });
+  it("dup_10_keep_none_warning_and_dialog_copy", async () => {
+    const p = port({
+      find: vi.fn(async () => result([group([
+        entry("a", { starred: true, inCollections: 1 }),
+        entry("b", { inCollections: 2 }),
+      ])])),
+    });
+    renderView(p);
+    expect(await screen.findByText("多份受保护，请手动选择")).toBeVisible();
+
+    const boxes = screen.getAllByRole("checkbox", { name: /^移到回收站：/ });
+    fireEvent.click(boxes[0]!);
+    fireEvent.click(boxes[1]!);
+
+    expect(screen.getByText("这组一份都不留")).toBeVisible();
+    expect(screen.queryByText("多份受保护，请手动选择")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "移到回收站" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("其中 1 组一份都不留。")).toBeVisible();
+    expect(within(dialog).queryByText(zhCN.duplicates.cleanupMembershipNote)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "仅清理此组" }));
+    const singleDialog = await screen.findByRole("dialog");
+    expect(within(singleDialog).getByText("其中 1 组一份都不留。")).toBeVisible();
+    expect(within(singleDialog).queryByText(zhCN.duplicates.cleanupMembershipNote)).toBeNull();
+  });
+  it("dup_10_cleanup_without_a_kept_copy", async () => {
+    const p = port({
+      verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+        entryId,
+        exists: true,
+        trashed: false,
+        unverified: false,
+        contentHash: entryId === "changed" ? "other" : "hash",
+        sizeBytes: 2_000_000,
+      }))),
+    });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    const entries = [entry("a", { inCollections: 1 }), entry("b"), entry("changed")];
+    await act(async () => {
+      await hook.current.cleanup([group(entries)], new Set(), ["a", "b", "changed"]);
+    });
+
+    expect(p.verify).toHaveBeenCalledWith({ expectedSessionId: "session", entryIds: ["a", "b", "changed"] });
+    expect(p.entryMemberships).not.toHaveBeenCalled();
+    expect(p.listCollectionIds).not.toHaveBeenCalled();
+    expect(p.setMemberships).not.toHaveBeenCalled();
+    expect(p.moveToTrash).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["a", "b"] }));
+    expect(hook.current.notice?.succeeded).toEqual(["a", "b"]);
+    expect(hook.current.notice?.skipped).toEqual([
+      { key: "hash:2000000:none:changed", id: "changed", name: "changed", unverified: false },
+    ]);
+  });
+  it("dup_10_a_last_copy_that_failed_can_be_retried", async () => {
+    let refuse = true;
+    const p = port({
+      verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+        entryId, exists: true, trashed: false, unverified: false, contentHash: "hash", sizeBytes: 2_000_000,
+      }))),
+      moveToTrash: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+        entryId, name: entryId, outcome: entryId === "b" && refuse ? "failed" as const : "succeeded" as const,
+      }))),
+    });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group([entry("a"), entry("b")])], new Set(), ["a", "b"]); });
+    expect(hook.current.notice).toMatchObject({ succeeded: ["a"], failed: 1, retryIds: ["b"] });
+
+    refuse = false;
+    await act(async () => { await hook.current.cleanup([], new Set(), hook.current.notice!.retryIds); });
+    expect(hook.current.notice).toMatchObject({ succeeded: ["a", "b"], failed: 0, retryIds: [] });
+  });
+  it("dup_10_retry_leaves_kept_copies", async () => {
+    const p = port({
+      verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+        entryId,
+        exists: entryId !== "a",
+        trashed: false,
+        unverified: false,
+        contentHash: "hash",
+        sizeBytes: 2_000_000,
+      }))),
+    });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    const initial = [entry("a"), entry("b"), entry("c")];
+    await act(async () => {
+      await hook.current.cleanup([group(initial)], new Set(["a"]), ["b", "c"]);
+    });
+    expect(p.moveToTrash).not.toHaveBeenCalled();
+    expect(hook.current.notice?.retryIds).toEqual(["b", "c"]);
+
+    // After a new search, "a" is gone and "b" is now kept.
+    vi.mocked(p.verify).mockClear();
+    vi.mocked(p.moveToTrash).mockClear();
+    const afterSearch = [entry("b"), entry("c")];
+    await act(async () => {
+      await hook.current.cleanup([group(afterSearch)], new Set(["b"]), hook.current.notice!.retryIds);
+    });
+    expect(p.verify).toHaveBeenCalledWith({ expectedSessionId: "session", entryIds: ["b", "c"] });
+    expect(p.moveToTrash).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["c"] }));
+    expect(hook.current.notice?.succeeded).toEqual(["c"]);
+    expect(hook.current.notice?.failed).toBe(0);
+    expect(hook.current.notice?.retryIds).toEqual([]);
   });
   it("dup_10_view_group_box_and_left_out_rows", async () => {
     const entries = [entry("a"), entry("b"), entry("c"), entry("d")];
