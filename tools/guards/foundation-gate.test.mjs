@@ -2367,7 +2367,6 @@ test('lc126_gt3_staged_sync_command_fails_even_with_waiver', () => {
     'const SYNC_MEMORY_COMMANDS: &[&str] = &[',
     '    "capability_get",',
     '];',
-    'const SYNC_DUPLICATES_PENDING_ASYNC: &[&str] = &[];',
     '',
   ].join('\n');
   const dir = initHookRepo({ [backendRel]: baseBackend });
@@ -2398,15 +2397,11 @@ test('lc126_g4_shows_answer_and_g5_need_waiver_and_to_repair_never_grows', () =>
     'const SYNC_MEMORY_COMMANDS: &[&str] = &[',
     '    "capability_get",',
     '];',
-    'const SYNC_DUPLICATES_PENDING_ASYNC: &[&str] = &[',
-    '    "duplicates_find",',
-    '];',
     '',
   ].join('\n');
 
   assert.deepEqual(countUx01RegisterKinds(baseRegister), { showsAnswer: 1, toRepair: 1 });
   assert.deepEqual(parseSyncCommandList(baseBackend, 'SYNC_MEMORY_COMMANDS'), ['capability_get']);
-  assert.deepEqual(parseSyncCommandList(baseBackend, 'SYNC_DUPLICATES_PENDING_ASYNC'), ['duplicates_find']);
 
   const dir = initHookRepo({ [registerRel]: baseRegister, [backendRel]: baseBackend });
   try {
@@ -2438,6 +2433,28 @@ test('lc126_g4_shows_answer_and_g5_need_waiver_and_to_repair_never_grows', () =>
     assert.match(syncRefused.stdout + syncRefused.stderr, /WAIVER/);
     const syncWaived = gitCommit(dir, 'feat: add sync command\n\nGATE-WAIVER: user 2026-12-29 "ok"');
     assert.equal(syncWaived.status, 0, syncWaived.stdout + syncWaived.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('lc126_the_first_commit_sets_the_lists_and_the_next_one_cannot_grow_them', () => {
+  const registerRel = 'ui/tests/unit/guards/ux01-confirm-register.ts';
+  const backendRel = 'crates/desktop/tests/backend_foundation.rs';
+  const list = (...names) => `const SYNC_MEMORY_COMMANDS: &[&str] = &[${names.map((name) => `"${name}"`).join(', ')}];\n`;
+  const dir = initHookRepo({ [backendRel]: '// no list yet\n' });
+  try {
+    writeFixtureFile(dir, registerRel, 'export const R = [{ kind: "to-repair" }, { kind: "shows-answer" }];\n');
+    writeFixtureFile(dir, backendRel, list('capability_get'));
+    assert.equal(runGit(dir, 'add', registerRel, backendRel).status, 0);
+    const first = gitCommit(dir, 'test: bring the lists');
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+
+    writeFixtureFile(dir, backendRel, list('capability_get', 'another_one'));
+    assert.equal(runGit(dir, 'add', backendRel).status, 0);
+    const grown = gitCommit(dir, 'test: one more');
+    assert.notEqual(grown.status, 0, grown.stdout + grown.stderr);
+    assert.match(grown.stdout + grown.stderr, /WAIVER/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

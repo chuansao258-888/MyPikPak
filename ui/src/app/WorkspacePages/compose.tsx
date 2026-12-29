@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from "react";
 import type { WorkspacePagesProps } from "./props";
 import { WorkspacePagesContent } from "./content";
 import { areWorkspacePagesPropsEqual } from "./compare";
-import { loadArchive, loadBatchRename, loadCloudDownloads, loadCollections, loadHistory, loadScrape, loadShares, loadTransfers, loadTrash } from "./pageLoads";
+import { preloadSurfaces } from "./pageLoads";
 import { useCollectionSidebarDrop } from "../hooks/useCollectionSidebarDrop";
 import { usePagePrefetch } from "../hooks/usePagePrefetch";
 
@@ -48,26 +48,15 @@ export const WorkspacePages = memo(function WorkspacePages(props: WorkspacePages
   // PERF-R9-02: prefetch secondary chunks during idle time after first paint (skipped in test).
   useEffect(() => {
     if ((import.meta.env.MODE === "test" || import.meta.env.DEV) && new URLSearchParams(window.location.search).get("noPreload") === "1") return;
-    const prefetch = () => {
-      void loadCollections().catch(() => undefined);
-      void loadTrash().catch(() => undefined);
-      void loadHistory().catch(() => undefined);
-      void loadShares().catch(() => undefined);
-      void loadTransfers().catch(() => undefined);
-      void loadCloudDownloads().catch(() => undefined);
-      void loadScrape().catch(() => undefined);
-      void loadArchive().catch(() => undefined);
-      void loadBatchRename().catch(() => undefined);
-    };
     const ric = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof ric.requestIdleCallback === "function") {
-      const id = ric.requestIdleCallback(prefetch, { timeout: 2_000 });
+      const id = ric.requestIdleCallback(preloadSurfaces, { timeout: 2_000 });
       return () => ric.cancelIdleCallback?.(id);
     }
-    const timer = window.setTimeout(prefetch, 1_200);
+    const timer = window.setTimeout(preloadSurfaces, 1_200);
     return () => window.clearTimeout(timer);
   }, []);
 

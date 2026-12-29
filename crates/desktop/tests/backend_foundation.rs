@@ -3308,6 +3308,7 @@ const MUTATING_COMMANDS: &[&str] = &[
     "diagnostics_set_debug_logging",
     // duplicates
     "duplicates_find",
+    "duplicates_cancel",
     "duplicates_verify",
     "duplicates_keep_rules_get",
     "duplicates_keep_rules_set",
@@ -3658,11 +3659,6 @@ const SYNC_MEMORY_COMMANDS: &[&str] = &[
     "window_cancel_close",
 ];
 
-/// LC-126 G5 temporary list: `duplicates_find` and `duplicates_keep_rules_get`
-/// are still synchronous on this branch and become async in the `dupstop` lane.
-/// Remove this constant when `dupstop` joins.
-const SYNC_DUPLICATES_PENDING_ASYNC: &[&str] = &["duplicates_find", "duplicates_keep_rules_get"];
-
 struct StoreOrServiceCallProbe {
     hits: Vec<String>,
 }
@@ -3712,9 +3708,6 @@ fn analyze_sync_commands(files: &[(String, syn::File)]) -> Vec<String> {
             }
             let name = function.sig.ident.to_string();
             seen_sync.insert(name.clone());
-            if SYNC_DUPLICATES_PENDING_ASYNC.contains(&name.as_str()) {
-                continue;
-            }
             if !SYNC_MEMORY_COMMANDS.contains(&name.as_str()) {
                 errors.push(format!(
                     "synchronous #[tauri::command] {name} ({path}) is not allowed (LC-126 G5): make it async and use run_blocking/timed_command"
@@ -3731,13 +3724,10 @@ fn analyze_sync_commands(files: &[(String, syn::File)]) -> Vec<String> {
             }
         }
     }
-    for name in SYNC_MEMORY_COMMANDS
-        .iter()
-        .chain(SYNC_DUPLICATES_PENDING_ASYNC.iter())
-    {
+    for name in SYNC_MEMORY_COMMANDS {
         if !seen_sync.contains(*name) {
             errors.push(format!(
-                "stale sync command entry {name}: remove it from SYNC_MEMORY_COMMANDS / SYNC_DUPLICATES_PENDING_ASYNC"
+                "stale sync command entry {name}: remove it from SYNC_MEMORY_COMMANDS"
             ));
         }
     }

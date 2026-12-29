@@ -1,9 +1,6 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import type { CollectionsPort } from "../domain/collections";
-
-const CollectionPickerDialog = lazy(() =>
-  import("../features/collections").then((m) => ({ default: m.CollectionPickerDialog })),
-);
+import { CollectionPickerDialog } from "./WorkspacePages/pageLoads";
 
 interface CollectionPickerHostProps {
   port: CollectionsPort;

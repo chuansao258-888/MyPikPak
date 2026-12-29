@@ -48,7 +48,8 @@ export interface DuplicateVerification {
 }
 
 export interface DuplicatesPort {
-  find(input: { expectedSessionId: string; scope: DuplicateScope; categories?: DuplicateCategory[]; minSizeBytes: number }): Promise<DuplicatesResult>;
+  find(input: { expectedSessionId: string; searchId?: string; scope: DuplicateScope; categories?: DuplicateCategory[]; minSizeBytes: number }): Promise<DuplicatesResult>;
+  cancel?(input: { expectedSessionId: string; searchId: string }): Promise<null>;
   verify(input: { expectedSessionId: string; entryIds: string[] }): Promise<DuplicateVerification[]>;
   keepRules(input: { expectedSessionId: string }): Promise<KeepRule[]>;
   setKeepRules(input: { expectedSessionId: string; rules: KeepRule[] }): Promise<KeepRule[]>;

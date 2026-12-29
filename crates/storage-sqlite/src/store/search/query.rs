@@ -10,7 +10,7 @@ use super::{
     rows::{ROW_COLUMNS, filter_clause, kind_from, newest_first_key, storage_error},
 };
 
-pub(super) fn selected_generation(
+pub(in crate::store) fn selected_generation(
     conn: &rusqlite::Connection,
     account: &str,
 ) -> Result<Option<i64>, DomainError> {

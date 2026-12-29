@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use mypikpak_core::duplicates::DuplicatesStore;
+use mypikpak_core::duplicates::{CancelFlag, DuplicatesStore};
 use mypikpak_domain::{
     drive::EntryId,
     duplicates::{
@@ -9,14 +9,50 @@ use mypikpak_domain::{
     },
     error::DomainError,
 };
-use rusqlite::{OptionalExtension, params, params_from_iter, types::Value};
+use rusqlite::{ErrorCode, params, params_from_iter, types::Value};
 
-use super::search::labels::resolve_location_labels;
+use super::search::{labels::resolve_location_labels, selected_generation};
 
 use super::SqliteTransferStore;
 
+const PROGRESS_HANDLER_STEPS: std::ffi::c_int = 1000;
+
 fn storage_error() -> DomainError {
     DomainError::StorageFailed
+}
+
+fn map_sql_error(error: rusqlite::Error, cancel: &CancelFlag) -> DomainError {
+    if cancel.is_cancelled() {
+        return DomainError::Cancelled;
+    }
+    if matches!(
+        error,
+        rusqlite::Error::SqliteFailure(ref err, _) if err.code == ErrorCode::OperationInterrupted
+    ) {
+        return DomainError::Cancelled;
+    }
+    storage_error()
+}
+
+fn with_progress_handler<T>(
+    conn: &mut rusqlite::Connection,
+    cancel: &CancelFlag,
+    body: impl FnOnce(&rusqlite::Connection) -> Result<T, DomainError>,
+) -> Result<T, DomainError> {
+    struct Guard<'a>(&'a mut rusqlite::Connection);
+    impl Drop for Guard<'_> {
+        fn drop(&mut self) {
+            let _ = self.0.progress_handler(0, Option::<fn() -> bool>::None);
+        }
+    }
+    let handler_cancel = cancel.clone();
+    conn.progress_handler(
+        PROGRESS_HANDLER_STEPS,
+        Some(move || handler_cancel.is_cancelled()),
+    )
+    .map_err(|error| map_sql_error(error, cancel))?;
+    let guard = Guard(conn);
+    body(guard.0)
 }
 
 const DUPLICATE_FOLDER_WALK_SQL: &str = "WITH RECURSIVE chain(id,parent_id) AS (
@@ -56,20 +92,27 @@ impl SqliteTransferStore {
         &self,
         account: &str,
         query: &DuplicateQuery,
+        cancel: &CancelFlag,
     ) -> Result<DuplicateResult, DomainError> {
+        if cancel.is_cancelled() {
+            return Err(DomainError::Cancelled);
+        }
         let account = account.to_owned();
         let query = query.clone();
-        self.call_search_read(move |conn| {
-            let generation: Option<i64> = conn
-                .query_row(
-                    "SELECT generation FROM search_index_generations
-                     WHERE account_scope=?1 AND state IN ('active','building')
-                     ORDER BY CASE state WHEN 'active' THEN 0 ELSE 1 END, generation DESC LIMIT 1",
-                    params![account],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(|_| storage_error())?;
+        let cancel = cancel.clone();
+        self.dispatch(super::StoreLane::Read, move |conn| {
+                Ok(with_progress_handler(conn, &cancel, |conn| {
+                    if cancel.is_cancelled() {
+                        return Err(DomainError::Cancelled);
+                    }
+
+                    let generation = selected_generation(conn, &account).map_err(|error| {
+                        if cancel.is_cancelled() {
+                            DomainError::Cancelled
+                        } else {
+                            error
+                        }
+                    })?;
             let Some(generation) = generation else {
                 return Ok(DuplicateResult {
                     generation: None,
@@ -90,7 +133,7 @@ impl SqliteTransferStore {
                     params![account, generation],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
-                .map_err(|_| storage_error())?;
+                .map_err(|error| map_sql_error(error, &cancel))?;
             let building: bool = conn
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM search_index_generations
@@ -98,7 +141,7 @@ impl SqliteTransferStore {
                     params![account],
                     |row| row.get(0),
                 )
-                .map_err(|_| storage_error())?;
+                .map_err(|error| map_sql_error(error, &cancel))?;
 
             let mut values = vec![Value::Text(account.clone()), Value::Integer(generation)];
             let mut cte = "WITH".to_owned();
@@ -199,19 +242,27 @@ impl SqliteTransferStore {
                    {scope_filter}{category_filter}
                  ORDER BY g.content_hash, g.size_bytes"
             );
-            let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
+            let mut statement = conn
+                .prepare(&sql)
+                .map_err(|error| map_sql_error(error, &cancel))?;
             let mut rows = statement
                 .query(params_from_iter(values.iter()))
-                .map_err(|_| storage_error())?;
+                .map_err(|error| map_sql_error(error, &cancel))?;
             let mut result_groups: Vec<DuplicateGroup> = Vec::new();
-            while let Some(row) = rows.next().map_err(|_| storage_error())? {
+            while let Some(row) = rows.next().map_err(|error| map_sql_error(error, &cancel))? {
                 let hash = row
                     .get_ref(3)
-                    .map_err(|_| storage_error())?
+                    .map_err(|error| map_sql_error(error, &cancel))?
                     .as_str()
-                    .map_err(|_| storage_error())?;
-                let size_bytes = row.get::<_, i64>(4).map_err(|_| storage_error())?.max(0) as u64;
-                let entries_count = row.get::<_, i64>(5).map_err(|_| storage_error())?.max(0) as usize;
+                    .map_err(|error| map_sql_error(error.into(), &cancel))?;
+                let size_bytes = row
+                    .get::<_, i64>(4)
+                    .map_err(|error| map_sql_error(error, &cancel))?
+                    .max(0) as u64;
+                let entries_count = row
+                    .get::<_, i64>(5)
+                    .map_err(|error| map_sql_error(error, &cancel))?
+                    .max(0) as usize;
                 if result_groups.last().is_none_or(|group| {
                     group.content_hash != hash || group.size_bytes != size_bytes
                 }) {
@@ -221,31 +272,38 @@ impl SqliteTransferStore {
                         entries: Vec::with_capacity(entries_count),
                     });
                 }
-                let parent_id: Option<String> = row.get(1).map_err(|_| storage_error())?;
+                let parent_id: Option<String> = row
+                    .get(1)
+                    .map_err(|error| map_sql_error(error, &cancel))?;
                 let Some(group) = result_groups.last_mut() else {
                     return Err(storage_error());
                 };
                 group.entries.push(
                     DuplicateEntry {
-                        id: EntryId(row.get(0).map_err(|_| storage_error())?),
+                        id: EntryId(row.get(0).map_err(|error| map_sql_error(error, &cancel))?),
                         parent_id: parent_id.map(EntryId),
-                        name: row.get(2).map_err(|_| storage_error())?,
+                        name: row.get(2).map_err(|error| map_sql_error(error, &cancel))?,
                         parent_path: String::new(),
-                        modified_at_ms: row.get(6).map_err(|_| storage_error())?,
-                        created_at_ms: row.get(7).map_err(|_| storage_error())?,
-                        starred: row.get::<_, i64>(8).map_err(|_| storage_error())? != 0,
-                        in_collections: row.get::<_, i64>(9).map_err(|_| storage_error())?.max(0) as u32,
+                        modified_at_ms: row.get(6).map_err(|error| map_sql_error(error, &cancel))?,
+                        created_at_ms: row.get(7).map_err(|error| map_sql_error(error, &cancel))?,
+                        starred: row.get::<_, i64>(8).map_err(|error| map_sql_error(error, &cancel))? != 0,
+                        in_collections: row.get::<_, i64>(9).map_err(|error| map_sql_error(error, &cancel))?.max(0) as u32,
                     },
                 );
             }
             drop(rows);
             drop(statement);
 
+            if cancel.is_cancelled() {
+                return Err(DomainError::Cancelled);
+            }
+
             let parent_ids = result_groups
                 .iter()
                 .flat_map(|group| group.entries.iter().map(|entry| entry.parent_id.as_ref().map(|id| id.0.clone())))
                 .collect::<Vec<_>>();
-            let labels = resolve_location_labels(conn, &account, generation, &parent_ids)?;
+            let labels = resolve_location_labels(conn, &account, generation, &parent_ids)
+                .map_err(|error| if cancel.is_cancelled() { DomainError::Cancelled } else { error })?;
             let mut labels = labels.into_iter();
             for entry in result_groups.iter_mut().flat_map(|group| &mut group.entries) {
                 let Some((label, _)) = labels.next() else {
@@ -272,7 +330,11 @@ impl SqliteTransferStore {
                 &account,
                 generation,
                 &folder_parents,
+                &cancel,
             )?;
+            if cancel.is_cancelled() {
+                return Err(DomainError::Cancelled);
+            }
 
             for group in &mut result_groups {
                 group.entries.sort_by(|left, right| {
@@ -295,7 +357,9 @@ impl SqliteTransferStore {
                 groups: result_groups,
                 folders,
             })
-        })
+                }))
+            })
+            .map_err(|_| storage_error())?
     }
 }
 
@@ -304,6 +368,7 @@ fn load_duplicate_folders(
     account: &str,
     generation: i64,
     parent_ids: &[String],
+    cancel: &CancelFlag,
 ) -> Result<Vec<DuplicateFolder>, DomainError> {
     if parent_ids.is_empty() {
         return Ok(Vec::new());
@@ -311,27 +376,36 @@ fn load_duplicate_folders(
     let encoded_parents = json_array(parent_ids.iter().map(String::as_str));
     let mut statement = conn
         .prepare(DUPLICATE_FOLDER_WALK_SQL)
-        .map_err(|_| storage_error())?;
+        .map_err(|error| map_sql_error(error, cancel))?;
     let mut rows = statement
         .query(params![account, generation, encoded_parents])
-        .map_err(|_| storage_error())?;
+        .map_err(|error| map_sql_error(error, cancel))?;
     let mut folders = Vec::new();
     let mut indexes = HashMap::new();
-    while let Some(row) = rows.next().map_err(|_| storage_error())? {
-        let id = row.get::<_, String>(0).map_err(|_| storage_error())?;
+    while let Some(row) = rows.next().map_err(|error| map_sql_error(error, cancel))? {
+        let id = row
+            .get::<_, String>(0)
+            .map_err(|error| map_sql_error(error, cancel))?;
         indexes.insert(id.clone(), folders.len());
         folders.push(DuplicateFolder {
             id: EntryId(id),
             parent_id: row
                 .get::<_, Option<String>>(1)
-                .map_err(|_| storage_error())?
+                .map_err(|error| map_sql_error(error, cancel))?
                 .map(EntryId),
-            is_work: row.get::<_, i64>(2).map_err(|_| storage_error())? != 0,
+            is_work: row
+                .get::<_, i64>(2)
+                .map_err(|error| map_sql_error(error, cancel))?
+                != 0,
             single_file: false,
         });
     }
     drop(rows);
     drop(statement);
+
+    if cancel.is_cancelled() {
+        return Err(DomainError::Cancelled);
+    }
 
     let folder_ids = folders
         .iter()
@@ -340,13 +414,18 @@ fn load_duplicate_folders(
     let encoded_folders = json_array(folder_ids.iter().copied());
     let mut statement = conn
         .prepare(DUPLICATE_FOLDER_SINGLE_SQL)
-        .map_err(|_| storage_error())?;
+        .map_err(|error| map_sql_error(error, cancel))?;
     let mut rows = statement
         .query(params![account, generation, encoded_folders])
-        .map_err(|_| storage_error())?;
-    while let Some(row) = rows.next().map_err(|_| storage_error())? {
-        let id = row.get::<_, String>(0).map_err(|_| storage_error())?;
-        let single_file = row.get::<_, i64>(1).map_err(|_| storage_error())? != 0;
+        .map_err(|error| map_sql_error(error, cancel))?;
+    while let Some(row) = rows.next().map_err(|error| map_sql_error(error, cancel))? {
+        let id = row
+            .get::<_, String>(0)
+            .map_err(|error| map_sql_error(error, cancel))?;
+        let single_file = row
+            .get::<_, i64>(1)
+            .map_err(|error| map_sql_error(error, cancel))?
+            != 0;
         if let Some(index) = indexes.get(&id) {
             folders[*index].single_file = single_file;
         }
@@ -359,8 +438,9 @@ impl DuplicatesStore for SqliteTransferStore {
         &self,
         account: &str,
         query: &DuplicateQuery,
+        cancel: &CancelFlag,
     ) -> Result<DuplicateResult, DomainError> {
-        self.store_duplicates(account, query)
+        self.store_duplicates(account, query, cancel)
     }
 }
 

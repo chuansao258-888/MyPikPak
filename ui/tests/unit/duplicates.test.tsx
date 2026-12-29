@@ -510,4 +510,126 @@ describe("duplicates FB-18 compact filters and W1D-R5 row action", () => {
       restore();
     }
   });
+
+  it("lc123_stop_acts_in_same_frame_and_ignores_late_answer", async () => {
+    let resolveFind!: (value: Awaited<ReturnType<DuplicatesPort["find"]>>) => void;
+    const cancel = vi.fn(async () => null);
+    const find = vi.fn(() => new Promise<Awaited<ReturnType<DuplicatesPort["find"]>>>((resolve) => {
+      resolveFind = resolve;
+    }));
+    renderView(port({ find, cancel }));
+
+    expect(screen.getByText("正在查找重复文件…")).toBeVisible();
+    const stopButton = screen.getByRole("button", { name: /^停止$/ });
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ searchId: expect.any(String) }));
+    const sentSearchId = (find.mock.calls[0] as unknown as [{ searchId: string }])[0].searchId;
+
+    fireEvent.click(stopButton);
+    expect(screen.getByText("已停止查找")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^重新查找$/ })).toBeVisible();
+    expect(screen.queryByText("查找重复文件失败")).toBeNull();
+    expect(cancel).toHaveBeenCalledWith({ expectedSessionId: "session", searchId: sentSearchId });
+
+    // A late answer after stopping must be ignored.
+    await act(async () => {
+      resolveFind(result());
+      await Promise.resolve();
+    });
+    expect(screen.getByText("已停止查找")).toBeVisible();
+    expect(screen.queryByText("remove")).toBeNull();
+  });
+
+  it("lc123_a_page_opened_again_never_reuses_a_search_id", async () => {
+    const find = vi.fn((_input: Parameters<DuplicatesPort["find"]>[0]) => Promise.resolve(result([group([entry("keep", { starred: true }), entry("copy")])])));
+    const first = renderView(port({ find, cancel: vi.fn(async () => null) }));
+    expect(await screen.findByText("copy")).toBeVisible();
+    first.unmount();
+    renderView(port({ find, cancel: vi.fn(async () => null) }));
+    expect(await screen.findByText("copy")).toBeVisible();
+    const ids = find.mock.calls.map(([input]) => input.searchId);
+    expect(ids.length).toBeGreaterThan(1);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("lc123_stop_over_an_empty_result_does_not_leave_an_empty_page", async () => {
+    let call = 0;
+    const find = vi.fn(() => (++call === 1 ? Promise.resolve(result([])) : new Promise<Awaited<ReturnType<DuplicatesPort["find"]>>>(() => undefined)));
+    renderView(port({ find, cancel: vi.fn(async () => null) }));
+    expect(await screen.findByText("没有找到重复文件")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "重新扫描" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^停止查找$/ }));
+    expect(screen.getByText("没有找到重复文件")).toBeVisible();
+  });
+
+  it("lc123_stop_with_existing_result_keeps_result_and_switches_button", async () => {
+    let call = 0;
+    let resolveSecond!: (value: Awaited<ReturnType<DuplicatesPort["find"]>>) => void;
+    const cancel = vi.fn(async () => null);
+    const find = vi.fn(() => {
+      call += 1;
+      if (call === 1) return Promise.resolve(result([group([entry("keep", { starred: true }), entry("first-remove")])]));
+      return new Promise<Awaited<ReturnType<DuplicatesPort["find"]>>>((resolve) => {
+        resolveSecond = resolve;
+      });
+    });
+    renderView(port({ find, cancel }));
+    expect(await screen.findByText("first-remove")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "重新扫描" }));
+    const stopButton = await screen.findByRole("button", { name: /^停止查找$/ });
+    expect(stopButton).toBeVisible();
+    // Existing result remains visible and usable while searching.
+    expect(screen.getByText("first-remove")).toBeVisible();
+
+    fireEvent.click(stopButton);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("first-remove")).toBeVisible();
+    expect(screen.queryByText("查找重复文件失败")).toBeNull();
+    expect(screen.queryByText("已停止查找")).toBeNull();
+
+    await act(async () => {
+      resolveSecond(result([group([entry("keep", { starred: true }), entry("late-remove")])]));
+      await Promise.resolve();
+    });
+    expect(screen.getByText("first-remove")).toBeVisible();
+    expect(screen.queryByText("late-remove")).toBeNull();
+  });
+
+  it("lc123_cancelled_error_is_never_shown_as_error", async () => {
+    const find = vi.fn(async () => {
+      throw { code: "cancelled", messageKey: "auth.cancelled", retry: "none" };
+    });
+    renderView(port({ find }));
+
+    expect(await screen.findByText("已停止查找")).toBeVisible();
+    expect(screen.queryByText("查找重复文件失败")).toBeNull();
+    expect(screen.getByRole("button", { name: /^重新查找$/ })).toBeVisible();
+  });
+
+  it("lc123_unmount_and_session_change_cancel_but_hidden_does_not", async () => {
+    const cancel = vi.fn(async () => null);
+    const find = vi.fn(() => new Promise<Awaited<ReturnType<DuplicatesPort["find"]>>>(() => {}));
+    const p = port({ find, cancel });
+
+    const rendered = renderView(p, { active: true });
+    expect(find).toHaveBeenCalledTimes(1);
+    const firstId = (find.mock.calls[0] as unknown as [{ searchId: string }])[0].searchId;
+
+    // Hiding the kept-alive page must NOT cancel.
+    rendered.rerender(
+      <DuplicatesView port={p} drivePort={{} as React.ComponentProps<typeof DuplicatesView>["drivePort"]} sessionId="session" scope={{ kind: "all" }} active={false} onBack={vi.fn()} onContentRevision={vi.fn()} />,
+    );
+    expect(cancel).not.toHaveBeenCalled();
+
+    // Switching session cancels the old session's search.
+    rendered.rerender(
+      <DuplicatesView port={p} drivePort={{} as React.ComponentProps<typeof DuplicatesView>["drivePort"]} sessionId="session-2" scope={{ kind: "all" }} active={false} onBack={vi.fn()} onContentRevision={vi.fn()} />,
+    );
+    expect(cancel).toHaveBeenCalledWith({ expectedSessionId: "session", searchId: firstId });
+    const secondId = (find.mock.calls[1] as unknown as [{ searchId: string }])[0].searchId;
+
+    // Unmounting cancels the running search.
+    rendered.unmount();
+    expect(cancel).toHaveBeenCalledWith({ expectedSessionId: "session-2", searchId: secondId });
+  });
 });

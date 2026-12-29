@@ -5,7 +5,11 @@ import { commands } from "./commands";
 export function createDuplicatesAdapter(): { duplicatesPort: DuplicatesPort } {
   return {
     duplicatesPort: {
-      find: (input) => callIpc("duplicates_find", () => commands.duplicatesFind(input)),
+      find: (input) => callIpc("duplicates_find", () => commands.duplicatesFind({
+        ...input,
+        searchId: input.searchId ?? "",
+      })),
+      cancel: (input) => callIpc("duplicates_cancel", () => commands.duplicatesCancel(input)),
       verify: (input) => callIpc("duplicates_verify", () => commands.duplicatesVerify(input)),
       keepRules: (input) => callIpc("duplicates_keep_rules_get", () => commands.duplicatesKeepRulesGet(input)),
       setKeepRules: (input) => callIpc("duplicates_keep_rules_set", () => commands.duplicatesKeepRulesSet(input)),

@@ -2364,10 +2364,7 @@ function findUx01SyncCommandViolations(root, entries) {
   if (rustEntries.length === 0) return [];
   const backendText =
     indexContent(root, BACKEND_FOUNDATION_REL) ?? headContent(root, BACKEND_FOUNDATION_REL) ?? '';
-  const allowedNames = new Set([
-    ...parseSyncCommandList(backendText, 'SYNC_MEMORY_COMMANDS'),
-    ...parseSyncCommandList(backendText, 'SYNC_DUPLICATES_PENDING_ASYNC'),
-  ]);
+  const allowedNames = new Set(parseSyncCommandList(backendText, 'SYNC_MEMORY_COMMANDS'));
   const findings = [];
   for (const entry of rustEntries) {
     const content = indexContent(root, entry.path);
@@ -2376,7 +2373,7 @@ function findUx01SyncCommandViolations(root, entries) {
       findings.push({
         rule: 'LC-126',
         file: entry.path,
-        message: `synchronous command "${name}" is not in SYNC_MEMORY_COMMANDS or SYNC_DUPLICATES_PENDING_ASYNC`,
+        message: `synchronous command "${name}" is not in SYNC_MEMORY_COMMANDS`,
         fix: 'make the command async and use run_blocking/timed_command',
         always: true,
         waivable: false,
@@ -2428,7 +2425,7 @@ function findBaselineIncreases(root, entries) {
     if (rel === BACKEND_FOUNDATION_REL && entry.status !== 'D') {
       const oldText = headContent(root, entry.oldPath || rel);
       const newText = indexContent(root, rel);
-      for (const constName of ['SYNC_MEMORY_COMMANDS', 'SYNC_DUPLICATES_PENDING_ASYNC']) {
+      for (const constName of ['SYNC_MEMORY_COMMANDS']) {
         if (oldText?.includes(`const ${constName}`) && entryListHasIncrease(parseSyncCommandList(oldText, constName), parseSyncCommandList(newText, constName))) {
           increases.push(`${rel}#${constName}`);
         }

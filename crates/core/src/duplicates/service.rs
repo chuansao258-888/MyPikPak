@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{Arc, Mutex},
+};
 
 use mypikpak_domain::{
     drive::EntryId,
@@ -9,11 +12,75 @@ use mypikpak_domain::{
 
 use crate::{
     drive::DriveRemote,
-    duplicates::{DuplicatesStore, validate_keep_rules},
+    duplicates::{CancelFlag, DuplicatesStore, validate_keep_rules},
     session::SessionService,
 };
 
-use crate::limits::VERIFY_BATCH_SIZE;
+use crate::limits::{DUPLICATE_PENDING_CANCELS_MAX, VERIFY_BATCH_SIZE};
+
+struct ActiveSearch {
+    search_id: String,
+    flag: CancelFlag,
+    token: u64,
+}
+
+#[derive(Default)]
+struct RunningSearches {
+    next_token: u64,
+    by_session: HashMap<String, ActiveSearch>,
+    pending_cancels: VecDeque<(String, String)>,
+}
+
+impl RunningSearches {
+    fn take_pending_cancel(&mut self, session_id: &str, search_id: &str) -> bool {
+        if let Some(index) = self
+            .pending_cancels
+            .iter()
+            .position(|(session, id)| session == session_id && id == search_id)
+        {
+            self.pending_cancels.remove(index);
+            return true;
+        }
+        false
+    }
+
+    fn record_pending_cancel(&mut self, session_id: &str, search_id: &str) {
+        if self
+            .pending_cancels
+            .iter()
+            .any(|(session, id)| session == session_id && id == search_id)
+        {
+            return;
+        }
+        if self.pending_cancels.len() >= DUPLICATE_PENDING_CANCELS_MAX {
+            self.pending_cancels.pop_front();
+        }
+        self.pending_cancels
+            .push_back((session_id.to_owned(), search_id.to_owned()));
+    }
+}
+
+struct ActiveSearchGuard<'a> {
+    running: &'a Mutex<RunningSearches>,
+    session_id: String,
+    token: u64,
+}
+
+impl Drop for ActiveSearchGuard<'_> {
+    fn drop(&mut self) {
+        let mut state = self
+            .running
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if state
+            .by_session
+            .get(&self.session_id)
+            .is_some_and(|active| active.token == self.token)
+        {
+            state.by_session.remove(&self.session_id);
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuplicateVerification {
@@ -69,6 +136,7 @@ pub struct DuplicatesService {
     session: Arc<SessionService>,
     store: Arc<dyn DuplicatesStore>,
     remote: Arc<dyn DriveRemote>,
+    running: Mutex<RunningSearches>,
 }
 
 impl DuplicatesService {
@@ -81,12 +149,14 @@ impl DuplicatesService {
             session,
             store,
             remote,
+            running: Mutex::new(RunningSearches::default()),
         }
     }
 
     pub fn find(
         &self,
         expected_session_id: &str,
+        search_id: &str,
         query: &DuplicateQuery,
     ) -> Result<DuplicateResult, DomainError> {
         let (epoch, account) =
@@ -94,9 +164,68 @@ impl DuplicatesService {
                 .with_committed_account(expected_session_id, None, |epoch, account| {
                     Ok((epoch, account.clone()))
                 })?;
-        let result = self.store.duplicates(account.as_ref(), query)?;
+        let (flag, token, replaced) = {
+            let mut state = self
+                .running
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if !search_id.is_empty() && state.take_pending_cancel(expected_session_id, search_id) {
+                return Err(DomainError::Cancelled);
+            }
+            state.next_token += 1;
+            let token = state.next_token;
+            let flag = CancelFlag::new();
+            let replaced = state.by_session.insert(
+                expected_session_id.to_owned(),
+                ActiveSearch {
+                    search_id: search_id.to_owned(),
+                    flag: flag.clone(),
+                    token,
+                },
+            );
+            (flag, token, replaced)
+        };
+        if let Some(previous) = replaced {
+            previous.flag.cancel();
+        }
+        let _guard = ActiveSearchGuard {
+            running: &self.running,
+            session_id: expected_session_id.to_owned(),
+            token,
+        };
+        let result = self.store.duplicates(account.as_ref(), query, &flag)?;
+        if flag.is_cancelled() {
+            return Err(DomainError::Cancelled);
+        }
         self.ensure_live(expected_session_id, epoch, &account)?;
         Ok(result)
+    }
+
+    pub fn cancel(&self, expected_session_id: &str, search_id: &str) -> Result<(), DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, None, |_, _| Ok(()))?;
+        if search_id.is_empty() {
+            return Ok(());
+        }
+        let to_cancel = {
+            let mut state = self
+                .running
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if let Some(active) = state.by_session.get(expected_session_id)
+                && active.search_id == search_id
+            {
+                Some(active.flag.clone())
+            } else {
+                // Keep the id briefly in case the cancel arrived before `find` registered.
+                state.record_pending_cancel(expected_session_id, search_id);
+                None
+            }
+        };
+        if let Some(flag) = to_cancel {
+            flag.cancel();
+        }
+        Ok(())
     }
 
     pub fn keep_rules(&self, expected_session_id: &str) -> Result<Vec<KeepRule>, DomainError> {
@@ -221,7 +350,12 @@ mod tests {
     }
 
     impl DuplicatesStore for EmptyDuplicatesStore {
-        fn duplicates(&self, _: &str, _: &DuplicateQuery) -> Result<DuplicateResult, DomainError> {
+        fn duplicates(
+            &self,
+            _: &str,
+            _: &DuplicateQuery,
+            _: &CancelFlag,
+        ) -> Result<DuplicateResult, DomainError> {
             Ok(DuplicateResult {
                 generation: None,
                 coverage: Default::default(),
@@ -255,7 +389,12 @@ mod tests {
     }
 
     impl DuplicatesStore for RecordingRulesStore {
-        fn duplicates(&self, _: &str, _: &DuplicateQuery) -> Result<DuplicateResult, DomainError> {
+        fn duplicates(
+            &self,
+            _: &str,
+            _: &DuplicateQuery,
+            _: &CancelFlag,
+        ) -> Result<DuplicateResult, DomainError> {
             Ok(DuplicateResult {
                 generation: None,
                 coverage: Default::default(),
@@ -263,6 +402,214 @@ mod tests {
                 folders: Vec::new(),
             })
         }
+    }
+
+    struct BlockingDuplicatesStore {
+        started: std::sync::mpsc::Sender<CancelFlag>,
+        release: Mutex<std::sync::mpsc::Receiver<()>>,
+        calls: AtomicUsize,
+    }
+
+    impl crate::duplicates::DuplicateRulesStore for BlockingDuplicatesStore {
+        fn keep_rules(&self, _: &str) -> Result<Vec<KeepRule>, DomainError> {
+            Ok(mypikpak_domain::duplicates::default_keep_rules())
+        }
+
+        fn set_keep_rules(&self, _: &str, _: &[KeepRule]) -> Result<(), DomainError> {
+            Ok(())
+        }
+    }
+
+    impl DuplicatesStore for BlockingDuplicatesStore {
+        fn duplicates(
+            &self,
+            _: &str,
+            _: &DuplicateQuery,
+            cancel: &CancelFlag,
+        ) -> Result<DuplicateResult, DomainError> {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst);
+            if call == 0 {
+                let _ = self.started.send(cancel.clone());
+                let _ = self
+                    .release
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5));
+            }
+            if cancel.is_cancelled() {
+                return Err(DomainError::Cancelled);
+            }
+            Ok(DuplicateResult {
+                generation: None,
+                coverage: Default::default(),
+                groups: Vec::new(),
+                folders: Vec::new(),
+            })
+        }
+    }
+
+    fn all_query() -> DuplicateQuery {
+        DuplicateQuery {
+            scope: mypikpak_domain::duplicates::DuplicateScope::All,
+            categories: Vec::new(),
+            min_size_bytes: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn lc123_newer_search_ends_the_older_one() {
+        let (session, session_id, _) = authenticated_session().await;
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let store = Arc::new(BlockingDuplicatesStore {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+            calls: AtomicUsize::new(0),
+        });
+        let service = Arc::new(DuplicatesService::new(
+            session,
+            store,
+            Arc::new(EntryLookupRemote {
+                failing: String::new(),
+                entries: HashMap::new(),
+            }),
+        ));
+        let first_service = service.clone();
+        let first_session = session_id.clone();
+        let first =
+            std::thread::spawn(move || first_service.find(&first_session, "s-1", &all_query()));
+        let first_flag = started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!first_flag.is_cancelled());
+
+        let second = service.find(&session_id, "s-2", &all_query());
+        assert!(second.is_ok());
+        assert!(first_flag.is_cancelled());
+
+        let _ = release_tx.send(());
+        assert_eq!(first.join().unwrap(), Err(DomainError::Cancelled));
+    }
+
+    #[tokio::test]
+    async fn lc123_cancel_with_foreign_or_old_id_does_nothing() {
+        let (session, session_id, _) = authenticated_session().await;
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let store = Arc::new(BlockingDuplicatesStore {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+            calls: AtomicUsize::new(0),
+        });
+        let service = Arc::new(DuplicatesService::new(
+            session,
+            store,
+            Arc::new(EntryLookupRemote {
+                failing: String::new(),
+                entries: HashMap::new(),
+            }),
+        ));
+        let first_service = service.clone();
+        let first_session = session_id.clone();
+        let first =
+            std::thread::spawn(move || first_service.find(&first_session, "s-live", &all_query()));
+        let live_flag = started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        service.cancel(&session_id, "s-foreign").unwrap();
+        service.cancel(&session_id, "s-old").unwrap();
+        assert!(!live_flag.is_cancelled());
+
+        let _ = release_tx.send(());
+        assert!(first.join().unwrap().is_ok());
+    }
+
+    #[tokio::test]
+    async fn lc123_cancel_stops_running_search() {
+        let (session, session_id, _) = authenticated_session().await;
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let store = Arc::new(BlockingDuplicatesStore {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+            calls: AtomicUsize::new(0),
+        });
+        let service = Arc::new(DuplicatesService::new(
+            session,
+            store,
+            Arc::new(EntryLookupRemote {
+                failing: String::new(),
+                entries: HashMap::new(),
+            }),
+        ));
+        let first_service = service.clone();
+        let first_session = session_id.clone();
+        let first =
+            std::thread::spawn(move || first_service.find(&first_session, "s-stop", &all_query()));
+        let flag = started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        service.cancel(&session_id, "s-stop").unwrap();
+        assert!(flag.is_cancelled());
+
+        let _ = release_tx.send(());
+        assert_eq!(first.join().unwrap(), Err(DomainError::Cancelled));
+    }
+
+    #[tokio::test]
+    async fn lc123_cancel_before_start_ends_the_search() {
+        let (session, session_id, _) = authenticated_session().await;
+        let (started_tx, _started_rx) = std::sync::mpsc::channel();
+        let (_release_tx, release_rx) = std::sync::mpsc::channel();
+        let store = Arc::new(BlockingDuplicatesStore {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+            calls: AtomicUsize::new(0),
+        });
+        let service = DuplicatesService::new(
+            session,
+            store.clone(),
+            Arc::new(EntryLookupRemote {
+                failing: String::new(),
+                entries: HashMap::new(),
+            }),
+        );
+        service.cancel(&session_id, "s-early").unwrap();
+        assert_eq!(
+            service.find(&session_id, "s-early", &all_query()),
+            Err(DomainError::Cancelled)
+        );
+        assert_eq!(store.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn lc123_cancel_fences_session() {
+        let (session, session_id, _) = authenticated_session().await;
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let store = Arc::new(BlockingDuplicatesStore {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+            calls: AtomicUsize::new(0),
+        });
+        let service = Arc::new(DuplicatesService::new(
+            session,
+            store,
+            Arc::new(EntryLookupRemote {
+                failing: String::new(),
+                entries: HashMap::new(),
+            }),
+        ));
+        let first_service = service.clone();
+        let first_session = session_id.clone();
+        let first =
+            std::thread::spawn(move || first_service.find(&first_session, "s-1", &all_query()));
+        let flag = started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        assert_eq!(
+            service.cancel("stale", "s-1"),
+            Err(DomainError::SessionChanged)
+        );
+        assert!(!flag.is_cancelled());
+
+        let _ = release_tx.send(());
+        assert!(first.join().unwrap().is_ok());
     }
 
     struct EntryLookupRemote {

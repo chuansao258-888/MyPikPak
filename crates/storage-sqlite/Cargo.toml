@@ -6,7 +6,7 @@ edition.workspace = true
 [dependencies]
 mypikpak-domain.workspace = true
 mypikpak-core.workspace = true
-rusqlite = { version = "=0.43.0", features = ["bundled", "collation"] }
+rusqlite = { version = "=0.43.0", features = ["bundled", "collation", "hooks"] }
 
 [dev-dependencies]
 rusqlite = { version = "=0.43.0", features = ["trace"] }

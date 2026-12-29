@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Button, Dialog, FolderPickerDialog } from "../components";
 import { UploadConflictDialog } from "../features/uploads";
 import type { CloudPort } from "../features/cloud-downloads";
@@ -17,14 +17,12 @@ import type { usePreferences } from "./hooks/usePreferences";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
 import type { useQuotaDialog } from "./hooks/useQuotaDialog";
+import { CloudCreateDialog, SettingsModal, UploadConfirmDialog } from "./WorkspacePages/pageLoads";
 
 // FE-P2-04: dialogs that are not needed for first paint load on demand.
 // ShareCreateDialog stays eager because a synchronous unit test asserts its
-// initial render (fe-audit-nav-bugs FE-NAV-01); the rest are lazy.
+// initial render (fe-audit-nav-bugs FE-NAV-01); the rest come from pageLoads (LC-127).
 import { AccountDialog } from "../features/account";
-const CloudCreateDialog = lazy(() => import("../features/cloud-downloads").then((m) => ({ default: m.CloudCreateDialog })));
-const SettingsModal = lazy(() => import("../features/settings").then((m) => ({ default: m.SettingsModal })));
-const UploadConfirmDialog = lazy(() => import("../features/uploads").then((m) => ({ default: m.UploadConfirmDialog })));
 
 const uploadLabels = zhCN.uploads;
 const uploadPickerLabels = folderPickerLabels(zhCN.files, {

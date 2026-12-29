@@ -8,6 +8,7 @@ export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
 	duplicatesFind: (input: DuplicatesFindInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DuplicatesFindDto_Serialize>("duplicates_find", { input }, options),
+	duplicatesCancel: (input: DuplicatesCancelInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("duplicates_cancel", { input }, options),
 	duplicatesVerify: (input: DuplicatesVerifyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DuplicateVerificationDto_Serialize[]>("duplicates_verify", { input }, options),
 	duplicatesKeepRulesGet: (input: DuplicatesKeepRulesGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<KeepRuleDto_Serialize[]>("duplicates_keep_rules_get", { input }, options),
 	duplicatesKeepRulesSet: (input: DuplicatesKeepRulesSetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<KeepRuleDto_Serialize[]>("duplicates_keep_rules_set", { input }, options),
@@ -1781,6 +1782,11 @@ export type DuplicateVerificationDto_Serialize = {
 	sizeBytes: number | null,
 };
 
+export type DuplicatesCancelInputDto = {
+	expectedSessionId: string,
+	searchId: string,
+};
+
 export type DuplicatesFindDto = DuplicatesFindDto_Serialize | DuplicatesFindDto_Deserialize;
 
 export type DuplicatesFindDto_Deserialize = {
@@ -1801,6 +1807,7 @@ export type DuplicatesFindInputDto = DuplicatesFindInputDto_Serialize | Duplicat
 
 export type DuplicatesFindInputDto_Deserialize = {
 	expectedSessionId: string,
+	searchId?: string,
 	scope: DuplicateScopeDto,
 	categories?: EntryCategory[],
 	minSizeBytes?: number,
@@ -1808,6 +1815,7 @@ export type DuplicatesFindInputDto_Deserialize = {
 
 export type DuplicatesFindInputDto_Serialize = {
 	expectedSessionId: string,
+	searchId: string,
 	scope: DuplicateScopeDto,
 	categories: EntryCategory[],
 	minSizeBytes: number,
