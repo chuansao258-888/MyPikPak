@@ -30,7 +30,7 @@ describe("B4 transferRowActionIds", () => {
     expect(transferRowActionIds(row, scope)).toEqual(expected);
   });
 
-  it("全部继续 follows the same rule as the row", () => {
+  it("全部开始 follows the same rule as the row", () => {
     const unreadable = { ...task("paused"), error: failed("source_unreadable", "never") };
     expect(canResumeTransfer(unreadable, true)).toBe(false);
     expect(canResumeTransfer(unreadable, false)).toBe(true);

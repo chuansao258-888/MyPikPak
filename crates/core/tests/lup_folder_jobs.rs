@@ -14,7 +14,8 @@ mod lup_common;
 
 use lup_common::{JobFile, LupFixture, TestClock, flat_files};
 use mypikpak_core::transfers::{
-    FolderControlAction, TransferEvent, UploadFolderJobViewState, ports::TransferStore,
+    FolderControlAction, TransferEvent, UploadFolderJobViewState,
+    ports::{Clock, TransferStore},
     state::MISSING_AFTER_RETRY,
 };
 use mypikpak_domain::{error::DomainError, settings::NotificationKind};
@@ -347,6 +348,137 @@ fn refuse(fx: &LupFixture, files: impl IntoIterator<Item = JobFile>) {
         .lock()
         .unwrap()
         .extend(files.into_iter().map(|file| file.name));
+}
+
+fn open_folder_tasks(fx: &LupFixture) -> usize {
+    fx.store
+        .load_upload_folder_job_tasks("synthetic-a")
+        .unwrap()
+        .len()
+}
+
+async fn wait_for_open_folder_tasks(fx: &LupFixture, at_least: usize) {
+    for _ in 0..10_000 {
+        if open_folder_tasks(fx) >= at_least {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("only {} folder tasks opened", open_folder_tasks(fx));
+}
+
+fn assert_names_created_once(fx: &LupFixture, dir: &str, expected: usize) {
+    let tree = fx.peer.tree.lock().unwrap();
+    let names = tree.get(dir).unwrap_or_else(|| panic!("missing {dir}"));
+    assert_eq!(names.len(), expected);
+    assert_eq!(
+        names
+            .iter()
+            .map(|(name, _)| name)
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        expected
+    );
+}
+
+/// LC-108: tasks of a paused folder do not fill the feeder window for the next one.
+#[tokio::test(start_paused = true)]
+async fn lc108_pausing_a_folder_lets_the_next_one_start() {
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "first", flat_files(400));
+    fx.source.add_folder("g2", "second", flat_files(1));
+
+    let (first_put, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    first_put.await.unwrap();
+    assert!(open_folder_tasks(&fx) >= 150);
+
+    // Let one file end so the first folder reaches two portions. The next PUT
+    // stays at the gate while the job is paused.
+    let (next_put, release_next) = fx.peer.gate_put(2);
+    release_first.send(()).unwrap();
+    wait_for_open_folder_tasks(&fx, 200).await;
+    next_put.await.unwrap();
+    let paused = fx.control(FolderControlAction::Pause, &[]).await;
+    assert_eq!(job_of(&paused, 0).state, UploadFolderJobViewState::Paused);
+    assert!(open_folder_tasks(&fx) >= 150);
+
+    let before = clock.now_ms();
+    fx.admit("req-2", &["g2"]).await.unwrap();
+    release_next.send(()).unwrap();
+    let finished = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        fx.wait_folders(|view| {
+            view.jobs
+                .iter()
+                .any(|job| job.name == "second" && job.state == UploadFolderJobViewState::Done)
+        }),
+    )
+    .await
+    .expect("the second folder did not start while the first stayed paused");
+    assert_eq!(clock.now_ms(), before);
+    assert_eq!(
+        finished
+            .jobs
+            .iter()
+            .find(|job| job.name == "first")
+            .map(|job| job.state),
+        Some(UploadFolderJobViewState::Paused)
+    );
+    assert_names_created_once(&fx, "second", 1);
+}
+
+/// LC-108: resuming after another folder ran sends every file of both once.
+#[tokio::test(start_paused = true)]
+async fn lc108_a_resumed_folder_sends_each_file_once() {
+    let fx = LupFixture::with_clock(TestClock::manual()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "first", flat_files(400));
+    fx.source.add_folder("g2", "second", flat_files(12));
+
+    let (first_put, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    first_put.await.unwrap();
+    let paused = fx.control(FolderControlAction::Pause, &[]).await;
+    let first_id = job_of(&paused, 0).job_id.clone();
+    fx.admit("req-2", &["g2"]).await.unwrap();
+    release_first.send(()).unwrap();
+
+    let while_paused = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        fx.wait_folders(|view| {
+            view.jobs
+                .iter()
+                .any(|job| job.name == "second" && job.state == UploadFolderJobViewState::Done)
+        }),
+    )
+    .await
+    .expect("the second folder did not run before the first resumed");
+    assert_eq!(
+        while_paused
+            .jobs
+            .iter()
+            .find(|job| job.job_id == first_id)
+            .map(|job| job.state),
+        Some(UploadFolderJobViewState::Paused)
+    );
+
+    fx.control(FolderControlAction::Resume, &[&first_id]).await;
+    let finished = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        fx.wait_folders(|view| {
+            view.jobs
+                .iter()
+                .all(|job| job.state == UploadFolderJobViewState::Done)
+        }),
+    )
+    .await
+    .expect("both folders did not finish after resume");
+    assert_eq!(finished.jobs.len(), 2);
+    assert_names_created_once(&fx, "first", 400);
+    assert_names_created_once(&fx, "second", 12);
 }
 
 /// LUP-B15: 1 000 final failures in all stop the job, however many files

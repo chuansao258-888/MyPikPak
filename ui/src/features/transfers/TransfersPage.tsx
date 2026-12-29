@@ -61,7 +61,7 @@ import type {
 
 const systemNow = () => new Date();
 const focusHeading = (page: HTMLElement | null) => queryPageHeading(page)?.focus({ preventScroll: true });
-/** Page widths that hold four segments beside a selection: with every label, and with 全部暂停 and 全部继续 as icons. */
+/** Page widths that hold four segments beside a selection: with every label, and with 全部暂停 and 全部开始 as icons. */
 const LABELLED_ACTIONS_WIDTH = 990;
 const FULL_SELECTION_WIDTH = 840;
 const EMPTY_HUB_TASKS: TransferTask[] = [];
@@ -444,9 +444,10 @@ export function TransfersPage({
     if (cleanDoneIds.length > 0) runFolderControl(cleanDoneIds, "remove");
   };
 
-  const canPauseAny = pauseCandidates.length > 0 || (upload && canStillSendFolderJobs(folderJobs, uploadPace));
-  const canResumeAny = resumeCandidates.length > 0
-    || (upload && (uploadPace.state === "closed" || hasResumableFolder));
+  const canPauseAny = pauseCandidates.length > 0
+    || (upload && canStillSendFolderJobs(folderJobs, uploadPace));
+  const canResumeAny = canRun && (resumeCandidates.length > 0
+    || (upload && (uploadPace.state === "closed" || hasResumableFolder)));
 
   // A refresh reads a new snapshot and keeps the rows; only a failed page starts over with 正在读取.
   const refresh = () => (state.loadStatus === "error" ? handleRetryLoad() : setSyncEpoch((n) => n + 1));
@@ -468,23 +469,23 @@ export function TransfersPage({
   // single-upload and download views keep them in the title row (TOP-R2b).
   const pauseResumeActions = hasFolderJobs ? null : compactActions ? (
     <>
-      <IconButton size="sm" label={zhCN.transfers.pauseAll} disabled={pauseCandidates.length === 0} onClick={pauseAll}>
+      <IconButton size="sm" label={zhCN.transfers.pauseAll} disabled={!canPauseAny} onClick={pauseAll}>
         <Icon name="pause" size={16} />
       </IconButton>
       {canRun ? (
-        <IconButton size="sm" label={zhCN.transfers.resumeAll} disabled={resumeCandidates.length === 0} onClick={resumeAll}>
+        <IconButton size="sm" label={zhCN.transfers.resumeAll} disabled={!canResumeAny} onClick={resumeAll}>
           <Icon name="play" size={16} />
         </IconButton>
       ) : null}
     </>
   ) : (
     <>
-      <HeaderActionButton disabled={pauseCandidates.length === 0} onClick={pauseAll}>
+      <HeaderActionButton disabled={!canPauseAny} onClick={pauseAll}>
         <Icon name="pause" size={14} />
         <span>{zhCN.transfers.pauseAll}</span>
       </HeaderActionButton>
       {canRun ? (
-        <HeaderActionButton disabled={resumeCandidates.length === 0} onClick={resumeAll}>
+        <HeaderActionButton disabled={!canResumeAny} onClick={resumeAll}>
           <Icon name="play" size={14} />
           <span>{zhCN.transfers.resumeAll}</span>
         </HeaderActionButton>
@@ -617,6 +618,8 @@ export function TransfersPage({
           total={uploadFolderTotal}
           pace={uploadPace}
           canRun={canRun}
+          canPauseAll={canPauseAny}
+          canResumeAll={canResumeAny}
           singleFiles={singleFiles}
           now={now}
           onPauseAll={pauseAll}

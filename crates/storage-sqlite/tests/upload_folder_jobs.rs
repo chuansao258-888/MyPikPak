@@ -319,6 +319,113 @@ fn lup_b19_same_root_and_target_reuses_the_live_job_and_replay_answers_from_jobs
     assert_eq!(jobs[0].job_id, "j1");
 }
 
+/// LC-108: the task cap counts only jobs whose state may still send files.
+#[test]
+fn lc108_the_store_counts_only_folders_that_may_send() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let make = |id: &str, request: &str, position: u32, state| {
+        let mut record = job(id, request, &format!("private/{id}"), position);
+        record.state = state;
+        record.files_total = Some(800);
+        record
+    };
+    admit(
+        &store,
+        "req-1",
+        &[
+            make("paused", "req-1", 0, UploadFolderJobState::Running),
+            make("stopped", "req-1", 1, UploadFolderJobState::Running),
+            make("running", "req-1", 2, UploadFolderJobState::Running),
+            make("counting", "req-1", 3, UploadFolderJobState::Counting),
+        ],
+    );
+
+    let portion = |id: &str, start: u64, count: u64| {
+        (start..start + count)
+            .map(|ordinal| task(id, "req-1", ordinal))
+            .collect::<Vec<_>>()
+    };
+    store
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "paused",
+            Some("149.bin"),
+            0,
+            0,
+            &portion("paused", 0, 150),
+        )
+        .unwrap();
+    store
+        .set_upload_folder_job_state(ACCOUNT, "paused", UploadFolderJobState::Paused, None, None)
+        .unwrap();
+    store
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "stopped",
+            Some("149.bin"),
+            0,
+            0,
+            &portion("stopped", 0, 150),
+        )
+        .unwrap();
+    store
+        .set_upload_folder_job_state(
+            ACCOUNT,
+            "stopped",
+            UploadFolderJobState::Stopped,
+            None,
+            None,
+        )
+        .unwrap();
+    store
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "running",
+            Some("149.bin"),
+            0,
+            0,
+            &portion("running", 0, 150),
+        )
+        .unwrap();
+    store
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "running",
+            Some("299.bin"),
+            0,
+            0,
+            &portion("running", 150, 150),
+        )
+        .unwrap();
+
+    assert!(
+        store
+            .write_upload_folder_portion(
+                ACCOUNT,
+                "counting",
+                Some("0.bin"),
+                0,
+                0,
+                &portion("counting", 0, 1)
+            )
+            .is_err()
+    );
+    store
+        .set_upload_folder_job_state(ACCOUNT, "running", UploadFolderJobState::Paused, None, None)
+        .unwrap();
+    store
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "counting",
+            Some("0.bin"),
+            0,
+            0,
+            &portion("counting", 0, 1),
+        )
+        .unwrap();
+}
+
 #[test]
 fn lup_b13_restart_loads_jobs_and_open_tasks_but_not_failed_rows() {
     let dir = tempfile::tempdir().unwrap();

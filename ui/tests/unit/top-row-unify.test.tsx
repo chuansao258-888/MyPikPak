@@ -145,7 +145,7 @@ describe("TOP-R2b: selecting never removes a page-level button", () => {
     expectSelectionSummaryLast();
     cleanup();
 
-    // Transfers download queue: 全选/全部暂停/全部继续 stay; bulk delete lives in the selection bar.
+    // Transfers download queue: 全选/全部暂停/全部开始 stay; bulk delete lives in the selection bar.
     const dlSource = transferPort();
     vi.mocked(dlSource.subscribe).mockImplementation(({ onEvent }) => {
       onEvent({ kind: "snapshot", ...transferSnapshot(0, transferTask()) });
@@ -153,10 +153,10 @@ describe("TOP-R2b: selecting never removes a page-level button", () => {
     });
     render(<TransfersPage sessionId="session-1" transferPort={dlSource} onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
     const dlBefore = actionGroups();
-    expect(dlBefore).toEqual([["全选", "全部暂停", "全部继续"]]);
+    expect(dlBefore).toEqual([["全选", "全部暂停", "全部开始"]]);
     fireEvent.click(await screen.findByRole("option"));
     const dlAfter = actionGroups();
-    expect(dlAfter).toEqual([["取消全选", "全部暂停", "全部继续"]]); // the toggle renames, never disappears
+    expect(dlAfter).toEqual([["取消全选", "全部暂停", "全部开始"]]); // the toggle renames, never disappears
     const dlBar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
     expect(within(dlBar).getByRole("button", { name: "删除" })).toBeTruthy();
     expectSelectionSummaryLast();
@@ -170,11 +170,11 @@ describe("TOP-R2b: selecting never removes a page-level button", () => {
     });
     render(<TransfersPage sessionId="session-1" queueKind="upload" canUpload transferPort={upSource}
       segments={<TransferSegments segments={["download", "upload"]} value="upload" onChange={vi.fn()} />} onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
-    expect(actionGroups()).toEqual([["全选", "全部暂停", "全部继续"]]);
+    expect(actionGroups()).toEqual([["全选", "全部暂停", "全部开始"]]);
     expect(document.querySelector(".mp-transfer-scope")).toBeTruthy();
     fireEvent.click(await screen.findByRole("option"));
     const upAfter = actionGroups();
-    expect(upAfter).toEqual([["取消全选", "全部暂停", "全部继续"]]);
+    expect(upAfter).toEqual([["取消全选", "全部暂停", "全部开始"]]);
     const upBar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
     expect(within(upBar).getByRole("button", { name: "移除任务" })).toBeTruthy();
     expect(document.querySelector(".mp-transfer-scope")).toBeTruthy();

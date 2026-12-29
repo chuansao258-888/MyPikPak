@@ -172,7 +172,7 @@ it("sct_9_the_page_actions_are_named_icons_only_in_a_narrow_row", async () => {
     const view = render(<TransfersPage sessionId="session-1" transferPort={queuePort(tasksFor("running"))}
       segments={segments} onSessionChanged={vi.fn()} onBackToFiles={vi.fn()} />);
     const button = await screen.findByRole("button", { name: "全部暂停" });
-    const looks = { icon: button.classList.contains("mp-icon-button"), resume: screen.getByRole("button", { name: "全部继续" }).classList.contains("mp-icon-button") };
+    const looks = { icon: button.classList.contains("mp-icon-button"), resume: screen.getByRole("button", { name: "全部开始" }).classList.contains("mp-icon-button") };
     view.unmount();
     return looks;
   };

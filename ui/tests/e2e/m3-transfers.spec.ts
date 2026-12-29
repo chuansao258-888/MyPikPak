@@ -28,7 +28,7 @@ for (const width of [1440, 980]) {
     // no select-all switch in the summary.
     await expect(titleRow.getByRole("button", { name: "取消全选" })).toBeVisible();
     await expect(titleRow.getByRole("button", { name: "全部暂停" })).toBeVisible();
-    await expect(titleRow.getByRole("button", { name: "全部继续" })).toBeVisible();
+    await expect(titleRow.getByRole("button", { name: "全部开始" })).toBeVisible();
     await expect(summary.getByRole("switch")).toHaveCount(0);
     // TOP-R3: the same icon-only capsule as 全部文件 stays visible with the delete action.
     const bar = page.locator(".mp-selection-bar[data-open='true']");

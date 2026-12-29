@@ -3,14 +3,7 @@ import { Button, Icon, TaskSummaryCard } from "../../../components";
 import { formatCount, formatMediaDuration } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
-import {
-  canStillSendFolderJobs,
-  isFolderJobCancelOnly,
-  isFolderJobHardStopped,
-  type UploadFolderJob,
-  type UploadFolderTotal,
-  type UploadPace,
-} from "../state/folderJobs";
+import type { UploadFolderJob, UploadFolderTotal, UploadPace } from "../state/folderJobs";
 
 const labels = zhCN.uploads;
 const systemNow = () => new Date();
@@ -32,6 +25,8 @@ export interface UploadFolderSummaryProps {
   total: UploadFolderTotal;
   pace: UploadPace;
   canRun: boolean;
+  canPauseAll: boolean;
+  canResumeAll: boolean;
   singleFiles: number;
   now?: () => Date;
   onPauseAll: () => void;
@@ -50,6 +45,8 @@ export function UploadFolderSummary({
   total,
   pace,
   canRun,
+  canPauseAll,
+  canResumeAll,
   singleFiles,
   now = systemNow,
   onPauseAll,
@@ -106,10 +103,7 @@ export function UploadFolderSummary({
   const speedText = pace.state === "open" && total.speedBps > 0 ? `${formatBytes(total.speedBps)}/s` : null;
   const metaText = [speedText, eta].filter(Boolean).join(" · ");
 
-  // Decided rule: 「全部暂停」 stays visible in every state in which something could still be sent.
-  const showPauseAll = canStillSendFolderJobs(jobs, pace);
-  const showResumeAll = !showPauseAll && canRun && !isFolderJobHardStopped(pace)
-    && jobs.some((job) => job.state === "paused" || (job.state === "stopped" && !isFolderJobCancelOnly(job)));
+  const hasOpenFolder = jobs.some((job) => job.state !== "done");
 
   // F11: at <= 0 s show 「即将继续」 instead of sitting at 0:00.
   const remainingSeconds = pace.resumesAtMs !== null
@@ -170,16 +164,17 @@ export function UploadFolderSummary({
 
   if (jobs.length === 0 && !gate) return null;
 
-  const batchAction = showPauseAll ? (
-    <Button variant="secondary" size="sm" onClick={onPauseAll}>
-      <Icon name="pause" size={14} />
-      <span>{zhCN.transfers.pauseAll}</span>
-    </Button>
-  ) : showResumeAll ? (
-    <Button variant="secondary" size="sm" onClick={onResumeAll}>
-      <Icon name="play" size={14} />
-      <span>{zhCN.transfers.resumeAll}</span>
-    </Button>
+  const batchAction = hasOpenFolder ? (
+    <>
+      <Button variant="secondary" size="sm" disabled={!canPauseAll} onClick={onPauseAll}>
+        <Icon name="pause" size={14} />
+        <span>{zhCN.transfers.pauseAll}</span>
+      </Button>
+      <Button variant="secondary" size="sm" disabled={!canResumeAll} onClick={onResumeAll}>
+        <Icon name="play" size={14} />
+        <span>{zhCN.transfers.resumeAll}</span>
+      </Button>
+    </>
   ) : null;
 
   return (

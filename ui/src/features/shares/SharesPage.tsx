@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ActionButton, BatchResultNotice, Button, EmptyState, ErrorState, FeedbackRegion, FilterChip, FilterChips, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { Truncate } from "../../components/Truncate";
-import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
+import { refreshCommand, selectAllCommand, useKeptScroll, usePagePanel } from "../../components/page";
 import { PAGE_KEYS } from "../../components/shortcuts";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
 import { formatByteSize, formatListTime } from "../../domain/format";
@@ -102,29 +102,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     port.loadSnapshot,
     prefetchedSnapshot,
   );
-  const activeRef = useRef(active);
-  activeRef.current = active;
-  const savedScrollTop = useRef(0);
-  useEffect(() => {
-    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
-    if (!scroll) return;
-    const record = () => {
-      if (activeRef.current) savedScrollTop.current = scroll.scrollTop;
-    };
-    scroll.addEventListener("scroll", record, { passive: true });
-    return () => scroll.removeEventListener("scroll", record);
-  }, [page]);
-  useLayoutEffect(() => {
-    if (!active) return;
-    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
-    if (!scroll) return;
-    scroll.scrollTop = savedScrollTop.current;
-    const raf = requestAnimationFrame(() => {
-      scroll.scrollTop = savedScrollTop.current;
-      scroll.dispatchEvent(new Event("scroll"));
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [active, page]);
+  useKeptScroll({ active, scopeKey: `${sessionId}:${filter}`, containerRef: page });
   const reload = () => setRevision((n) => n + 1);
   // UXC-F: the shared silent first-page path replaces the list without clearing it.
   const refresh = async () => {
@@ -491,7 +469,6 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         {(Object.keys(filters) as ShareFilter[]).map((key) => <FilterChip className="mp-press"
           selected={filter === key} key={key} onClick={() => {
             if (key === filter) return;
-            savedScrollTop.current = 0;
             const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
             if (scroll) scroll.scrollTop = 0;
             setFilter(key);

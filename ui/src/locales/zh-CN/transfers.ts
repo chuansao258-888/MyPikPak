@@ -9,7 +9,7 @@ export const transfers = {
   filter: { active: "未完成", completed: "已完成" },
   collectionAriaLabel: "下载任务列表",
   pauseAll: "全部暂停",
-  resumeAll: "全部继续",
+  resumeAll: "全部开始",
   selectionCountText: (count: number) => `已选 ${count} 项`,
   toggleAllSelectionLabel: (allSelected: boolean) => (allSelected ? "取消全选" : "全选"),
   totalSpeedDownload: (speed: string) => `总下载速度 ${speed}`,

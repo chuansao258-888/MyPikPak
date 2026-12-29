@@ -18916,7 +18916,7 @@
       "kind": "rust-fn",
       "name": "job_feed_state",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 294,
+      "line": 297,
       "signature": "pub(in crate::transfers) fn job_feed_state( &self, job_id: &str, ) -> Option<(bool, UploadFolderJobRecord)>",
       "doc": "The feedable flag and a snapshot of the job record, read without"
     },
@@ -18924,7 +18924,7 @@
       "kind": "rust-fn",
       "name": "next_folder_job",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 305,
+      "line": 308,
       "signature": "pub(super) fn next_folder_job( &self, eligible: impl Fn(&FolderJobRuntime) -> bool, ) -> Option<UploadFolderJobRecord>",
       "doc": "The first job in the order of the drops, LC-75. LUP-B29: a job whose list has"
     },
@@ -18932,7 +18932,7 @@
       "kind": "rust-fn",
       "name": "maybe_feed",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 329,
+      "line": 332,
       "signature": "pub(in crate::transfers) async fn maybe_feed(&mut self)",
       "doc": ""
     },
@@ -18940,7 +18940,7 @@
       "kind": "rust-fn",
       "name": "job_list_failed",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 385,
+      "line": 388,
       "signature": "pub(super) async fn job_list_failed(&mut self, job_id: &str, error: DomainError)",
       "doc": "LUP-B24/B29: a cut network or a refused list is no reason to stop, the"
     },
@@ -18948,7 +18948,7 @@
       "kind": "rust-fn",
       "name": "job_list_read",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 409,
+      "line": 412,
       "signature": "pub(super) fn job_list_read(&mut self, job_id: &str)",
       "doc": ""
     },
@@ -18956,7 +18956,7 @@
       "kind": "rust-fn",
       "name": "handle_portion_ready",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 418,
+      "line": 421,
       "signature": "pub(in crate::transfers) async fn handle_portion_ready( &mut self, job_id: String, portion: PreparedPortion, )",
       "doc": ""
     },
@@ -18964,7 +18964,7 @@
       "kind": "rust-struct",
       "name": "DirectoryListing",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 512,
+      "line": 515,
       "signature": "pub(in crate::transfers) struct DirectoryListing",
       "doc": ""
     },
@@ -18972,7 +18972,7 @@
       "kind": "rust-fn",
       "name": "is_job_task",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 640,
+      "line": 643,
       "signature": "pub(in crate::transfers) fn is_job_task(record: &UploadTaskRecord) -> bool",
       "doc": "The marker the worker reads to skip the per-file target-label read."
     },

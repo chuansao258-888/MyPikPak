@@ -857,9 +857,13 @@ fn insert_folder_tasks(
         )
         .map_err(|_| StorageError::Failed)?;
     if !tasks.is_empty() {
+        const FEEDABLE_JOB_STATES: &str = "'counting', 'running'";
         let open: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM upload_folder_jobs j JOIN upload_tasks t ON t.folder_job_id=j.job_id
-             WHERE j.account_scope=?1 AND t.state IN ('queued','running','pausing','paused')",
+            &format!(
+                "SELECT COUNT(*) FROM upload_folder_jobs j JOIN upload_tasks t ON t.folder_job_id=j.job_id
+                 WHERE j.account_scope=?1 AND j.state IN ({FEEDABLE_JOB_STATES})
+                   AND t.state IN ('queued','running','pausing','paused')"
+            ),
             [account], |row| row.get(0),
         ).map_err(|_| StorageError::Failed)?;
         if (open.unsigned_abs() as usize).saturating_add(tasks.len()) > UPLOAD_JOB_TASK_CAP {

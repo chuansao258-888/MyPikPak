@@ -162,11 +162,11 @@ for (const width of [1440, 980]) {
     await page.locator(".mp-toast").getByRole("button", { name: "查看", exact: true }).click();
     await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
     // Pages render after navigation: poll instead of a single read.
-    await expect.poll(() => headerActionGroupNames(page)).toEqual([["全选", "全部暂停", "全部继续"]]);
+    await expect.poll(() => headerActionGroupNames(page)).toEqual([["全选", "全部暂停", "全部开始"]]);
     await page.getByRole("option", { name: /海边日记.mp4/ }).click();
     // The toggle renames (all visible selected); the set neither shrinks nor reorders.
     // TRF-R6: the header only counts; the one delete is in the tray.
-    await expect.poll(() => headerActionGroupNames(page)).toEqual([["取消全选", "全部暂停", "全部继续"]]);
+    await expect.poll(() => headerActionGroupNames(page)).toEqual([["取消全选", "全部暂停", "全部开始"]]);
     await expect(page.locator(".mp-selection-bar[data-open='true']").getByRole("button", { name: "删除" })).toHaveCount(1);
     expect(await summaryIsLastInTitleRow(page)).toBe(true);
     await expectTitleRowFitsOneLine(page);
@@ -188,7 +188,7 @@ for (const width of [1440, 980]) {
     const task = page.getByRole("option").first();
     await expect(task).toBeVisible();
     // Pages render after navigation: poll instead of a single read.
-    await expect.poll(() => headerActionGroupNames(page)).toEqual([["全选", "全部暂停", "全部继续"]]);
+    await expect.poll(() => headerActionGroupNames(page)).toEqual([["全选", "全部暂停", "全部开始"]]);
     const before = await headerActionGroupNames(page);
     await task.click();
     const single = await headerActionGroupNames(page);
@@ -196,7 +196,7 @@ for (const width of [1440, 980]) {
     // select all: the widest title row the app can build
     await page.getByRole("button", { name: "全选", exact: true }).click();
     const all = await headerActionGroupNames(page);
-    expect(all[0]).toEqual(["取消全选", "全部暂停", "全部继续"]);
+    expect(all[0]).toEqual(["取消全选", "全部暂停", "全部开始"]);
     // TRF-R6: the header only counts; the one delete is in the tray.
     expect(all.flat()).not.toContain("移除任务");
     await expect(page.locator(".mp-selection-bar[data-open='true']").getByRole("button", { name: "移除任务" })).toHaveCount(1);

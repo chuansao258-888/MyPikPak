@@ -17,6 +17,7 @@ import type { FilesState } from "../state/types";
 
 interface FilesBodyProps {
   active?: boolean;
+  restoreScrollTop?: number | null;
   canList: boolean;
   state: FilesState;
   collectionItems: CollectionEntry[];
@@ -55,6 +56,7 @@ function emptyTexts(state: FilesState): { title: string; description: string } {
 
 export function FilesBody({
   active = true,
+  restoreScrollTop,
   canList,
   state,
   collectionItems,
@@ -148,6 +150,7 @@ export function FilesBody({
     <>
       <FileList
         active={active}
+        restoreScrollTop={restoreScrollTop}
         items={collectionItems}
         selectedIds={state.selectedIds}
         viewMode={state.viewMode}

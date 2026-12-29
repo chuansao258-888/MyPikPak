@@ -538,20 +538,22 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
     );
     expect(screen.getByRole("button", { name: "重试" })).toBeVisible();
 
-    // 「全部继续」 counts resumable stopped jobs, but NOT cancel-only jobs.
+    // 「全部开始」 counts resumable stopped jobs, but NOT cancel-only jobs.
     const { rerender: rerenderSummary } = render(
       <UploadFolderSummary
         jobs={[tooLarge]}
         total={computeFolderTotal([tooLarge])}
         pace={EMPTY_UPLOAD_PACE}
         canRun
+        canPauseAll={false}
+        canResumeAll
         singleFiles={0}
         onPauseAll={vi.fn()}
         onResumeAll={vi.fn()}
         onClearCompleted={vi.fn()}
       />,
     );
-    expect(screen.getByRole("button", { name: "全部继续" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "全部开始" })).toBeEnabled();
 
     rerenderSummary(
       <UploadFolderSummary
@@ -559,13 +561,15 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
         total={computeFolderTotal([parentGone])}
         pace={EMPTY_UPLOAD_PACE}
         canRun
+        canPauseAll={false}
+        canResumeAll={false}
         singleFiles={0}
         onPauseAll={vi.fn()}
         onResumeAll={vi.fn()}
         onClearCompleted={vi.fn()}
       />,
     );
-    expect(screen.queryByRole("button", { name: "全部继续" })).toBeNull();
+    expect(screen.getByRole("button", { name: "全部开始" })).toBeDisabled();
   });
 
   it("lupui2_12_single_sort_and_single_commit_per_folder_event_with_hub", async () => {
@@ -762,7 +766,7 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
     expect(within(summary).getByText("服务器要求放慢速度，1:00 后自动继续")).toBeVisible();
     expect(within(summary).queryByText(/第 0 \/ 0/)).toBeNull();
     expect(screen.getByRole("button", { name: "全部暂停" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "全部继续" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "全部开始" })).toBeVisible();
   });
 
   it("lupui2_17_cancel_draining_stays_hidden_and_resume_keeps_slowed_banner", async () => {
@@ -791,7 +795,7 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
     }));
     await waitFor(() => expect(result.current.folderJobs).toHaveLength(1));
 
-    // Clicking 「全部继续」 under `slowed` keeps the slowed gate visible.
+    // Clicking 「全部开始」 under `slowed` keeps the slowed gate visible.
     act(() => result.current.runFolderControl([], "resume"));
     expect(result.current.uploadPace).toEqual(slowedPace);
     await act(async () => { pendingResume.resolve(makeFolders([running], { revision: 2, pace: slowedPace })); });

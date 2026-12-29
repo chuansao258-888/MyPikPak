@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DriveMenu } from "../../components/DriveMenu";
-import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
+import { refreshCommand, selectAllCommand, useKeptScroll, usePagePanel } from "../../components/page";
 import { PAGE_KEYS } from "../../components/shortcuts";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
 import {
@@ -148,7 +148,6 @@ export function HistoryPage({
   activeRef.current = active;
   const loadMoreRef = useRef(loadMore);
   loadMoreRef.current = loadMore;
-  const savedScrollTop = useRef(0);
   // AUD-R10: automatic short-page fill budget and its halted outcome for the current run.
   const fillAttemptsRef = useRef(0);
   const [fillHalted, setFillHalted] = useState<"capped" | "error" | null>(null);
@@ -163,7 +162,6 @@ export function HistoryPage({
     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
     if (!scroll) return;
     const record = () => {
-      if (activeRef.current) savedScrollTop.current = scroll.scrollTop;
       if (activeRef.current && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 100) {
         // A user-driven continuation starts a fresh automatic run.
         fillAttemptsRef.current = 0;
@@ -174,21 +172,7 @@ export function HistoryPage({
     scroll.addEventListener("scroll", record, { passive: true });
     return () => scroll.removeEventListener("scroll", record);
   }, []);
-
-  useLayoutEffect(() => {
-    if (!active) return;
-    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
-    if (!scroll) return;
-    scroll.scrollTop = savedScrollTop.current;
-    // AUD-R10: a synthetic bottom hit while the user sits at the top of a short page is not
-    // a user-driven continuation; the auto-fill effect owns that case.
-    if (savedScrollTop.current <= 0) return;
-    const raf = requestAnimationFrame(() => {
-      scroll.scrollTop = savedScrollTop.current;
-      scroll.dispatchEvent(new Event("scroll"));
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [active]);
+  useKeptScroll({ active, scopeKey: `${sessionId}:${filter}`, containerRef: pageRef });
 
   // AUD-R10: switching page/session/activation starts a fresh automatic run.
   useEffect(() => {
@@ -345,7 +329,6 @@ export function HistoryPage({
                   selected={filter === option.value}
                   onClick={() => {
                     if (option.value === filter) return;
-                    savedScrollTop.current = 0;
                     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
                     if (scroll) scroll.scrollTop = 0;
                     changeFilter(option.value);

@@ -288,7 +288,7 @@ describe("UX-01 download and transfer hub", () => {
     const paused = { ...task("paused"), transferId: "paused" };
     const resumeHub = vi.fn();
     renderTransfers({ transferPort: port(), tasks: [paused], onOptimisticControl: resumeHub });
-    fireEvent.click(screen.getByRole("button", { name: "全部继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "全部开始" }));
     expect(resumeHub).toHaveBeenCalledWith(new Map([["paused", "queued"]]));
   });
 });

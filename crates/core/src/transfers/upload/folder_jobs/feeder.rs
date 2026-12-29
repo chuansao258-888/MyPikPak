@@ -286,7 +286,10 @@ impl Engine {
     }
 
     pub(in crate::transfers) fn open_job_tasks(&self) -> usize {
-        self.folder_jobs.values().map(|job| job.open_tasks).sum()
+        self.folder_jobs
+            .values()
+            .filter(|job| job.record.state.feedable())
+            .fold(0, |total, job| total.saturating_add(job.open_tasks))
     }
 
     /// The feedable flag and a snapshot of the job record, read without
@@ -334,8 +337,8 @@ impl Engine {
         if open >= crate::limits::UPLOAD_JOB_FEED_LOW {
             return;
         }
-        let limit =
-            crate::limits::UPLOAD_JOB_PORTION.min(crate::limits::UPLOAD_JOB_TASK_CAP - open);
+        let limit = crate::limits::UPLOAD_JOB_PORTION
+            .min(crate::limits::UPLOAD_JOB_TASK_CAP.saturating_sub(open));
         let Some(job) = self.next_folder_job(|job| !job.walk_done) else {
             return;
         };

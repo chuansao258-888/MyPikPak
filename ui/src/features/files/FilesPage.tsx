@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { MenuItem } from "../../components/MenuItem";
-import { newFolderCommand, refreshCommand, selectAllCommand, usePagePanel, viewCommand } from "../../components/page";
+import { newFolderCommand, refreshCommand, selectAllCommand, useKeptScroll, usePagePanel, viewCommand } from "../../components/page";
 import { PAGE_KEYS, useKeyHint } from "../../components/shortcuts";
 import { DriveDetails } from "./DriveDetails";
 import { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
@@ -155,6 +155,12 @@ export function FilesPage({
     displayModes,
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
+  const filesScroll = useKeptScroll({
+    active,
+    scopeKey: `${sessionId}:${state.facet ?? "files"}:${state.parentId ?? "root"}`,
+    containerRef: page,
+    restoreHere: false,
+  });
   useEffect(() => { onCurrentFolderChange?.(state.parentId); }, [onCurrentFolderChange, state.parentId]);
   const activationEpoch = useActivationEpoch(active);
   const refresh = useFilesRefresh({
@@ -456,6 +462,7 @@ export function FilesPage({
         <div className="mp-file-region">
         <FilesBody
           active={active}
+          restoreScrollTop={filesScroll.restoreScrollTop}
           canList={canList} state={state} collectionItems={collectionItems} tailRef={tail}
           onRetryInitial={listing.handleRetryInitial} onRetryAppend={listing.handleRetryAppend}
           onNavigateCrumb={nav.handleNavigateCrumb} onSelectEntry={(id, modifiers) => {
