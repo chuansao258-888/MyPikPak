@@ -1,15 +1,16 @@
-import { act, renderHook } from "@testing-library/react";
-import { useRef, type ReactNode } from "react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { useRef, useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeedbackProvider } from "../../src/components";
 import { useFeedbackState } from "../../src/components/feedback/FeedbackProvider";
 import { useAppFeedback } from "../../src/app/hooks/useAppFeedback";
 import { useRunningSaves } from "../../src/app/hooks/useRunningSaves";
 import { useTrashUndo } from "../../src/app/hooks/useTrashUndo";
-import type { ClipShareCardPort } from "../../src/features/clipboard";
-import type { CloudPort } from "../../src/features/cloud-downloads";
+import { ClipboardMagnetDialog, ClipboardShareCardDialog, type ClipShareCardPort } from "../../src/features/clipboard";
+import { CloudCreateDialog, type CloudPort } from "../../src/features/cloud-downloads";
 import type { SharePort, ShareSaved } from "../../src/features/shares/state/types";
-import type { ClipShareSaveResult } from "../../src/domain/clipboard";
+import type { ClipboardMagnetHit, ClipShareSaveResult } from "../../src/domain/clipboard";
+import { expectStepsAside } from "./helpers/stepsAside";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -1247,5 +1248,482 @@ describe("useRunningSaves (LC-124 R1, R2, R3, R7, R8)", () => {
     });
     expect(announceSave).toHaveBeenCalledTimes(2);
     expect(announceSave).toHaveBeenLastCalledWith({ topic: "share_save", done: 1, failed: 0 });
+  });
+});
+
+function fakeCloudForSteps(overrides: Partial<CloudPort> = {}): CloudPort {
+  return {
+    pickTorrent: vi.fn().mockResolvedValue({ cancelled: true, grantId: null, displayName: null }),
+    precheck: vi.fn().mockResolvedValue([]),
+    createTasks: vi.fn().mockResolvedValue([]),
+    reconcileSubmission: vi.fn().mockResolvedValue({ operationId: "op", outcome: "unknown", taskId: null }),
+    listTasks: vi.fn().mockResolvedValue({ tasks: [], nextCursor: null, pending: [] }),
+    subscribe: vi.fn(() => () => undefined),
+    setPolling: vi.fn().mockResolvedValue({ enabled: true }),
+    removeTask: vi.fn().mockResolvedValue(true),
+    readClipboardMagnet: vi.fn().mockResolvedValue(null),
+    ...overrides,
+  };
+}
+
+const STEP_MAGNET_HIT: ClipboardMagnetHit = {
+  kind: "magnet",
+  grantId: "g-step-magnet",
+  fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+  displayName: "演示磁力",
+};
+
+describe("LC-126 steps-aside proofs with real useRunningSaves and real dialogs", () => {
+  it("lc124_magnet_add_steps_aside", async () => {
+    const first = deferred<never>();
+    const cloudPort = fakeCloudForSteps({
+      createTasks: vi.fn().mockReturnValue(first.promise),
+    });
+
+    function Host() {
+      const [hit, setHit] = useState<ClipboardMagnetHit | null>(STEP_MAGNET_HIT);
+      const feedback = useFeedbackState();
+      const saves = useRunningSaves({
+        sessionId: "s1",
+        cloudPort,
+        publishToast: () => 1,
+        withdrawToast: vi.fn(),
+        onOpenFolder: vi.fn(),
+        onOpenCloudTasks: vi.fn(),
+        onContentRevision: vi.fn(),
+        onCloudCreated: vi.fn(),
+      });
+      const active = saves.activeRecord;
+      return (
+        <>
+          {active?.surface === "magnet-card" && active.linksInput?.hit && active.result?.kind === "links" ? (
+            <ClipboardMagnetDialog
+              key={active.key}
+              hit={active.linksInput.hit}
+              sessionId="s1"
+              port={cloudPort}
+              target={active.linksInput.target}
+              onTargetChange={vi.fn()}
+              onOpenAdvanced={vi.fn()}
+              initialOutcome={{
+                phase: "result",
+                admission: active.result.items[0] ?? null,
+                failed: active.result.status === "failed",
+                errorCode: active.result.errorCode,
+              }}
+              onSubmit={(target) => {
+                saves.startLinksSave({
+                  key: active.key,
+                  surface: "magnet-card",
+                  target,
+                  hit: active.linksInput!.hit,
+                  lines: active.linksInput!.lines.map(({ operationId: _op, ...line }) => line),
+                });
+              }}
+              onClose={saves.closeActiveRecord}
+            />
+          ) : hit ? (
+            <ClipboardMagnetDialog
+              hit={hit}
+              sessionId="s1"
+              port={cloudPort}
+              target={{ id: "f1", name: "电影" }}
+              onTargetChange={vi.fn()}
+              onOpenAdvanced={vi.fn()}
+              onSubmit={(target) => {
+                setHit(null);
+                saves.startLinksSave({
+                  surface: "magnet-card",
+                  target,
+                  hit,
+                  lines: [{ index: 0, kind: "magnet", grantId: hit.grantId, displayName: hit.displayName }],
+                });
+              }}
+              onClose={() => setHit(null)}
+            />
+          ) : null}
+          {feedback.inlineItems.map((item) => (
+            <button key={item.id} type="button" onClick={item.action?.onClick}>
+              {item.message} · {item.action?.label}
+            </button>
+          ))}
+        </>
+      );
+    }
+
+    render(<Host />, { wrapper });
+    await expectStepsAside({
+      confirm: () => fireEvent.click(screen.getByRole("button", { name: "云下载" })),
+      expectSteppedAside: () => expect(cloudPort.createTasks).toHaveBeenCalledTimes(1),
+      fail: async () => {
+        await act(async () => {
+          first.reject({ code: "drive_space_full", messageKey: "drive.space_full", retry: "manual" });
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      },
+      expectAfterFailure: async () => {
+        const notice = screen.getByRole("button", { name: /云盘空间不足.*查看/ });
+        fireEvent.click(notice);
+        expect(await screen.findByRole("button", { name: "重试" })).toBeVisible();
+      },
+    });
+  });
+
+  it("lc124_magnet_retry_steps_aside", async () => {
+    const second = deferred<never>();
+    const cloudPort = fakeCloudForSteps({
+      createTasks: vi.fn()
+        .mockRejectedValueOnce({ code: "drive_space_full", messageKey: "drive.space_full", retry: "manual" })
+        .mockReturnValueOnce(second.promise),
+    });
+
+    function Host() {
+      const feedback = useFeedbackState();
+      const saves = useRunningSaves({
+        sessionId: "s1",
+        cloudPort,
+        publishToast: () => 1,
+        withdrawToast: vi.fn(),
+        onOpenFolder: vi.fn(),
+        onOpenCloudTasks: vi.fn(),
+        onContentRevision: vi.fn(),
+        onCloudCreated: vi.fn(),
+      });
+      const active = saves.activeRecord;
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => saves.startLinksSave({
+              surface: "magnet-card",
+              target: { id: "f1", name: "电影" },
+              hit: STEP_MAGNET_HIT,
+              lines: [{ index: 0, kind: "magnet", grantId: STEP_MAGNET_HIT.grantId, displayName: STEP_MAGNET_HIT.displayName }],
+            })}
+          >
+            seed
+          </button>
+          {active?.surface === "magnet-card" && active.linksInput?.hit && active.result?.kind === "links" ? (
+            <ClipboardMagnetDialog
+              key={active.key}
+              hit={active.linksInput.hit}
+              sessionId="s1"
+              port={cloudPort}
+              target={active.linksInput.target}
+              onTargetChange={vi.fn()}
+              onOpenAdvanced={vi.fn()}
+              initialOutcome={{
+                phase: "result",
+                admission: active.result.items[0] ?? null,
+                failed: active.result.status === "failed",
+                errorCode: active.result.errorCode,
+              }}
+              onSubmit={(target) => {
+                saves.startLinksSave({
+                  key: active.key,
+                  surface: "magnet-card",
+                  target,
+                  hit: active.linksInput!.hit,
+                  lines: active.linksInput!.lines.map(({ operationId: _op, ...line }) => line),
+                });
+              }}
+              onClose={saves.closeActiveRecord}
+            />
+          ) : null}
+          {feedback.inlineItems.map((item) => (
+            <button key={item.id} type="button" onClick={item.action?.onClick}>
+              {item.message} · {item.action?.label}
+            </button>
+          ))}
+        </>
+      );
+    }
+
+    render(<Host />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "seed" }));
+    fireEvent.click(await screen.findByRole("button", { name: /云盘空间不足.*查看/ }));
+    expect(await screen.findByRole("button", { name: "重试" })).toBeVisible();
+
+    await expectStepsAside({
+      confirm: () => fireEvent.click(screen.getByRole("button", { name: "重试" })),
+      expectSteppedAside: () => expect(cloudPort.createTasks).toHaveBeenCalledTimes(2),
+      fail: async () => {
+        await act(async () => {
+          second.reject({ code: "network_failed", messageKey: "network.failed", retry: "manual" });
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      },
+      expectAfterFailure: async () => {
+        expect(screen.getByRole("button", { name: /网络.*查看/ })).toBeVisible();
+      },
+    });
+  });
+
+  it("lc124_share_save_steps_aside", async () => {
+    const first = deferred<ClipShareSaveResult>();
+    const clipSharePort: ClipShareCardPort = {
+      openShare: vi.fn().mockResolvedValue({ status: "ok", title: "夏日旅行", itemCount: 2, sizeBytes: 1024 }),
+      saveShare: vi.fn().mockReturnValue(first.promise),
+      viewShare: vi.fn().mockResolvedValue(undefined),
+    };
+
+    function Host() {
+      const [open, setOpen] = useState(true);
+      const feedback = useFeedbackState();
+      const saves = useRunningSaves({
+        sessionId: "s1",
+        clipSharePort,
+        publishToast: () => 1,
+        withdrawToast: vi.fn(),
+        onOpenFolder: vi.fn(),
+        onOpenCloudTasks: vi.fn(),
+        onContentRevision: vi.fn(),
+        onCloudCreated: vi.fn(),
+      });
+      const active = saves.activeRecord;
+      return (
+        <>
+          {active?.surface === "clipboard-share" && active.shareInput?.mode === "grant" && active.result?.kind === "share" ? (
+            <ClipboardShareCardDialog
+              key={active.key}
+              share={{ grantId: active.shareInput.grantId, hasPasscode: false }}
+              sessionId="s1"
+              port={clipSharePort}
+              initialState={{
+                phase: active.result.status === "saved" ? "failed" : active.result.status,
+                title: active.shareInput.title,
+                itemCount: active.shareInput.itemCount,
+                sizeBytes: active.shareInput.sizeBytes,
+                target: active.shareInput.target,
+                stayInShared: active.shareInput.stayInShared,
+                failureReason: active.result.errorMessage,
+              }}
+              onSave={(input) => { saves.startShareGrantSave({ key: active.key, ...input }); }}
+              onOpenFolder={vi.fn()}
+              onClose={saves.closeActiveRecord}
+            />
+          ) : open ? (
+            <ClipboardShareCardDialog
+              share={{ grantId: "g-share-save", hasPasscode: false }}
+              sessionId="s1"
+              port={clipSharePort}
+              onSave={(input) => {
+                setOpen(false);
+                saves.startShareGrantSave(input);
+              }}
+              onOpenFolder={vi.fn()}
+              onClose={() => setOpen(false)}
+            />
+          ) : null}
+          {feedback.inlineItems.map((item) => (
+            <button key={item.id} type="button" onClick={item.action?.onClick}>
+              {item.message} · {item.action?.label}
+            </button>
+          ))}
+        </>
+      );
+    }
+
+    render(<Host />, { wrapper });
+    await screen.findByText("夏日旅行");
+    await expectStepsAside({
+      confirm: () => fireEvent.click(screen.getByRole("button", { name: "转存到网盘" })),
+      expectSteppedAside: () => expect(clipSharePort.saveShare).toHaveBeenCalledTimes(1),
+      fail: async () => {
+        await act(async () => {
+          first.reject({ code: "drive_space_full", messageKey: "drive.space_full", retry: "manual" });
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      },
+      expectAfterFailure: async () => {
+        const notice = screen.getByRole("button", { name: /夏日旅行.*云盘空间不足.*查看/ });
+        fireEvent.click(notice);
+        expect(await screen.findByRole("button", { name: "重试" })).toBeVisible();
+      },
+    });
+  });
+
+  it("lc124_share_retry_steps_aside", async () => {
+    const second = deferred<ClipShareSaveResult>();
+    const clipSharePort: ClipShareCardPort = {
+      openShare: vi.fn().mockResolvedValue({ status: "ok", title: "夏日旅行", itemCount: 2, sizeBytes: 1024 }),
+      saveShare: vi.fn()
+        .mockRejectedValueOnce({ code: "drive_space_full", messageKey: "drive.space_full", retry: "manual" })
+        .mockReturnValueOnce(second.promise),
+      viewShare: vi.fn().mockResolvedValue(undefined),
+    };
+
+    function Host() {
+      const feedback = useFeedbackState();
+      const saves = useRunningSaves({
+        sessionId: "s1",
+        clipSharePort,
+        publishToast: () => 1,
+        withdrawToast: vi.fn(),
+        onOpenFolder: vi.fn(),
+        onOpenCloudTasks: vi.fn(),
+        onContentRevision: vi.fn(),
+        onCloudCreated: vi.fn(),
+      });
+      const active = saves.activeRecord;
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => saves.startShareGrantSave({
+              grantId: "g-share-retry",
+              title: "夏日旅行",
+              itemCount: 2,
+              sizeBytes: 1024,
+              passcode: null,
+              target: { id: "f1", name: "旅行" },
+              stayInShared: false,
+            })}
+          >
+            seed
+          </button>
+          {active?.surface === "clipboard-share" && active.shareInput?.mode === "grant" && active.result?.kind === "share" ? (
+            <ClipboardShareCardDialog
+              key={active.key}
+              share={{ grantId: active.shareInput.grantId, hasPasscode: false }}
+              sessionId="s1"
+              port={clipSharePort}
+              initialState={{
+                phase: active.result.status === "saved" ? "failed" : active.result.status,
+                title: active.shareInput.title,
+                itemCount: active.shareInput.itemCount,
+                sizeBytes: active.shareInput.sizeBytes,
+                target: active.shareInput.target,
+                stayInShared: active.shareInput.stayInShared,
+                failureReason: active.result.errorMessage,
+              }}
+              onSave={(input) => { saves.startShareGrantSave({ key: active.key, ...input }); }}
+              onOpenFolder={vi.fn()}
+              onClose={saves.closeActiveRecord}
+            />
+          ) : null}
+          {feedback.inlineItems.map((item) => (
+            <button key={item.id} type="button" onClick={item.action?.onClick}>
+              {item.message} · {item.action?.label}
+            </button>
+          ))}
+        </>
+      );
+    }
+
+    render(<Host />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "seed" }));
+    fireEvent.click(await screen.findByRole("button", { name: /夏日旅行.*云盘空间不足.*查看/ }));
+    expect(await screen.findByRole("button", { name: "重试" })).toBeVisible();
+
+    await expectStepsAside({
+      confirm: () => fireEvent.click(screen.getByRole("button", { name: "重试" })),
+      expectSteppedAside: () => expect(clipSharePort.saveShare).toHaveBeenCalledTimes(2),
+      fail: async () => {
+        await act(async () => {
+          second.reject({ code: "network_failed", messageKey: "network.failed", retry: "manual" });
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      },
+      expectAfterFailure: async () => {
+        expect(screen.getByRole("button", { name: /夏日旅行.*网络.*查看/ })).toBeVisible();
+      },
+    });
+  });
+
+  it("lc124_cloud_create_steps_aside", async () => {
+    const first = deferred<never>();
+    const cloudPort = fakeCloudForSteps({
+      precheck: vi.fn().mockImplementation((input) => Promise.resolve(
+        input.lines.map((line: { index: number }) => ({
+          index: line.index, status: "valid_url" as const, kind: "url" as const, displayHint: "example.com", sizeBytes: null,
+        })),
+      )),
+      createTasks: vi.fn().mockReturnValue(first.promise),
+    });
+
+    function Host() {
+      const [open, setOpen] = useState(true);
+      const feedback = useFeedbackState();
+      const saves = useRunningSaves({
+        sessionId: "s1",
+        cloudPort,
+        publishToast: () => 1,
+        withdrawToast: vi.fn(),
+        onOpenFolder: vi.fn(),
+        onOpenCloudTasks: vi.fn(),
+        onContentRevision: vi.fn(),
+        onCloudCreated: vi.fn(),
+      });
+      const active = saves.activeRecord;
+      return (
+        <>
+          {active?.surface === "cloud-create" && active.linksInput && active.result?.kind === "links" ? (
+            <CloudCreateDialog
+              key={active.key}
+              sessionId="s1"
+              port={cloudPort}
+              target={active.linksInput.target}
+              canReconcile
+              initialState={{ lines: active.linksInput.lines, items: active.result.items }}
+              onSubmitLinks={(input) => {
+                saves.closeActiveRecord();
+                saves.startLinksSave({ surface: "cloud-create", target: input.target, lines: input.lines });
+              }}
+              onClose={saves.closeActiveRecord}
+              onCreated={vi.fn()}
+              onTargetChange={vi.fn()}
+              onSessionChanged={vi.fn()}
+            />
+          ) : open ? (
+            <CloudCreateDialog
+              sessionId="s1"
+              port={cloudPort}
+              target={{ id: "f1", name: "下载目录" }}
+              canReconcile
+              onSubmitLinks={(input) => {
+                setOpen(false);
+                saves.startLinksSave({ surface: "cloud-create", target: input.target, lines: input.lines });
+              }}
+              onClose={() => setOpen(false)}
+              onCreated={vi.fn()}
+              onTargetChange={vi.fn()}
+              onSessionChanged={vi.fn()}
+            />
+          ) : null}
+          {feedback.inlineItems.map((item) => (
+            <button key={item.id} type="button" onClick={item.action?.onClick}>
+              {item.message} · {item.action?.label}
+            </button>
+          ))}
+        </>
+      );
+    }
+
+    render(<Host />, { wrapper });
+    fireEvent.change(screen.getByRole("textbox", { name: "下载链接" }), {
+      target: { value: "https://example.com/file.bin" },
+    });
+    await screen.findByText("已识别 1 个链接");
+    await expectStepsAside({
+      confirm: () => fireEvent.click(screen.getByRole("button", { name: "添加 1 个任务" })),
+      expectSteppedAside: () => expect(cloudPort.createTasks).toHaveBeenCalledTimes(1),
+      fail: async () => {
+        await act(async () => {
+          first.reject({ code: "drive_space_full", messageKey: "drive.space_full", retry: "manual" });
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      },
+      expectAfterFailure: async () => {
+        const notice = screen.getByRole("button", { name: /云盘空间不足.*查看/ });
+        fireEvent.click(notice);
+        expect(await screen.findByRole("textbox", { name: "下载链接" })).toHaveValue("https://example.com/file.bin");
+      },
+    });
   });
 });

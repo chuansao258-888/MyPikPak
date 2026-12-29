@@ -3308,6 +3308,7 @@ const MUTATING_COMMANDS: &[&str] = &[
     "diagnostics_set_debug_logging",
     // duplicates
     "duplicates_find",
+    "duplicates_cancel",
     "duplicates_verify",
     "duplicates_keep_rules_get",
     "duplicates_keep_rules_set",
@@ -3648,6 +3649,94 @@ fn command_mutation_files() -> Vec<(String, syn::File)> {
         .collect()
 }
 
+/// LC-126 G5: closed list of synchronous `#[tauri::command]` functions that only
+/// touch memory or a window handle. Shrink-only; growth needs GATE-WAIVER.
+const SYNC_MEMORY_COMMANDS: &[&str] = &[
+    "capability_get",
+    "clip_popup_payload",
+    "clip_popup_open_main",
+    "clip_popup_open_folder",
+    "window_main_ready",
+    "window_ack_close_request",
+    "window_confirm_close",
+    "window_cancel_close",
+];
+
+struct StoreOrServiceCallProbe {
+    hits: Vec<String>,
+}
+
+impl<'ast> Visit<'ast> for StoreOrServiceCallProbe {
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        let name = call.method.to_string();
+        if matches!(name.as_str(), "dispatch" | "block_on" | "store" | "service") {
+            self.hits.push(format!(".{name}()"));
+        }
+        visit::visit_expr_method_call(self, call);
+    }
+
+    fn visit_expr_field(&mut self, field: &'ast syn::ExprField) {
+        let name = member_name(&field.member);
+        if matches!(name.as_str(), "store" | "service" | "db") {
+            self.hits.push(format!(".{name}"));
+        }
+        visit::visit_expr_field(self, field);
+    }
+
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let Expr::Path(path) = call.func.as_ref() {
+            let full = joined(&path.path);
+            if full.ends_with("run_blocking")
+                || full.ends_with("block_on")
+                || full.ends_with("Connection::open")
+                || full.ends_with("Connection::open_with_flags")
+            {
+                self.hits.push(format!("{full}()"));
+            }
+        }
+        visit::visit_expr_call(self, call);
+    }
+}
+
+fn analyze_sync_commands(files: &[(String, syn::File)]) -> Vec<String> {
+    let mut errors = Vec::new();
+    let mut seen_sync = BTreeSet::new();
+    for (path, ast) in files {
+        for item in &ast.items {
+            let Item::Fn(function) = item else {
+                continue;
+            };
+            if !attr_is_command(&function.attrs) || function.sig.asyncness.is_some() {
+                continue;
+            }
+            let name = function.sig.ident.to_string();
+            seen_sync.insert(name.clone());
+            if !SYNC_MEMORY_COMMANDS.contains(&name.as_str()) {
+                errors.push(format!(
+                    "synchronous #[tauri::command] {name} ({path}) is not allowed (LC-126 G5): make it async and use run_blocking/timed_command"
+                ));
+                continue;
+            }
+            let mut probe = StoreOrServiceCallProbe { hits: Vec::new() };
+            probe.visit_block(&function.block);
+            if !probe.hits.is_empty() {
+                errors.push(format!(
+                    "synchronous memory-only command {name} ({path}) calls a store or service: {}",
+                    probe.hits.join(", ")
+                ));
+            }
+        }
+    }
+    for name in SYNC_MEMORY_COMMANDS {
+        if !seen_sync.contains(*name) {
+            errors.push(format!(
+                "stale sync command entry {name}: remove it from SYNC_MEMORY_COMMANDS"
+            ));
+        }
+    }
+    errors
+}
+
 #[test]
 fn be_r3_write_commands_use_timed_command() {
     let files = command_mutation_files();
@@ -3655,6 +3744,17 @@ fn be_r3_write_commands_use_timed_command() {
     assert!(
         errors.is_empty(),
         "GATE-A2 BE-R3 mutation logging gate failed:\n{}",
+        errors.join("\n")
+    );
+}
+
+#[test]
+fn lc126_g5_sync_commands_are_closed_and_memory_only() {
+    let files = command_mutation_files();
+    let errors = analyze_sync_commands(&files);
+    assert!(
+        errors.is_empty(),
+        "LC-126 G5 sync command gate failed:\n{}",
         errors.join("\n")
     );
 }
@@ -5210,6 +5310,48 @@ fn gate_a2_classifier_covers_all_command_groups() {
     assert!(
         !errors.iter().any(|error| error.contains("duplicates_find")),
         "a sync mutating command wrapped in timed_command_sync must pass: {errors:?}"
+    );
+}
+
+#[test]
+fn seeded_violation_fails_lc126_g5_sync_command() {
+    let bad_sync = syn::parse_file(
+        "#[tauri::command]\npub fn ninth_sync_command() -> Result<(), ()> { Ok(()) }\n",
+    )
+    .unwrap();
+    let errors = analyze_sync_commands(&[("crates/desktop/src/commands/demo.rs".into(), bad_sync)]);
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("synchronous #[tauri::command] ninth_sync_command")),
+        "a ninth sync command must fail LC-126 G5: {errors:?}"
+    );
+
+    let bad_store = syn::parse_file(
+        "#[tauri::command]\npub fn capability_get(state: State) { let _ = state.store.dispatch(job); }\n",
+    )
+    .unwrap();
+    let errors = analyze_sync_commands(&[(
+        "crates/desktop/src/commands/capability.rs".into(),
+        bad_store,
+    )]);
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("capability_get")
+                && error.contains("calls a store or service")),
+        "a sync memory command calling a store must fail LC-126 G5: {errors:?}"
+    );
+
+    let good_async = syn::parse_file(
+        "#[tauri::command]\npub async fn fine_async() -> Result<(), ()> { Ok(()) }\n",
+    )
+    .unwrap();
+    let errors =
+        analyze_sync_commands(&[("crates/desktop/src/commands/demo.rs".into(), good_async)]);
+    assert!(
+        !errors.iter().any(|error| error.contains("fine_async")),
+        "an async command must pass LC-126 G5: {errors:?}"
     );
 }
 

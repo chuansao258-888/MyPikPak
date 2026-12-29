@@ -8,6 +8,7 @@ export const commands = {
 	capabilityGet: (options?: InvokeOptions) => __TAURI_INVOKE<CapabilitySnapshotDto>("capability_get", undefined, options),
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
 	duplicatesFind: (input: DuplicatesFindInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DuplicatesFindDto_Serialize>("duplicates_find", { input }, options),
+	duplicatesCancel: (input: DuplicatesCancelInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("duplicates_cancel", { input }, options),
 	duplicatesVerify: (input: DuplicatesVerifyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DuplicateVerificationDto_Serialize[]>("duplicates_verify", { input }, options),
 	duplicatesKeepRulesGet: (input: DuplicatesKeepRulesGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<KeepRuleDto_Serialize[]>("duplicates_keep_rules_get", { input }, options),
 	duplicatesKeepRulesSet: (input: DuplicatesKeepRulesSetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<KeepRuleDto_Serialize[]>("duplicates_keep_rules_set", { input }, options),
@@ -189,12 +190,16 @@ export const commands = {
 	 *  share was saved (`clipboard://open-folder`).
 	 */
 	clipPopupOpenFolder: (input: ClipPopupOpenFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_open_folder", { input }, options),
-	/**  LC-124 R6: hands the popup's save order over to the workspace window. */
+	/**
+	 *  LC-124 R6: hands the popup's save order over to the workspace window without
+	 *  raising it. Grants are reissued for `workspace`, queued in FIFO order until
+	 *  taken, and `clipboard://save-order` notifies the workspace.
+	 */
 	clipPopupHandOver: (input: ClipPopupHandOverInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_hand_over", { input }, options),
-	/**  LC-124 R6: drains queued popup save orders for `expected_session_id`. */
-	clipPopupTakeSaveOrders: (input: ClipPopupTakeOrdersInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ClipPopupSaveOrderDto_Serialize[]>("clip_popup_take_save_orders", { input }, options),
+	/**  LC-124 R6: drains queued popup save orders for `expected_session_id` in FIFO order. */
+	clipPopupTakeSaveOrders: (input: ClipPopupTakeOrdersInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ClipPopupSaveOrderDto_Serialize[]>("clip_popup_take_save_orders", { input }, options),
 	/**  LC-124 R7: announces one finished save through `NotificationBridge`. */
-	saveAnnounce: (input: SaveAnnounceInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_announce", { input }, options),
+	saveAnnounce: (input: SaveAnnounceInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_announce", { input }, options),
 	/**
 	 *  LC-115: resolves the share behind a clipboard grant. A passcode in the grant
 	 *  is used when the input supplies none; a verified passcode is kept in the grant.
@@ -564,6 +569,32 @@ export type ClearCacheResultDto = {
 	cacheBytes: number,
 };
 
+export type ClipPopupHandOverInputDto = ClipPopupHandOverInputDto_Serialize | ClipPopupHandOverInputDto_Deserialize;
+
+export type ClipPopupHandOverInputDto_Deserialize = {
+	expectedSessionId: string,
+	targetFolderId: string | null,
+	targetFolderName: string,
+	passcode?: string | null,
+	stayInShared?: boolean,
+	title?: string | null,
+	itemCount?: number | null,
+	sizeBytes?: number | null,
+	grantIds?: string[] | null,
+};
+
+export type ClipPopupHandOverInputDto_Serialize = {
+	expectedSessionId: string,
+	targetFolderId: string | null,
+	targetFolderName: string,
+	passcode: string | null,
+	stayInShared: boolean,
+	title: string | null,
+	itemCount: number | null,
+	sizeBytes: number | null,
+	grantIds: string[] | null,
+};
+
 export type ClipPopupItemDto = {
 	kind: ClipboardLinkKindDto,
 	grantId: string,
@@ -571,10 +602,6 @@ export type ClipPopupItemDto = {
 	displayName: string,
 };
 
-export type ClipPopupHandOverInputDto_Deserialize = { expectedSessionId: string; targetFolderId: string | null; targetFolderName: string; passcode?: string | null; stayInShared?: boolean; title?: string | null; itemCount?: number | null; sizeBytes?: number | null; grantIds?: string[] | null };
-export type ClipPopupSaveOrderDto_Serialize = ({ kind: "links" } & { sessionId: string; items: ClipboardMagnetHitDto[]; targetFolderId: string | null; targetFolderName: string }) | ({ kind: "share" } & { sessionId: string; share: ClipPopupShareDto; title: string | null; itemCount: number | null; sizeBytes: number | null; passcode: string | null; targetFolderId: string | null; targetFolderName: string; stayInShared: boolean });
-export type ClipPopupTakeOrdersInputDto_Deserialize = { expectedSessionId: string };
-export type SaveAnnounceInputDto_Deserialize = { topic: "share_save" | "cloud_add"; done: number; failed: number };
 export type ClipPopupOpenFolderEventDto = ClipPopupOpenFolderEventDto_Serialize | ClipPopupOpenFolderEventDto_Deserialize;
 
 export type ClipPopupOpenFolderEventDto_Deserialize = {
@@ -616,12 +643,34 @@ export type ClipPopupPayloadDto_Serialize = {
 };
 
 /**
+ *  LC-124 R6: handed from popup to workspace through `clip_popup_take_save_orders`.
+ *  Deliberately without `Debug` so neither passcodes nor grant tokens are logged.
+ */
+export type ClipPopupSaveOrderDto = ClipPopupSaveOrderDto_Serialize | ClipPopupSaveOrderDto_Deserialize;
+
+/**
+ *  LC-124 R6: handed from popup to workspace through `clip_popup_take_save_orders`.
+ *  Deliberately without `Debug` so neither passcodes nor grant tokens are logged.
+ */
+export type ClipPopupSaveOrderDto_Deserialize = { kind: "links"; sessionId: string; items: ClipboardMagnetHitDto[]; targetFolderId?: string | null; targetFolderName: string } | { kind: "share"; sessionId: string; share: ClipPopupShareDto; title?: string | null; itemCount?: number | null; sizeBytes?: number | null; passcode?: string | null; targetFolderId?: string | null; targetFolderName: string; stayInShared: boolean };
+
+/**
+ *  LC-124 R6: handed from popup to workspace through `clip_popup_take_save_orders`.
+ *  Deliberately without `Debug` so neither passcodes nor grant tokens are logged.
+ */
+export type ClipPopupSaveOrderDto_Serialize = { kind: "links"; sessionId: string; items: ClipboardMagnetHitDto[]; targetFolderId: string | null; targetFolderName: string } | { kind: "share"; sessionId: string; share: ClipPopupShareDto; title: string | null; itemCount: number | null; sizeBytes: number | null; passcode: string | null; targetFolderId: string | null; targetFolderName: string; stayInShared: boolean };
+
+/**
  *  LC-115: safe share hit reference sent to a popup or the workspace. Neither
  *  the share code nor the passcode is included.
  */
 export type ClipPopupShareDto = {
 	grantId: string,
 	hasPasscode: boolean,
+};
+
+export type ClipPopupTakeOrdersInputDto = {
+	expectedSessionId: string,
 };
 
 export type ClipShareOpenDto = ClipShareOpenDto_Serialize | ClipShareOpenDto_Deserialize;
@@ -1791,6 +1840,11 @@ export type DuplicateVerificationDto_Serialize = {
 	sizeBytes: number | null,
 };
 
+export type DuplicatesCancelInputDto = {
+	expectedSessionId: string,
+	searchId: string,
+};
+
 export type DuplicatesFindDto = DuplicatesFindDto_Serialize | DuplicatesFindDto_Deserialize;
 
 export type DuplicatesFindDto_Deserialize = {
@@ -1811,6 +1865,7 @@ export type DuplicatesFindInputDto = DuplicatesFindInputDto_Serialize | Duplicat
 
 export type DuplicatesFindInputDto_Deserialize = {
 	expectedSessionId: string,
+	searchId?: string,
 	scope: DuplicateScopeDto,
 	categories?: EntryCategory[],
 	minSizeBytes?: number,
@@ -1818,6 +1873,7 @@ export type DuplicatesFindInputDto_Deserialize = {
 
 export type DuplicatesFindInputDto_Serialize = {
 	expectedSessionId: string,
+	searchId: string,
 	scope: DuplicateScopeDto,
 	categories: EntryCategory[],
 	minSizeBytes: number,
@@ -3857,6 +3913,14 @@ export type RevealResultDto = {
 };
 
 export type RevealStatusDto = "revealed" | "missing_or_replaced";
+
+export type SaveAnnounceInputDto = {
+	topic: SaveAnnounceTopicDto,
+	done: number,
+	failed: number,
+};
+
+export type SaveAnnounceTopicDto = "share_save" | "cloud_add";
 
 export type ScrapeSourceKind = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot" | 
 /**  SRC-M1: the site of the maker of the label KV. */

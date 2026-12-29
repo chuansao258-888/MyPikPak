@@ -239,7 +239,10 @@ export function ClipboardShareCard({
   const passcodeMissing = needsPasscode && trimmedPasscode.length === 0;
 
   const handleSave = useCallback(() => {
-    if (viewBusy || passcodeMissing || !onSave) return;
+    if (passcodeMissing || !onSave) return;
+    // Saving wins over a 「查看文件」 that still runs: its late answer is dropped.
+    requestSeq.current += 1;
+    setViewBusy(false);
     setPasscodeError(null);
     setFailureReason(null);
     setViewError(null);
@@ -252,7 +255,7 @@ export function ClipboardShareCard({
       target,
       stayInShared,
     });
-  }, [viewBusy, passcodeMissing, onSave, share.grantId, shareTitle, itemCount, sizeBytes, needsPasscode, trimmedPasscode, target, stayInShared]);
+  }, [passcodeMissing, onSave, share.grantId, shareTitle, itemCount, sizeBytes, needsPasscode, trimmedPasscode, target, stayInShared]);
 
   const handleViewFiles = useCallback(async () => {
     if (viewBusy || passcodeMissing) return;
@@ -303,6 +306,14 @@ export function ClipboardShareCard({
       }
     }
   }, [viewBusy, passcodeMissing, needsPasscode, port, share.grantId, trimmedPasscode, sessionId, onViewFiles]);
+
+  const handleRetry = useCallback(() => {
+    if (viewError) {
+      void handleViewFiles();
+    } else {
+      handleSave();
+    }
+  }, [viewError, handleViewFiles, handleSave]);
 
   const coverName = shareTitle || labels.shareDefaultName;
   const coverMeta =
@@ -449,14 +460,7 @@ export function ClipboardShareCard({
               data-dialog-confirm
               variant="primary"
               className="mp-clipboard-share-retry"
-              pending={viewBusy}
-              onClick={() => {
-                if (viewError) {
-                  void handleViewFiles();
-                } else {
-                  handleSave();
-                }
-              }}
+              onClick={handleRetry}
             >
               {labels.popupRetry}
             </Button>
@@ -476,7 +480,7 @@ export function ClipboardShareCard({
               data-dialog-confirm
               variant="primary"
               className="mp-clipboard-share-save"
-              disabled={viewBusy || passcodeMissing || phase === "reading"}
+              disabled={passcodeMissing || phase === "reading"}
               onClick={handleSave}
             >
               {labels.shareSaveAction}

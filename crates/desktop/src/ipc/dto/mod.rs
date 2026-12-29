@@ -64,7 +64,8 @@ pub use drive::{
 };
 pub use duplicates::{
     DuplicateCoverageDto, DuplicateEntryDto, DuplicateGroupDto, DuplicateScopeDto,
-    DuplicateVerificationDto, DuplicatesFindDto, DuplicatesFindInputDto, DuplicatesVerifyInputDto,
+    DuplicateVerificationDto, DuplicatesCancelInputDto, DuplicatesFindDto, DuplicatesFindInputDto,
+    DuplicatesVerifyInputDto,
 };
 pub use play_history::{
     HistoryCursorDto, HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto,

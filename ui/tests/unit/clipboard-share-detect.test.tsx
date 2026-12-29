@@ -308,6 +308,24 @@ describe("LC-115 clipboard share card", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it("lc124_save_works_while_view_files_still_runs", async () => {
+    const onSave = vi.fn();
+    const onViewFiles = vi.fn();
+    let viewed: () => void = () => undefined;
+    const viewShare = vi.fn(() => new Promise<undefined>((resolve) => { viewed = () => resolve(undefined); }));
+    render(
+      <ClipboardShareCard share={OTHER} sessionId="s1" port={makeSharePort({ viewShare })}
+        onSave={onSave} onViewFiles={onViewFiles} onClose={vi.fn()} onOpenFolder={vi.fn()} />,
+    );
+    await screen.findByText("夏日旅行");
+    fireEvent.click(screen.getByRole("button", { name: "查看文件" }));
+    await waitFor(() => expect(viewShare).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: zhCN.clipboard.shareSaveAction }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await act(async () => { viewed(); });
+    expect(onViewFiles).not.toHaveBeenCalled();
+  });
+
   it("lc115 a save in part names both numbers and stays open", async () => {
     vi.useFakeTimers();
     try {

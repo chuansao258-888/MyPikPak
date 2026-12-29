@@ -4,7 +4,13 @@ import type { duplicatePreviewDriveFixtures } from "../fixtures/drive";
 
 type Record = (typeof duplicatePreviewDriveFixtures)[number];
 
-export function createSyntheticDuplicatesPort(inputRecords: readonly Record[]): DuplicatesPort {
+export function createSyntheticDuplicatesPort(
+  inputRecords: readonly Record[],
+  options?: { firstFindDelayMs?: number },
+): DuplicatesPort {
+  const firstFindDelayMs = options?.firstFindDelayMs && options.firstFindDelayMs > 0 ? options.firstFindDelayMs : 0;
+  let firstFindPending = firstFindDelayMs > 0;
+  const pendingFinds = new Map<string, () => void>();
   const sample = inputRecords[0];
   const records: readonly Record[] = sample ? [
     ...inputRecords,
@@ -51,6 +57,21 @@ export function createSyntheticDuplicatesPort(inputRecords: readonly Record[]): 
   };
   return {
     async find(input) {
+      if (firstFindPending) {
+        const searchId = input.searchId ?? "";
+        await new Promise<void>((resolve, reject) => {
+          const timer = window.setTimeout(() => {
+            pendingFinds.delete(searchId);
+            firstFindPending = false;
+            resolve();
+          }, firstFindDelayMs);
+          pendingFinds.set(searchId, () => {
+            window.clearTimeout(timer);
+            pendingFinds.delete(searchId);
+            reject({ code: "cancelled", messageKey: "auth.cancelled", retry: "none" });
+          });
+        });
+      }
       const found = groups(input.scope, input.minSizeBytes, input.categories);
       return {
         generation: 1,
@@ -58,6 +79,18 @@ export function createSyntheticDuplicatesPort(inputRecords: readonly Record[]): 
         groups: found,
         folders: folders(found),
       };
+    },
+    async cancel(input) {
+      const stop = pendingFinds.get(input.searchId);
+      if (stop) {
+        stop();
+        // Wait one macrotask so a StrictMode remount shares the held first find,
+        // while a user's subsequent retry starts fresh.
+        window.setTimeout(() => {
+          if (pendingFinds.size === 0) firstFindPending = false;
+        }, 0);
+      }
+      return null;
     },
     async verify(input) { return input.entryIds.map((entryId) => {
       const record = byId.get(entryId);

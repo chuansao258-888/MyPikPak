@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { expect, it, vi } from "vitest";
+import { FeedbackProvider } from "../../src/components";
+import { useFeedbackState } from "../../src/components/feedback/FeedbackProvider";
+import { useRunningSaves } from "../../src/app/hooks/useRunningSaves";
 import { CloudCreateDialog } from "../../src/features/cloud-downloads";
 import type {
   CloudAdmissionItem,
@@ -25,24 +29,117 @@ function fakeCloud(overrides: Partial<CloudPort> = {}): CloudPort {
   };
 }
 
-function renderDialog(port: CloudPort, canReconcile = true) {
+function CloudCreateHost({
+  port,
+  canReconcile,
+  onClose,
+  onCreated,
+  onOpenTasks,
+  onTargetChange,
+}: {
+  port: CloudPort;
+  canReconcile: boolean;
+  onClose?: () => void;
+  onCreated: (items: CloudAdmissionItem[]) => void;
+  onOpenTasks: (taskIds: (string | null)[]) => void;
+  onTargetChange: () => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const [toasts, setToasts] = useState<{ key: number; message: string; action?: { label: string; onClick: () => void } }[]>([]);
+  const feedback = useFeedbackState();
+  const saves = useRunningSaves({
+    sessionId,
+    cloudPort: port,
+    publishToast: (message, _icon, action) => {
+      const key = toasts.length + 1;
+      setToasts((prev) => [...prev, { key, message, action }]);
+      return key;
+    },
+    withdrawToast: (key) => setToasts((prev) => prev.filter((item) => item.key !== key)),
+    onOpenFolder: vi.fn(),
+    onOpenCloudTasks: onOpenTasks,
+    onContentRevision: vi.fn(),
+    onCloudCreated: onCreated,
+  });
+  const active = saves.activeRecord;
+  return (
+    <>
+      {active?.surface === "cloud-create" && active.linksInput && active.result?.kind === "links" ? (
+        <CloudCreateDialog
+          key={active.key}
+          sessionId={sessionId}
+          port={port}
+          target={active.linksInput.target}
+          canReconcile={canReconcile}
+          initialState={{ lines: active.linksInput.lines, items: active.result.items }}
+          onSubmitLinks={(input) => {
+            saves.closeActiveRecord();
+            saves.startLinksSave({ surface: "cloud-create", target: input.target, lines: input.lines });
+          }}
+          onClose={() => {
+            saves.closeActiveRecord();
+            onClose?.();
+          }}
+          onCreated={onCreated}
+          onTargetChange={onTargetChange}
+          onSessionChanged={vi.fn()}
+        />
+      ) : open ? (
+        <CloudCreateDialog
+          sessionId={sessionId}
+          port={port}
+          target={{ id: "folder-1", name: "下载目录" }}
+          canReconcile={canReconcile}
+          onSubmitLinks={(input) => {
+            setOpen(false);
+            saves.startLinksSave({ surface: "cloud-create", target: input.target, lines: input.lines });
+          }}
+          onClose={() => {
+            setOpen(false);
+            onClose?.();
+          }}
+          onCreated={onCreated}
+          onTargetChange={onTargetChange}
+          onSessionChanged={vi.fn()}
+        />
+      ) : null}
+      {feedback.inlineItems.map((item) => (
+        <button key={item.id} type="button" onClick={item.action?.onClick}>
+          {item.message} · {item.action?.label}
+        </button>
+      ))}
+      {toasts.map((toast) => (
+        <div key={toast.key} role="status">
+          <span>{toast.message}</span>
+          {toast.action ? <button type="button" onClick={toast.action.onClick}>{toast.action.label}</button> : null}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function renderDialog(port: CloudPort, canReconcile = true, onClose?: () => void) {
   const onCreated = vi.fn();
   const onOpenTasks = vi.fn();
   const onTargetChange = vi.fn();
   const view = render(
-    <CloudCreateDialog
-      sessionId={sessionId}
-      port={port}
-      target={{ id: "folder-1", name: "下载目录" }}
-      canReconcile={canReconcile}
-      onClose={vi.fn()}
-      onCreated={onCreated}
-      onOpenTasks={onOpenTasks}
-      onTargetChange={onTargetChange}
-      onSessionChanged={vi.fn()}
-    />,
+    <FeedbackProvider defaultRegion="app" dismissLabel="关闭">
+      <CloudCreateHost
+        port={port}
+        canReconcile={canReconcile}
+        onClose={onClose}
+        onCreated={onCreated}
+        onOpenTasks={onOpenTasks}
+        onTargetChange={onTargetChange}
+      />
+    </FeedbackProvider>,
   );
   return { view, onCreated, onOpenTasks, onTargetChange };
+}
+
+async function openRestoredRecord() {
+  const notice = await screen.findByRole("button", { name: /查看$/ });
+  fireEvent.click(notice);
 }
 
 function typeLines(text: string) {
@@ -104,19 +201,36 @@ it("prechecks each line, keeps rejected rows and submits only submittable lines"
   expect(within(list).getByText("重复链接")).toBeVisible();
   const submit = screen.getByRole("button", { name: "添加 2 个任务" });
   await user.click(submit);
+  expect(screen.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(1));
   const payload = createTasks.mock.calls[0]![0] as Parameters<CloudPort["createTasks"]>[0];
   expect(payload.targetFolderId).toBe("folder-1");
   expect(payload.lines.map((line) => line.kind)).toEqual(["url", "magnet"]);
   expect(payload.lines.every((line) => typeof line.operationId === "string" && line.operationId.length > 0)).toBe(true);
+  const partialNotice = await screen.findByRole("button", { name: /查看$/ });
+  expect(partialNotice).toHaveTextContent("1 个已加入，1 个失败");
+  fireEvent.click(partialNotice);
   const results = await screen.findByRole("region", { name: "提交结果" });
-  expect(within(results).getByText(/已创建/)).toBeVisible();
   expect(within(results).getByText(/失败/)).toBeVisible();
   expect(onCreated).toHaveBeenCalledTimes(1);
-  await user.click(screen.getByRole("button", { name: "查看云任务" }));
-  // LC-59: only the tasks that exist decide which list opens.
-  expect(onOpenTasks).toHaveBeenCalledExactlyOnceWith(["task-1"]);
+  expect(onOpenTasks).not.toHaveBeenCalled();
   expect(screen.queryByText("重试")).toBeNull();
+});
+
+it("lc124_changed_lines_are_never_sent_with_the_answer_for_the_old_ones", async () => {
+  const createTasks = vi.fn();
+  const precheck = vi.fn()
+    .mockResolvedValueOnce(checks(check(0, "valid_url", "url")))
+    .mockReturnValue(new Promise(() => undefined));
+  renderDialog(fakeCloud({ precheck, createTasks }));
+  typeLines("https://example.com/a");
+  await waitFor(() => expect(screen.getByRole("button", { name: "添加 1 个任务" })).toBeEnabled());
+  typeLines("not a link");
+  const submit = screen.getByRole("button", { name: "添加 1 个任务" });
+  expect(submit).toBeDisabled();
+  await waitFor(() => expect(precheck).toHaveBeenCalledTimes(2));
+  fireEvent.click(submit);
+  expect(createTasks).not.toHaveBeenCalled();
 });
 
 it("A6 keeps lost receipts as outcome_unknown and reconciles only by the original operationId", async () => {
@@ -141,15 +255,19 @@ it("A6 keeps lost receipts as outcome_unknown and reconciles only by the origina
     createTasks,
     reconcileSubmission,
   });
-  const { onCreated, onOpenTasks } = renderDialog(port);
+  const { onCreated } = renderDialog(port);
   const user = userEvent.setup();
   typeLines("magnet:?xt=urn:btih:lost");
   expect(await screen.findByText("已识别 1 个链接")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "添加 1 个任务" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const unknownNotice = await screen.findByRole("button", { name: /查看$/ });
+  expect(unknownNotice).toHaveTextContent("结果未知");
+  fireEvent.click(unknownNotice);
   const results = await screen.findByRole("region", { name: "提交结果" });
   expect(within(results).getByText(/待核对/)).toBeVisible();
-  expect(screen.getByText(/部分行结果未知，只能按原提交核对；不会自动重新提交。/)).toBeVisible();
-  expect(screen.queryByRole("button", { name: /重新提交|重试/ })).toBeNull();
+  expect(within(results).getByText(/部分行结果未知，只能按原提交核对；不会自动重新提交。/)).toBeVisible();
+  expect(within(screen.getByRole("dialog")).queryByRole("button", { name: /重新提交|重试/ })).toBeNull();
   const original = submitted!.lines[0]!.operationId;
   await user.click(within(results).getByRole("button", { name: "核对状态" }));
   await waitFor(() => expect(reconcileSubmission).toHaveBeenCalledExactlyOnceWith({
@@ -160,11 +278,7 @@ it("A6 keeps lost receipts as outcome_unknown and reconciles only by the origina
   expect(within(results).getByText("已创建", { exact: true })).toBeVisible();
   expect(within(results).queryByText(/提交结果待核对。/)).toBeNull();
   expect(createTasks).toHaveBeenCalledTimes(1);
-  expect(onCreated).toHaveBeenCalledTimes(2);
-  const viewTasks = screen.getByRole("button", { name: "查看云任务" });
-  expect(viewTasks).toBeVisible();
-  await user.click(viewTasks);
-  expect(onOpenTasks).toHaveBeenCalledExactlyOnceWith(["task-9"], "active");
+  expect(onCreated).toHaveBeenCalledTimes(1);
 });
 
 it("reads the clipboard only on demand and adds torrent grants through the native picker", async () => {
@@ -234,24 +348,20 @@ it("LC-37 the result state keeps focus on the dialog panel so Esc closes it", as
   const port = fakeCloud({
     precheck: vi.fn().mockResolvedValue(checks(check(0, "valid_url", "url"))),
     createTasks: vi.fn().mockImplementation((input: Parameters<CloudPort["createTasks"]>[0]) => Promise.resolve([{
-      index: 0, operationId: input.lines[0]!.operationId, taskId: "task-1", errorCode: null, outcome: "confirmed",
+      index: 0, operationId: input.lines[0]!.operationId, taskId: null, errorCode: "outcome_unknown", outcome: "outcome_unknown",
     }] satisfies CloudAdmissionItem[])),
   });
-  render(
-    <CloudCreateDialog
-      sessionId={sessionId} port={port} target={{ id: "folder-1", name: "下载目录" }} canReconcile
-      onClose={onClose} onCreated={vi.fn()} onOpenTasks={vi.fn()} onTargetChange={vi.fn()} onSessionChanged={vi.fn()}
-    />,
-  );
+  renderDialog(port, true, onClose);
   const user = userEvent.setup();
   typeLines("https://example.com/a.bin");
   expect(await screen.findByText("已识别 1 个链接")).toBeVisible();
   const submit = screen.getByRole("button", { name: "添加 1 个任务" });
   submit.focus();
   await user.click(submit);
+  await openRestoredRecord();
   await screen.findByRole("region", { name: "提交结果" });
   const panel = screen.getByRole("dialog");
-  await waitFor(() => expect(panel).toHaveFocus());
+  await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true));
   fireEvent.keyDown(panel, { key: "Escape" });
   expect(onClose).toHaveBeenCalled();
 });
@@ -265,12 +375,7 @@ it("LC-36 shows the torrent refusal sentences from the shared error table", asyn
     const port = fakeCloud({
       pickTorrent: vi.fn().mockRejectedValue({ code, messageKey: `cloud.${code}`, retry: "none" }),
     });
-    const view = render(
-      <CloudCreateDialog
-        sessionId={sessionId} port={port} target={{ id: "folder-1", name: "下载目录" }} canReconcile
-        onClose={vi.fn()} onCreated={vi.fn()} onOpenTasks={vi.fn()} onTargetChange={vi.fn()} onSessionChanged={vi.fn()}
-      />,
-    );
+    const { view } = renderDialog(port);
     await user.click(screen.getByRole("button", { name: "打开种子文件" }));
     expect(await screen.findByText(text)).toBeVisible();
     view.unmount();
@@ -284,12 +389,14 @@ it("LC-11 the result of adding a link shows no task id", async () => {
       index: 0, operationId: input.lines[0]!.operationId, taskId: "VOtask-9", errorCode: null, outcome: "confirmed",
     }] satisfies CloudAdmissionItem[])),
   });
-  renderDialog(port);
+  const { onOpenTasks } = renderDialog(port);
   const user = userEvent.setup();
   typeLines("https://example.com/a.bin");
   expect(await screen.findByText("已识别 1 个链接")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "添加 1 个任务" }));
-  const results = await screen.findByRole("region", { name: "提交结果" });
-  expect(within(results).getByText("已创建", { exact: true })).toBeVisible();
-  expect(results).not.toHaveTextContent("VOtask-9");
+  const notice = await screen.findByRole("status");
+  expect(notice).toHaveTextContent("已加入云下载");
+  expect(notice).not.toHaveTextContent("VOtask-9");
+  await user.click(within(notice).getByRole("button", { name: "查看云下载" }));
+  expect(onOpenTasks).toHaveBeenCalledExactlyOnceWith(["VOtask-9"]);
 });

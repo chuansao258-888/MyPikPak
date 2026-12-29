@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Button, Dialog, FolderPickerDialog } from "../components";
 import { UploadConflictDialog } from "../features/uploads";
 import type { CloudAdmissionItem, CloudTarget } from "../domain/cloud";
@@ -18,14 +18,12 @@ import type { usePreferences } from "./hooks/usePreferences";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
 import type { useQuotaDialog } from "./hooks/useQuotaDialog";
+import { CloudCreateDialog, SettingsModal, UploadConfirmDialog } from "./WorkspacePages/pageLoads";
 
 // FE-P2-04: dialogs that are not needed for first paint load on demand.
 // ShareCreateDialog stays eager because a synchronous unit test asserts its
-// initial render (fe-audit-nav-bugs FE-NAV-01); the rest are lazy.
+// initial render (fe-audit-nav-bugs FE-NAV-01); the rest come from pageLoads (LC-127).
 import { AccountDialog } from "../features/account";
-const CloudCreateDialog = lazy(() => import("../features/cloud-downloads").then((m) => ({ default: m.CloudCreateDialog })));
-const SettingsModal = lazy(() => import("../features/settings").then((m) => ({ default: m.SettingsModal })));
-const UploadConfirmDialog = lazy(() => import("../features/uploads").then((m) => ({ default: m.UploadConfirmDialog })));
 
 const uploadLabels = zhCN.uploads;
 const uploadPickerLabels = folderPickerLabels(zhCN.files, {
@@ -60,7 +58,7 @@ export interface WorkspaceDialogsProps {
   logoutGuard: ReturnType<typeof useLogoutGuard>;
   closeGuard: ReturnType<typeof useCloseGuard>;
   quota: ReturnType<typeof useQuotaDialog>;
-  onSubmitCloudLinks?: (input: { target: CloudTarget; lines: CloudCreateSubmitLine[] }) => void;
+  onSubmitCloudLinks: (input: { target: CloudTarget; lines: CloudCreateSubmitLine[] }) => void;
   restoredCloudCreate?: {
     recordKey: string;
     target: CloudTarget;
@@ -185,16 +183,11 @@ export function WorkspaceDialogs({
           initialState={{ lines: restoredCloudCreate.lines, items: restoredCloudCreate.items }}
           onSubmitLinks={(input) => {
             restoredCloudCreate.onClose();
-            onSubmitCloudLinks?.(input);
+            onSubmitCloudLinks(input);
           }}
           onReconcileItem={restoredCloudCreate.onReconcileItem}
           onClose={restoredCloudCreate.onClose}
           onCreated={() => cloud.setCloudRefreshToken((n) => n + 1)}
-          onOpenTasks={(taskIds, filter) => {
-            restoredCloudCreate.onClose();
-            if (filter) cloud.openCloudTasks(filter);
-            else cloud.openAddedTasks(taskIds);
-          }}
           onTargetChange={cloud.setCloudTarget}
           onSessionChanged={onSessionChanged}
         /></Suspense>
@@ -211,11 +204,6 @@ export function WorkspaceDialogs({
           onSubmitLinks={onSubmitCloudLinks}
           onClose={() => cloud.setCloudCreateOpen(false)}
           onCreated={() => cloud.setCloudRefreshToken((n) => n + 1)}
-          onOpenTasks={(taskIds, filter) => {
-            cloud.setCloudCreateOpen(false);
-            if (filter) cloud.openCloudTasks(filter);
-            else cloud.openAddedTasks(taskIds);
-          }}
           onTargetChange={cloud.setCloudTarget}
           onSessionChanged={onSessionChanged}
         /></Suspense>

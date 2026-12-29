@@ -159,7 +159,7 @@ const CASES: DialogCase[] = [
     ) },
   { name: "CloudCreateDialog", focus: "field",
     ui: (onClose) => <CloudCreateDialog sessionId="s" port={cloudPort()} target={{ id: null, name: "全部文件" }} canReconcile
-      onClose={onClose} onCreated={noop} onOpenTasks={noop} onTargetChange={noop} onSessionChanged={noop} /> },
+      onSubmitLinks={noop} onClose={onClose} onCreated={noop} onTargetChange={noop} onSessionChanged={noop} /> },
   { name: "CollectionDeleteDialog", focus: "confirm",
     ui: (onClose) => <CollectionDeleteDialog name="片单" preview={{ descendants: 0, distinctItems: 1 } as never} onCancel={onClose} onConfirm={noop} /> },
   { name: "CollectionMoveDialog", focus: "confirm",

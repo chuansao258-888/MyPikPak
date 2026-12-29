@@ -12,6 +12,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::capability::capability_get::<tauri::Wry>,
             crate::commands::drive::read::drive_list::<tauri::Wry>,
             crate::commands::duplicates::duplicates_find::<tauri::Wry>,
+            crate::commands::duplicates::duplicates_cancel::<tauri::Wry>,
             crate::commands::duplicates::duplicates_verify::<tauri::Wry>,
             crate::commands::duplicates::duplicates_keep_rules_get::<tauri::Wry>,
             crate::commands::duplicates::duplicates_keep_rules_set::<tauri::Wry>,

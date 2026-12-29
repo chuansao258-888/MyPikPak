@@ -36,12 +36,21 @@ impl From<DuplicateScopeDto> for DuplicateScope {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DuplicatesFindInputDto {
     pub expected_session_id: String,
+    #[serde(default)]
+    pub search_id: String,
     pub scope: DuplicateScopeDto,
     #[serde(default)]
     pub categories: Vec<EntryCategory>,
     #[serde(default = "default_min_size")]
     #[specta(type = Number)]
     pub min_size_bytes: u64,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DuplicatesCancelInputDto {
+    pub expected_session_id: String,
+    pub search_id: String,
 }
 
 fn default_min_size() -> u64 {

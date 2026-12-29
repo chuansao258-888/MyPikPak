@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { expect, it, vi } from "vitest";
-import { SpaceNotice, SpaceNoticeContext } from "../../src/components";
+import { FeedbackProvider, SpaceNotice, SpaceNoticeContext } from "../../src/components";
+import { useFeedbackState } from "../../src/components/feedback/FeedbackProvider";
+import { useRunningSaves } from "../../src/app/hooks/useRunningSaves";
 import { CloudCreateDialog, CloudTasksPage } from "../../src/features/cloud-downloads";
 import type { CloudPage, CloudPort, CloudSnapshot, LineCheck } from "../../src/features/cloud-downloads";
 import { zhCN } from "../../src/locales/zh-CN";
@@ -27,24 +30,89 @@ const valid = (index: number, sizeBytes: number | null = null): LineCheck => ({
   index, status: "valid_url", kind: "url", displayHint: "example.com", sizeBytes,
 });
 
+function CloudCreateHost({
+  port,
+  onCreated,
+  onTargetChange,
+  onOpenTasks,
+}: {
+  port: CloudPort;
+  onCreated: () => void;
+  onTargetChange: () => void;
+  onOpenTasks?: (taskIds: (string | null)[]) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const feedback = useFeedbackState();
+  const saves = useRunningSaves({
+    sessionId,
+    cloudPort: port,
+    publishToast: () => 1,
+    withdrawToast: vi.fn(),
+    onOpenFolder: vi.fn(),
+    onOpenCloudTasks: onOpenTasks ?? vi.fn(),
+    onContentRevision: vi.fn(),
+    onCloudCreated: () => onCreated(),
+  });
+  const active = saves.activeRecord;
+  return (
+    <>
+      {active?.surface === "cloud-create" && active.linksInput && active.result?.kind === "links" ? (
+        <CloudCreateDialog
+          key={active.key}
+          sessionId={sessionId}
+          port={port}
+          target={active.linksInput.target}
+          canReconcile
+          initialState={{ lines: active.linksInput.lines, items: active.result.items }}
+          onSubmitLinks={(input) => {
+            saves.closeActiveRecord();
+            saves.startLinksSave({ surface: "cloud-create", target: input.target, lines: input.lines });
+          }}
+          onClose={saves.closeActiveRecord}
+          onCreated={onCreated}
+          onTargetChange={onTargetChange}
+          onSessionChanged={vi.fn()}
+        />
+      ) : open ? (
+        <CloudCreateDialog
+          sessionId={sessionId}
+          port={port}
+          target={{ id: "folder-1", name: "下载目录" }}
+          canReconcile
+          onSubmitLinks={(input) => {
+            setOpen(false);
+            saves.startLinksSave({ surface: "cloud-create", target: input.target, lines: input.lines });
+          }}
+          onClose={() => setOpen(false)}
+          onCreated={onCreated}
+          onTargetChange={onTargetChange}
+          onSessionChanged={vi.fn()}
+        />
+      ) : null}
+      {feedback.inlineItems.map((item) => (
+        <button key={item.id} type="button" onClick={item.action?.onClick}>
+          {item.message} · {item.action?.label}
+        </button>
+      ))}
+    </>
+  );
+}
+
 function renderDialog(port: CloudPort, overrides: Parameters<typeof renderWithSpace>[1] = {}) {
   const onTargetChange = vi.fn();
   const onCreated = vi.fn();
   const view = renderWithSpace(
-    <CloudCreateDialog
-      sessionId={sessionId}
-      port={port}
-      target={{ id: "folder-1", name: "下载目录" }}
-      canReconcile
-      onClose={vi.fn()}
-      onCreated={onCreated}
-      onOpenTasks={vi.fn()}
-      onTargetChange={onTargetChange}
-      onSessionChanged={vi.fn()}
-    />,
+    <FeedbackProvider defaultRegion="app" dismissLabel="关闭">
+      <CloudCreateHost port={port} onCreated={onCreated} onTargetChange={onTargetChange} />
+    </FeedbackProvider>,
     overrides,
   );
   return { ...view, onTargetChange, onCreated };
+}
+
+async function openRestoredRecord() {
+  const notice = await screen.findByRole("button", { name: /查看$/ });
+  fireEvent.click(notice);
 }
 
 function typeLines(text: string) {
@@ -70,6 +138,7 @@ it("spc_b04_cloud_download_dialog_keeps_unsent_links_and_opens_quota", async () 
   typeLines("https://example.com/ok\nhttps://example.com/full");
   await screen.findByText("已识别 2 个链接");
   fireEvent.click(screen.getByRole("button", { name: "添加 2 个任务" }));
+  await openRestoredRecord();
   expect(await screen.findByText("云盘空间不足，已提交 1 个，1 个未提交")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "下载链接" })).toHaveValue("https://example.com/full");
   expect(onTargetChange).not.toHaveBeenCalled();
@@ -141,9 +210,10 @@ it("spc_b03_cloud_dialog_keeps_unsent_lines_and_surfaces_unknown_for_reconcile",
   typeLines("https://example.com/unknown\nhttps://example.com/full\nhttps://example.com/unsent\nftp://invalid");
   await screen.findByText(/已识别 3 个链接/);
   fireEvent.click(screen.getByRole("button", { name: "添加 3 个任务" }));
+  await openRestoredRecord();
   expect(await screen.findByText("云盘空间不足，已提交 0 个，2 个未提交")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "下载链接" }))
-    .toHaveValue("https://example.com/full\nhttps://example.com/unsent\nftp://invalid");
+    .toHaveValue("https://example.com/full\nhttps://example.com/unsent");
   const results = await screen.findByRole("region", { name: "提交结果" });
   expect(within(results).getByText(/待核对/)).toBeVisible();
   const original = submitted!.lines[0]!.operationId;
@@ -205,6 +275,7 @@ it("spc_b06_cloud_dialog_rereads_space_once_after_a_refusal", async () => {
   typeLines("https://example.com/ok\nhttps://example.com/full");
   await screen.findByText("已识别 2 个链接");
   fireEvent.click(screen.getByRole("button", { name: "添加 2 个任务" }));
+  await openRestoredRecord();
   await screen.findByText("云盘空间不足，已提交 1 个，1 个未提交");
   await waitFor(() => expect(refreshSpace).toHaveBeenCalledTimes(1));
 });
@@ -223,6 +294,7 @@ it("spc2_1_cloud_dialog_drops_a_duplicate_of_a_settled_line", async () => {
   typeLines("https://example.com/a\nhttps://example.com/a\nhttps://example.com/b");
   await screen.findByText(/已识别 2 个链接/);
   fireEvent.click(screen.getByRole("button", { name: "添加 2 个任务" }));
+  await openRestoredRecord();
   expect(await screen.findByText("云盘空间不足，已提交 1 个，1 个未提交")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "下载链接" })).toHaveValue("https://example.com/b");
 });
@@ -249,20 +321,20 @@ it("spc2_2_cloud_dialog_keeps_unknown_results_across_a_new_submit", async () => 
   typeLines("https://example.com/unknown\nhttps://example.com/full\nhttps://example.com/unsent");
   await screen.findByText(/已识别 3 个链接/);
   fireEvent.click(screen.getByRole("button", { name: "添加 3 个任务" }));
+  await openRestoredRecord();
   expect(await screen.findByText("云盘空间不足，已提交 0 个，2 个未提交")).toBeVisible();
   const original = createTasks.mock.calls[0]![0].lines[0]!.operationId;
-  const again = screen.getByRole("button", { name: "添加 2 个任务" });
-  // The lines that stayed are checked anew; the button rests until then.
-  await waitFor(() => expect(precheck).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(again).toBeEnabled());
-  fireEvent.click(again);
-  await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(2));
   const results = await screen.findByRole("region", { name: "提交结果" });
   expect(within(results).getByText("https://example.com/unknown")).toBeVisible();
   fireEvent.click(within(results).getByRole("button", { name: "核对状态" }));
   await waitFor(() => expect(reconcileSubmission).toHaveBeenCalledWith({
     expectedSessionId: sessionId, operationId: original,
   }));
+  await waitFor(() => expect(precheck).toHaveBeenCalledTimes(2));
+  const again = await screen.findByRole("button", { name: "添加 2 个任务" });
+  await waitFor(() => expect(again).toBeEnabled());
+  fireEvent.click(again);
+  await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(2));
 });
 
 it("spc2_3_cloud_dialog_labels_an_unknown_result_with_its_own_link", async () => {
@@ -276,9 +348,14 @@ it("spc2_3_cloud_dialog_labels_an_unknown_result_with_its_own_link", async () =>
   typeLines("https://example.com/unknown\nhttps://example.com/full");
   await screen.findByText(/已识别 2 个链接/);
   fireEvent.click(screen.getByRole("button", { name: "添加 2 个任务" }));
+  await openRestoredRecord();
   expect(await screen.findByText("云盘空间不足，已提交 0 个，1 个未提交")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "下载链接" })).toHaveValue("https://example.com/full");
   const results = await screen.findByRole("region", { name: "提交结果" });
-  expect(within(results).getByText("https://example.com/unknown")).toBeVisible();
-  expect(within(results).queryByText("https://example.com/full")).toBeNull();
+  const unknownRow = within(results).getByText("https://example.com/unknown").closest("li")!;
+  const failedRow = within(results).getByText("https://example.com/full").closest("li")!;
+  expect(unknownRow).toHaveAttribute("data-outcome", "outcome_unknown");
+  expect(within(unknownRow).getByText(/待核对/)).toBeVisible();
+  expect(failedRow).toHaveAttribute("data-outcome", "failed");
+  expect(within(failedRow).queryByText(/待核对/)).toBeNull();
 });
