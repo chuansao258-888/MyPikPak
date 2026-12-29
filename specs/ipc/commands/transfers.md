@@ -107,6 +107,7 @@ confirm dialog is open. One drop takes up to 2 000 folders and 500 000 files.
 | `transfer_upload_folders` | `expectedSessionId` | `UploadFolders` = `{revision, jobs, pace, total}` | `transfer.upload.enqueue` (session/local read) |
 | `transfer_upload_folder_control` | `expectedSessionId`, `jobIds` (empty = all), `action: "pause"\|"resume"\|"cancel"\|"retry_failed"\|"remove"` | `UploadFolders` after the same-frame change | `transfer.upload.enqueue` |
 | `transfer_upload_folder_failures` | `expectedSessionId`, `jobId`, required nullable `cursor` | `{items:[{taskId, relativePath, reason}], nextCursor}` — 100 per page, `nextCursor:null` on the last page | local read |
+| `transfer_upload_folder_files` | `expectedSessionId`, `jobId`, `filter:"all"\|"sending"\|"waiting"\|"done"\|"failed"`, `offset`, `limit` (1–200), `fresh` | `{sourceReadable, total, counts:{sending,waiting,done,failed}, items:[{path, sizeBytes, state, bytesDone, speedBps, reason}]}` — paths are relative to the folder; `fresh` rereads the source | local read |
 
 `UploadFolderJob` = `{jobId, position, name, targetFolderId:string|null,
 targetLabel, state:"counting"|"waiting"|"running"|"paused"|"stopped"|"done",

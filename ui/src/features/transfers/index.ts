@@ -21,6 +21,20 @@ export {
   visibleTransferTasks,
 } from "./state/reducer";
 export {
+  FolderFilesPage,
+  FolderFileRow,
+  FolderFilePlaceholderRow,
+  useFolderFiles,
+  useFolderFilesViewState,
+  createEmptyFolderFilesScroll,
+  EMPTY_FOLDER_FILES_VIEW,
+  type FolderFilesPageProps,
+  type FolderFilesScrollPlaces,
+  type TransfersFolderFilesView,
+  type UploadFolderFileItem,
+  type UploadFolderFileCounts,
+} from "./folderFiles";
+export {
   EMPTY_UPLOAD_FOLDER_TOTAL,
   EMPTY_UPLOAD_PACE,
   FOLDER_ROW_PREFIX,
@@ -55,6 +69,8 @@ export {
   type UploadFolderControlAction,
   type UploadFolderFailure,
   type UploadFolderFailuresPage,
+  type UploadFolderFileFilter,
+  type UploadFolderFilesPage,
   type UploadFolderJob,
   type UploadFolderJobState,
   type UploadFolderJobsPort,

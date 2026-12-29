@@ -126,6 +126,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::transfers::transfer_upload_folders::<tauri::Wry>,
             crate::commands::transfers::transfer_upload_folder_control::<tauri::Wry>,
             crate::commands::transfers::transfer_upload_folder_failures::<tauri::Wry>,
+            crate::commands::transfers::transfer_upload_folder_files::<tauri::Wry>,
             crate::commands::transfers::transfer_reconcile_upload::<tauri::Wry>,
             crate::commands::transfers::transfer_get_snapshot::<tauri::Wry>,
             crate::commands::transfers::transfer_subscribe::<tauri::Wry>,

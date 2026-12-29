@@ -69,6 +69,7 @@ pub struct JobFolder {
 #[derive(Default)]
 pub struct JobSource {
     pub folders: Mutex<HashMap<String, JobFolder>>,
+    pub folder_dirs_calls: std::sync::atomic::AtomicUsize,
     /// F23: the next portion walk panics once inside the spawned task.
     pub panic_portion_once: std::sync::atomic::AtomicBool,
     /// F17: the next portion walk fails with this error.
@@ -316,6 +317,8 @@ impl SourceGrants for JobSource {
     }
 
     fn folder_dirs<'a>(&'a self, root: &'a PrivatePath) -> TransferFuture<'a, Vec<String>> {
+        self.folder_dirs_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let folder = self.folder_by_root(&root.0);
         Box::pin(async move {
             let folder = folder.ok_or(DomainError::SourceUnreadable)?;

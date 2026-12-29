@@ -52,7 +52,7 @@ function QueueSegment({ props, kind, segments }: {
   segments: ReactNode;
 }) {
   const {
-    sessionId, transferSegment, transfers, upload, filesNav, folderJobsPort, uploadPort, canDownload, canUpload, now,
+    sessionId, transferSegment, transfers, folderFilesView, upload, filesNav, folderJobsPort, uploadPort, canDownload, canUpload, now,
     onActivePageChange, onSessionChanged,
   } = props;
   if (!transfers.queue) return null;
@@ -91,6 +91,9 @@ function QueueSegment({ props, kind, segments }: {
         }
         filesNav.handleOpenExtractFolder(folderId, name);
       }}
+      folderFilesView={folderFilesView?.view}
+      folderFilesScrollRef={folderFilesView?.scrollRef}
+      onFolderFilesViewChange={folderFilesView?.setView}
       now={now}
       onSessionChanged={onSessionChanged}
       onBackToFiles={() => {

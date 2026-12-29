@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { useNarrowerThan } from "../../components/useNarrowerThan";
 import { useTaskListNavigation } from "../../components/useTaskListNavigation";
@@ -16,7 +16,7 @@ import { transferRowActions, TransferRowButtons } from "./components/transferRow
 import { TransferTotalSpeed } from "./components/TransferTotalSpeed";
 import { UploadFolderSummary } from "./components/UploadFolderSummary";
 import {
-  FolderFailuresPanel,
+  canOpenFolderFiles,
   FolderJobButtons,
   FolderJobStatus,
   folderJobMenuActions,
@@ -24,12 +24,17 @@ import {
   folderJobTaskRowState,
   type FolderJobHandlers,
 } from "./components/FolderJobRow";
+import {
+  FolderFilesPage,
+  useFolderFilesViewState,
+  type FolderFilesScrollPlaces,
+  type TransfersFolderFilesView,
+} from "./folderFiles";
 import { useTransferControls } from "./hooks/useTransferControls";
 import type { ControlSettlement } from "./hooks/useTransferControls";
 import { useTransfersSubscription } from "./hooks/useTransfersSubscription";
 import { useVisibleTransfers } from "./hooks/useVisibleTransfers";
 import { useFolderJobsState } from "./hooks/useFolderJobsState";
-import { useFolderFailures } from "./hooks/useFolderFailures";
 import {
   beginTransfersReload,
   replaceTransferSelection,
@@ -44,6 +49,7 @@ import {
   isFolderJobCancelOnly,
   jobIdFromRowId,
   visibleFolderJobs,
+  type UploadFolderFileFilter,
   type UploadFolderJob,
   type UploadFolderJobsPort,
   type UploadFolderTotal,
@@ -102,6 +108,9 @@ export interface TransfersPageProps {
   onReselectUpload?: (task: TransferTask) => void;
   onReconcileUpload?: (id: string) => Promise<{ outcome: "confirmed" | "unknown" | "failed" }>;
   onOpenUploadFolder?: (folderId: string | null, name: string) => void;
+  folderFilesView?: TransfersFolderFilesView;
+  folderFilesScrollRef?: RefObject<FolderFilesScrollPlaces>;
+  onFolderFilesViewChange?: (updater: (prev: TransfersFolderFilesView) => TransfersFolderFilesView) => void;
   now?: () => Date;
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
   onBackToFiles: () => void;
@@ -132,6 +141,9 @@ export function TransfersPage({
   onReselectUpload,
   onReconcileUpload,
   onOpenUploadFolder,
+  folderFilesView,
+  folderFilesScrollRef,
+  onFolderFilesViewChange,
   now = systemNow,
   onSessionChanged,
   onBackToFiles,
@@ -146,6 +158,10 @@ export function TransfersPage({
   const [rowMenu, setRowMenu] = useState<RowMenuTarget | null>(null);
   const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
   const [uploadKind, setUploadKind] = useState<UploadKind | null>(null);
+  const localFolderView = useFolderFilesViewState(sessionId);
+  const activeFolderView = folderFilesView ?? localFolderView.view;
+  const setFolderView = onFolderFilesViewChange ?? localFolderView.setView;
+  const activeScrollRef = folderFilesScrollRef ?? localFolderView.scrollRef;
   const page = useRef<HTMLDivElement>(null);
   const anchor = useRef<string | null>(null);
 
@@ -205,13 +221,59 @@ export function TransfersPage({
     [currentTasks, state.optimisticRemoving, upload],
   );
 
-  // LUPUI2-8: follow the visible list so filtering out a settled job closes its failure panel.
-  const failures = useFolderFailures({
-    sessionId,
-    folderJobsPort,
-    folderJobs: shownFolders,
-    onSessionChanged,
-  });
+  const openFolderJob = useMemo(
+    () => (upload && activeFolderView.jobId
+      ? folderJobs.find((job) => job.jobId === activeFolderView.jobId) ?? null
+      : null),
+    [upload, activeFolderView.jobId, folderJobs],
+  );
+
+  // LC-106 R4: when the open folder leaves the list (cancelled, removed), go back automatically.
+  const seenOpenJobIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!upload || !activeFolderView.jobId) {
+      seenOpenJobIdRef.current = null;
+      return;
+    }
+    if (folderJobs.some((job) => job.jobId === activeFolderView.jobId)) {
+      seenOpenJobIdRef.current = activeFolderView.jobId;
+      return;
+    }
+    if (seenOpenJobIdRef.current === activeFolderView.jobId || folderJobs.length > 0) {
+      seenOpenJobIdRef.current = null;
+      activeScrollRef.current.scrollTop = 0;
+      setFolderView((prev) => ({ ...prev, jobId: null, filter: null }));
+    }
+  }, [upload, activeFolderView.jobId, folderJobs, setFolderView, activeScrollRef]);
+
+  const openFolderFiles = (job: UploadFolderJob) => {
+    if (!canOpenFolderFiles(job)) return;
+    const scroller = page.current?.closest<HTMLElement>(".mp-content-scroll");
+    activeScrollRef.current.listScrollTop = scroller ? Math.max(0, scroller.scrollTop) : activeScrollRef.current.listScrollTop;
+    activeScrollRef.current.scrollTop = 0;
+    const defaultFilter: UploadFolderFileFilter = job.filesFailed > 0 ? "failed" : "all";
+    setFolderView((prev) => ({
+      ...prev,
+      jobId: job.jobId,
+      filter: defaultFilter,
+    }));
+  };
+
+  const closeFolderFiles = () => {
+    activeScrollRef.current.scrollTop = 0;
+    setFolderView((prev) => ({ ...prev, jobId: null, filter: null }));
+  };
+
+  // Restore the list scroll place (including 0) in layout phase when returning from FolderFilesPage.
+  const wasViewingFolderRef = useRef(Boolean(openFolderJob));
+  useLayoutEffect(() => {
+    const viewingFolder = Boolean(openFolderJob);
+    if (wasViewingFolderRef.current && !viewingFolder) {
+      const scroller = page.current?.closest<HTMLElement>(".mp-content-scroll");
+      if (scroller) scroller.scrollTop = activeScrollRef.current.listScrollTop;
+    }
+    wasViewingFolderRef.current = viewingFolder;
+  }, [openFolderJob, activeScrollRef]);
 
   const requestDelete = (tasks: TransferTask[], origin?: HTMLElement | null) => {
     const pending = tasks.filter((task) => task.pendingKind);
@@ -321,15 +383,12 @@ export function TransfersPage({
     onOpenFolder: onOpenUploadFolder
       ? (job) => onOpenUploadFolder(job.targetFolderId, job.name)
       : undefined,
+    onViewFiles: openFolderFiles,
     onPause: (jobId) => runFolderControl([jobId], "pause"),
     onResume: (jobId) => runFolderControl([jobId], "resume"),
     onCancel: (jobId) => runFolderControl([jobId], "cancel"),
-    onRetryFailed: (jobId) => {
-      failures.collapseFailures(jobId);
-      runFolderControl([jobId], "retry_failed");
-    },
+    onRetryFailed: (jobId) => runFolderControl([jobId], "retry_failed"),
     onRemove: (jobId) => runFolderControl([jobId], "remove"),
-    onToggleFailures: failures.toggleFailures,
   };
 
   // CONS-R4: a right click on one of several selected rows acts on them all; every other row menu
@@ -351,24 +410,12 @@ export function TransfersPage({
     : rowMenu.kind === "folder"
         ? folderJobMenuActions(
             rowMenu.job,
-            { canRun, pace: uploadPace, failuresOpen: failures.expandedJobId === rowMenu.job.jobId },
+            { canRun, pace: uploadPace },
             folderHandlers,
           )
         : rowGroups(rowMenu.task, rowMenu.anchor);
 
-  // The open panel reports its height before the first paint; a reset after it would lose the value.
-  const [expandedPanelHeight, setExpandedPanelHeight] = useState(0);
-
-  const expandedIndex = useMemo(() => {
-    if (!failures.expandedJobId) return -1;
-    return visibleRows.findIndex((row) => row.kind === "folder" && row.job.jobId === failures.expandedJobId);
-  }, [visibleRows, failures.expandedJobId]);
-
-  const windowed = useWindowedList(
-    visibleRows.length,
-    56,
-    expandedIndex >= 0 ? { index: expandedIndex, height: expandedPanelHeight } : undefined,
-  );
+  const windowed = useWindowedList(visibleRows.length, 56);
   const {
     itemRefs, handleArrowNav, registerRef, handleFocusCapture, rememberFocus, focusNearest,
   } = useTaskListNavigation(visibleIds, windowed.scrollToIndex);
@@ -510,15 +557,10 @@ export function TransfersPage({
   const showLoading = state.loadStatus === "loading" && !hasFolderJobs;
   const showError = state.loadStatus === "error" && !hasFolderJobs;
   const listAriaLabel = hasFolderJobs ? uploadLabels.folderListAria : zhCN.transfers.collectionAriaLabel;
-  const expandedInSlice = expandedIndex >= windowed.start && expandedIndex < windowed.end;
-  const expandedRow = expandedInSlice ? visibleRows[expandedIndex] : undefined;
-  const expandedJob = expandedRow?.kind === "folder" ? expandedRow.job : null;
-  const failureList = expandedJob ? failures.list : null;
 
   const renderVisibleRow = (row: VisibleRow) => {
     if (row.kind === "folder") {
       const { job } = row;
-      const failuresOpen = failures.expandedJobId === job.jobId;
       return (
         <TaskRow
           key={row.id}
@@ -528,9 +570,10 @@ export function TransfersPage({
           metaText={folderJobMetaText(job)}
           state={folderJobTaskRowState(job)}
           selected={selectedFolderIdSet.has(job.jobId)}
-          expanded={failuresOpen}
           selectItemLabel={zhCN.shell.components.selectItem}
           onSelect={(_id, additive, range) => selectRow(folderRowId(job.jobId), additive, range)}
+          onDoubleClick={canOpenFolderFiles(job) ? () => openFolderFiles(job) : undefined}
+          onActivate={canOpenFolderFiles(job) ? () => openFolderFiles(job) : undefined}
           onContextMenu={(_id, menuAnchor, x, y) => {
             rememberFocus(row.id);
             if (!selectedFolderIdSet.has(job.jobId)) selectRow(folderRowId(job.jobId), false);
@@ -544,7 +587,6 @@ export function TransfersPage({
               job={job}
               pace={uploadPace}
               canRun={canRun}
-              failuresOpen={failuresOpen}
               handlers={folderHandlers}
             />
           }
@@ -578,6 +620,35 @@ export function TransfersPage({
       />
     );
   };
+
+  if (openFolderJob) {
+    const activeFilter: UploadFolderFileFilter = activeFolderView.filter ?? (openFolderJob.filesFailed > 0 ? "failed" : "all");
+    return (
+      <FolderFilesPage
+        sessionId={sessionId}
+        job={openFolderJob}
+        pace={uploadPace}
+        canRun={canRun}
+        filter={activeFilter}
+        initialScrollTop={activeScrollRef.current.scrollTop}
+        folderJobsPort={folderJobsPort}
+        onFilterChange={(next) => {
+          activeScrollRef.current.scrollTop = 0;
+          setFolderView((prev) => ({ ...prev, filter: next }));
+        }}
+        onScrollTopChange={(scrollTop) => {
+          activeScrollRef.current.scrollTop = scrollTop;
+        }}
+        onBack={closeFolderFiles}
+        onPause={folderHandlers.onPause}
+        onResume={folderHandlers.onResume}
+        onRetryFailed={folderHandlers.onRetryFailed}
+        onOpenFolder={folderHandlers.onOpenFolder}
+        onSessionChanged={onSessionChanged}
+        now={now}
+      />
+    );
+  }
 
   return (
     <div ref={page} className="mp-transfers-page mp-page">
@@ -655,9 +726,9 @@ export function TransfersPage({
           ref={windowed.ref}
           style={windowed.style}
           className={`mp-task-list mp-glass-panel${selectedCount > 0 ? " mp-selecting" : ""}`}
-          role={expandedJob ? undefined : "listbox"}
-          aria-multiselectable={expandedJob ? undefined : "true"}
-          aria-label={expandedJob ? undefined : listAriaLabel}
+          role="listbox"
+          aria-multiselectable="true"
+          aria-label={listAriaLabel}
           onFocusCapture={handleFocusCapture}
           onKeyDown={(event) => {
             handleClearKey(event);
@@ -673,33 +744,7 @@ export function TransfersPage({
             }
           }}
         >
-          {/* F14: keep role="region" outside role="listbox" with identical layout when expanded. */}
-          {expandedJob ? (
-            <>
-              <div role="listbox" aria-multiselectable="true" aria-label={listAriaLabel}>
-                {visibleRows.slice(windowed.start, expandedIndex + 1).map(renderVisibleRow)}
-              </div>
-              <FolderFailuresPanel
-                job={expandedJob}
-                items={failureList?.items ?? []}
-                nextCursor={failureList?.nextCursor ?? null}
-                loading={failureList?.loading ?? false}
-                error={failureList?.error ?? null}
-                canRun={canRun}
-                onRetryFailed={folderHandlers.onRetryFailed}
-                onLoadMore={failures.loadMoreFailures}
-                onRetryLoad={failures.retryLoadFailures}
-                onHeightChange={setExpandedPanelHeight}
-              />
-              {expandedIndex + 1 < windowed.end ? (
-                <div role="listbox" aria-multiselectable="true" aria-label={listAriaLabel}>
-                  {visibleRows.slice(expandedIndex + 1, windowed.end).map(renderVisibleRow)}
-                </div>
-              ) : null}
-            </>
-          ) : (
-            visibleRows.slice(windowed.start, windowed.end).map(renderVisibleRow)
-          )}
+          {visibleRows.slice(windowed.start, windowed.end).map(renderVisibleRow)}
         </div>
       )}
       {/* CON-R-2 (CONS-R5) / F8: return focus to the anchor, or to the nearest surviving row if removed. */}

@@ -117,6 +117,7 @@
     "allow-transfer-upload-folders",
     "allow-transfer-upload-folder-control",
     "allow-transfer-upload-folder-failures",
+    "allow-transfer-upload-folder-files",
     "allow-transfer-reconcile-upload",
     "allow-transfer-get-snapshot",
     "allow-transfer-subscribe",

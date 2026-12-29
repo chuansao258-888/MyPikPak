@@ -73,18 +73,20 @@ for (const width of [1440, 980]) {
     await expect(summary.getByText(/云盘空间不足/)).toHaveCount(0);
   });
 
-  test(`lup_b30 failures panel at ${width}px: heading without folder name and single retry control`, async ({ page }) => {
+  test(`lup_b30 failures page at ${width}px: opens at failed, no duplicate folder name, single retry control`, async ({ page }) => {
     await openLupState(page, "failures", width);
     const row = page.getByRole("option", { name: /示例套图 011/ });
     await expect(row.getByRole("button", { name: "重试", exact: true })).toBeVisible();
-    await row.getByRole("button", { name: "查看失败文件 示例套图 011" }).click();
-    const panel = page.getByRole("region", { name: "示例套图 011 失败文件列表" });
-    await expect(panel).toBeVisible();
-    await expect(panel.getByText("3 个文件没有上传", { exact: true })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "重试这 3 个" })).toBeVisible();
-    await expect(row.getByRole("button", { name: "重试", exact: true })).toHaveCount(0);
-    await expect(panel.getByText("img_0123.jpg")).toBeVisible();
-    await expect(panel.getByText("校验时未在云端找到")).toBeVisible();
+    await row.getByRole("button", { name: "查看文件 示例套图 011" }).click();
+    await expect(page.getByRole("heading", { name: "示例套图 011", exact: true })).toBeVisible();
+    const summary = page.getByRole("region", { name: "文件夹上传总览" });
+    await expect(summary).toBeVisible();
+    await expect(summary.getByText("示例套图 011")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /失败\s*3/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "重试", exact: true })).toHaveCount(1);
+    const fileList = page.getByRole("list", { name: /示例套图 011/ });
+    await expect(fileList.getByText("img_0123.jpg")).toBeVisible();
+    await expect(fileList.getByText("校验时未在云端找到")).toBeVisible();
   });
 
   test(`lup_b31 done state at ${width}px: completion summary and clear button`, async ({ page }) => {
@@ -121,84 +123,85 @@ for (const width of [1440, 980]) {
     });
   }
 
-  test(`lup_f2_b30 300 jobs with expanded failure list in middle at ${width}px: nothing jumps or overlaps`, async ({ page }) => {
+  test(`lup_f2_b30 300 jobs opening failed files page from middle at ${width}px: reaches last failed file and returns`, async ({ page }) => {
     await openLupState(page, "scale-failures", width);
     await expect(page.getByRole("option").first()).toContainText("示例套图 0001");
 
     const scroller = page.locator(".mp-content-scroll");
-    const list = page.locator(".mp-task-list");
 
-    // Scroll to the failed job in the middle (index 150 -> 示例套图 0151) and open its 100-item failure list.
+    // Scroll to the failed job in the middle (index 150 -> 示例套图 0151) and open its 105-item files page.
     await scroller.evaluate((el) => {
       el.scrollTop = 150 * 56;
       el.dispatchEvent(new Event("scroll"));
     });
     const midRow = page.getByRole("option", { name: /示例套图 0151/ });
     await expect(midRow).toBeVisible();
-    await midRow.getByRole("button", { name: "查看失败文件 示例套图 0151" }).click();
+    const midRowBefore = await midRow.boundingBox();
+    expect(midRowBefore).not.toBeNull();
+    await midRow.getByRole("button", { name: "查看文件 示例套图 0151" }).click();
 
-    const panel = page.getByRole("region", { name: "示例套图 0151 失败文件列表" });
-    await expect(panel).toBeVisible();
-    await expect(panel.getByRole("listitem")).toHaveCount(100);
+    await expect(page.getByRole("heading", { name: "示例套图 0151", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /失败\s*105/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "重试", exact: true })).toHaveCount(1);
 
-    // F14: the failure panel is never nested inside a listbox.
-    expect(await panel.evaluate((el) => el.closest('[role="listbox"]') === null)).toBe(true);
+    // 1. List is not inside a listbox, and its first row starts below the summary card.
+    const fileList = page.getByRole("list", { name: /示例套图 0151/ });
+    await expect(fileList).toBeVisible();
+    await expect(fileList.getByText("img_0001.jpg")).toBeVisible();
+    expect(await fileList.locator("xpath=ancestor::*[@role='listbox']").count()).toBe(0);
+    const summaryBox = await page.getByRole("region", { name: "文件夹上传总览" }).boundingBox();
+    const firstRowBox = await fileList.getByRole("listitem").first().boundingBox();
+    expect(summaryBox).not.toBeNull();
+    expect(firstRowBox).not.toBeNull();
+    expect(firstRowBox!.y).toBeGreaterThanOrEqual(summaryBox!.y + summaryBox!.height);
 
-    // Geometry check: row 150 sits directly above the panel without overlap.
-    const midBox = await midRow.boundingBox();
-    const panelBox = await panel.boundingBox();
-    expect(midBox).not.toBeNull();
-    expect(panelBox).not.toBeNull();
-    expect(panelBox!.y).toBeGreaterThanOrEqual(midBox!.y + midBox!.height - 1);
-    expect(panelBox!.height).toBeGreaterThan(2000);
+    const assertRowsOrderedAndDisjoint = async () => {
+      const rows = fileList.locator('[role="listitem"]:not([aria-hidden="true"])');
+      await expect.poll(() => rows.count()).toBeGreaterThan(2);
+      const boxes = await rows.evaluateAll((els) =>
+        els.map((el) => {
+          const rect = el.getBoundingClientRect();
+          return { y: rect.y, height: rect.height };
+        }),
+      );
+      expect(boxes.length).toBeGreaterThan(2);
+      for (let i = 0; i < boxes.length - 1; i += 1) {
+        expect(boxes[i]!.y + boxes[i]!.height).toBeLessThanOrEqual(boxes[i + 1]!.y + 1);
+      }
+    };
 
-    const heightWithPanelOpen = await list.evaluate((el) => el.getBoundingClientRect().height);
+    // 2. List height stays the same (within 4 px) at the top, in the middle, and at the end.
+    const topHeight = (await fileList.boundingBox())!.height;
 
-    // Scroll into the middle of the open panel: panel stays mounted and total height stays steady.
-    await scroller.evaluate((el, offset) => {
-      el.scrollTop = offset;
+    await scroller.evaluate((el) => {
+      el.scrollTop = Math.floor(el.scrollHeight / 2);
       el.dispatchEvent(new Event("scroll"));
-    }, 150 * 56 + 1200);
-    await expect(panel).toBeVisible();
-    const heightMidPanel = await list.evaluate((el) => el.getBoundingClientRect().height);
-    expect(Math.abs(heightMidPanel - heightWithPanelOpen)).toBeLessThanOrEqual(4);
+    });
+    await page.waitForTimeout(150);
+    const midHeight = (await fileList.boundingBox())!.height;
+    expect(Math.abs(midHeight - topHeight)).toBeLessThanOrEqual(4);
+    await assertRowsOrderedAndDisjoint();
 
-    // Scroll to the bottom edge of the panel: row 151 sits cleanly below the panel with no overlap.
-    await scroller.evaluate((el, offset) => {
-      el.scrollTop = offset;
-      el.dispatchEvent(new Event("scroll"));
-    }, 150 * 56 + Math.round(panelBox!.height) - 200);
-    const nextRow = page.getByRole("option", { name: /示例套图 0152/ });
-    await expect(nextRow).toBeVisible();
-    const panelBoxAfter = await panel.boundingBox();
-    const nextRowBox = await nextRow.boundingBox();
-    expect(panelBoxAfter).not.toBeNull();
-    expect(nextRowBox).not.toBeNull();
-    expect(nextRowBox!.y).toBeGreaterThanOrEqual(panelBoxAfter!.y + panelBoxAfter!.height - 1);
-
-    // Scroll far past the panel so row 150 leaves the slice: total height must NOT collapse (no jump).
-    await scroller.evaluate((el, offset) => {
-      el.scrollTop = offset;
-      el.dispatchEvent(new Event("scroll"));
-    }, 240 * 56 + Math.round(panelBox!.height));
-    await expect(page.getByRole("option", { name: /示例套图 0241/ })).toBeVisible();
-    const heightPastPanel = await list.evaluate((el) => el.getBoundingClientRect().height);
-    expect(Math.abs(heightPastPanel - heightWithPanelOpen)).toBeLessThanOrEqual(4);
-
-    // Verify no overlapping rows among the currently rendered options.
-    const boxes = await page.getByRole("option").evaluateAll((els) =>
-      els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom };
-      }),
-    );
-    expect(boxes.length).toBeGreaterThan(2);
-    for (let i = 1; i < boxes.length; i += 1) {
-      expect(boxes[i]!.top).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 1);
+    // Scroll to the end to confirm all 105 failed files are reachable.
+    for (let jump = 0; jump < 2; jump += 1) {
+      await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event("scroll")); });
+      await page.waitForTimeout(150);
     }
+    await expect(fileList.getByText("img_0105.jpg")).toBeVisible();
+    const endHeight = (await fileList.boundingBox())!.height;
+    expect(Math.abs(endHeight - topHeight)).toBeLessThanOrEqual(4);
+    await assertRowsOrderedAndDisjoint();
 
-    // End / Home land on the last and first rows accurately even with the panel open.
-    await page.getByRole("option", { name: /示例套图 0241/ }).focus();
+    // 4. Back returns to the folder list at folder 0151's old place (within 4 px); End/Home jump to 0300/0001.
+    await page.getByRole("button", { name: "返回", exact: true }).click();
+    await expect(page.getByRole("region", { name: "上传总览" })).toBeVisible();
+    const midRowAfter = page.getByRole("option", { name: /示例套图 0151/ });
+    await expect(midRowAfter).toBeVisible();
+    const midRowAfterBox = await midRowAfter.boundingBox();
+    expect(midRowAfterBox).not.toBeNull();
+    expect(Math.abs(midRowAfterBox!.y - midRowBefore!.y)).toBeLessThanOrEqual(4);
+
+    await midRowAfter.focus();
     await page.keyboard.press("End");
     await expect(page.getByRole("option", { name: /示例套图 0300/ })).toBeVisible();
     await page.keyboard.press("Home");

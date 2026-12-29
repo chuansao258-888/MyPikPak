@@ -300,6 +300,16 @@ pub(in crate::transfers) enum EngineCommand {
         cursor: Option<String>,
         reply: oneshot::Sender<Result<FolderFailuresPage, DomainError>>,
     },
+    UploadFolderFiles {
+        expected: String,
+        job_id: String,
+        reply: oneshot::Sender<
+            Result<
+                Option<crate::transfers::upload::folder_jobs::files::FolderFilesEngineSnapshot>,
+                DomainError,
+            >,
+        >,
+    },
     /// LUP-B33: the 500 ms coalescing timer of the folders events.
     FlushUploadFolders {
         epoch: u64,

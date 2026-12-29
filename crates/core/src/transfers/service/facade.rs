@@ -49,6 +49,8 @@ pub struct TransferService {
     rate: Arc<RateLimiter>,
     commands: mpsc::UnboundedSender<EngineCommand>,
     pub(in crate::transfers) admission: AsyncMutex<()>,
+    pub(in crate::transfers) folder_files_cache:
+        Arc<AsyncMutex<Option<crate::transfers::upload::folder_jobs::files::FolderFilesCache>>>,
     engine: JoinHandle<()>,
     observer: JoinHandle<()>,
     workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
@@ -250,15 +252,20 @@ impl TransferService {
             drop_wait_notified: std::collections::HashSet::new(),
             removed_drop_failures: std::collections::HashSet::new(),
         };
+        let folder_files_cache = Arc::new(AsyncMutex::new(None));
+        let observer_cache = Arc::clone(&folder_files_cache);
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();
         let observer = spawns.spawn(
             "transfer.observer",
             crate::shared::tasks::TaskScope::Global,
             async move {
-                while session_events.recv().await.is_some() {
+                while let Some(event) = session_events.recv().await {
                     if observer_tx.send(EngineCommand::SessionObserved).is_err() {
                         break;
+                    }
+                    if !event.snapshot {
+                        *observer_cache.lock().await = None;
                     }
                 }
             },
@@ -275,6 +282,7 @@ impl TransferService {
             rate,
             commands: command_tx,
             admission: AsyncMutex::new(()),
+            folder_files_cache,
             engine: engine_handle,
             observer,
             workers,

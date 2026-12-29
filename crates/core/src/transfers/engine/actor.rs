@@ -139,6 +139,9 @@ pub(in crate::transfers) fn spawn_command_loop(
                         EngineCommand::UploadFoldersSnapshot { expected, reply } => {
                             let _ = reply.send(engine.folders_snapshot(&expected).await);
                         }
+                        EngineCommand::UploadFolderFiles { expected, job_id, reply } => {
+                            let _ = reply.send(engine.folder_files_snapshot(&expected, &job_id).await);
+                        }
                         EngineCommand::UploadFolderFailures { expected, job_id, cursor, reply } => {
                             let _ = reply.send(engine.folder_failures(&expected, &job_id, cursor).await);
                         }

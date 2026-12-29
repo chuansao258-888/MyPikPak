@@ -129,10 +129,11 @@ pub use trash::{
     TrashSnapshotInputDto, TrashTokenInputDto,
 };
 pub use upload_folders::{
+    FolderFileCountsDto, FolderFileDto, FolderFileFilterDto, FolderFileStateDto,
     UploadFolderControlActionDto, UploadFolderControlInput, UploadFolderFailureDto,
-    UploadFolderFailuresDto, UploadFolderFailuresInput, UploadFolderJobDto,
-    UploadFolderJobStateDto, UploadFolderTotalDto, UploadFoldersDto, UploadFoldersInput,
-    UploadPaceDto, UploadPaceReasonDto, UploadPaceStateDto,
+    UploadFolderFailuresDto, UploadFolderFailuresInput, UploadFolderFilesDto,
+    UploadFolderFilesInput, UploadFolderJobDto, UploadFolderJobStateDto, UploadFolderTotalDto,
+    UploadFoldersDto, UploadFoldersInput, UploadPaceDto, UploadPaceReasonDto, UploadPaceStateDto,
 };
 pub use uploads::{
     UploadAdmissionDto, UploadAdmissionItemDto, UploadCandidateDto, UploadCandidateKindDto,

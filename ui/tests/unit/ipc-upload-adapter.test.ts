@@ -9,6 +9,7 @@ const commands = vi.hoisted(() => ({
   transferReconcileUpload: vi.fn(),
   transferUploadFolders: (input: unknown) => invoke("transfer_upload_folders", { input }),
   transferUploadFolderControl: (input: unknown) => invoke("transfer_upload_folder_control", { input }),
+  transferUploadFolderFiles: (input: unknown) => invoke("transfer_upload_folder_files", { input }),
   transferUploadFolderFailures: (input: unknown) => invoke("transfer_upload_folder_failures", { input }),
 }));
 vi.mock("../../src/ipc/generated/bindings", () => ({ commands }));
@@ -77,6 +78,17 @@ describe("lup_upload_adapter_contract", () => {
   beforeEach(() => {
     invoke.mockReset();
     commands.transferEnqueueUpload.mockReset();
+  });
+
+  it("lc106_upload_folder_files_passes_the_window", async () => {
+    const port = createUploadAdapter(caps).folderJobsPort!;
+    const input = { expectedSessionId: "s1", jobId: "j1", filter: "all" as const, offset: 2, limit: 10, fresh: true };
+    const page = { sourceReadable: true, total: 1, counts: { sending: 1, waiting: 0, done: 0, failed: 0 }, items: [{ path: "a", sizeBytes: 10, state: "sending", bytesDone: 3, speedBps: 1, reason: null }] };
+    invoke.mockResolvedValueOnce(page);
+    await expect(port.listUploadFolderFiles!(input)).resolves.toEqual(page);
+    expect(invoke).toHaveBeenCalledWith("transfer_upload_folder_files", { input });
+    invoke.mockResolvedValueOnce({ ...page, counts: { ...page.counts, sending: -1 } });
+    await expect(port.listUploadFolderFiles!(input)).rejects.toMatchObject({ code: "transfer_invalid_response" });
   });
 
   it("lup_wire_adapter_calls_section_9_commands_and_validates_payloads", async () => {

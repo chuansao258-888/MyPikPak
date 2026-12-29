@@ -140,6 +140,7 @@ export const commands = {
 	transferUploadFolderControl: (input: UploadFolderControlInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadFoldersDto_Serialize>("transfer_upload_folder_control", { input }, options),
 	/**  LUP wire §9: one page of 100 failed files of a job. */
 	transferUploadFolderFailures: (input: UploadFolderFailuresInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<UploadFolderFailuresDto_Serialize>("transfer_upload_folder_failures", { input }, options),
+	transferUploadFolderFiles: (input: UploadFolderFilesInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadFolderFilesDto_Serialize>("transfer_upload_folder_files", { input }, options),
 	transferReconcileUpload: (input: UploadReconcileInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadReconcileResultDto_Serialize>("transfer_reconcile_upload", { input }, options),
 	transferGetSnapshot: (input: TransferSnapshotInput, options?: InvokeOptions) => __TAURI_INVOKE<TransferSnapshotDto_Serialize>("transfer_get_snapshot", { input }, options),
 	transferSubscribe: (input: TransferSnapshotInput, onEvent: Channel<TransferEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("transfer_subscribe", { input, onEvent }, options),
@@ -1813,6 +1814,37 @@ export type FolderDisplayModeDto_Serialize = {
 	viewSettingGlobal: boolean,
 	updatedAtMs: number,
 };
+
+export type FolderFileCountsDto = {
+	sending: number,
+	waiting: number,
+	done: number,
+	failed: number,
+};
+
+export type FolderFileDto = FolderFileDto_Serialize | FolderFileDto_Deserialize;
+
+export type FolderFileDto_Deserialize = {
+	path: string,
+	sizeBytes: number,
+	state: FolderFileStateDto,
+	bytesDone: number,
+	speedBps: number,
+	reason?: string | null,
+};
+
+export type FolderFileDto_Serialize = {
+	path: string,
+	sizeBytes: number,
+	state: FolderFileStateDto,
+	bytesDone: number,
+	speedBps: number,
+	reason: string | null,
+};
+
+export type FolderFileFilterDto = "all" | "sending" | "waiting" | "done" | "failed";
+
+export type FolderFileStateDto = "sending" | "waiting" | "done" | "failed";
 
 export type FolderStatsDto = {
 	folderCount: number,
@@ -4908,6 +4940,31 @@ export type UploadFolderFailuresInput_Serialize = {
 	expectedSessionId: string,
 	jobId: string,
 	cursor: string | null,
+};
+
+export type UploadFolderFilesDto = UploadFolderFilesDto_Serialize | UploadFolderFilesDto_Deserialize;
+
+export type UploadFolderFilesDto_Deserialize = {
+	sourceReadable: boolean,
+	total: number,
+	counts: FolderFileCountsDto,
+	items: FolderFileDto_Deserialize[],
+};
+
+export type UploadFolderFilesDto_Serialize = {
+	sourceReadable: boolean,
+	total: number,
+	counts: FolderFileCountsDto,
+	items: FolderFileDto_Serialize[],
+};
+
+export type UploadFolderFilesInput = {
+	expectedSessionId: string,
+	jobId: string,
+	filter: FolderFileFilterDto,
+	offset: number,
+	limit: number,
+	fresh: boolean,
 };
 
 export type UploadFolderJobDto = UploadFolderJobDto_Serialize | UploadFolderJobDto_Deserialize;

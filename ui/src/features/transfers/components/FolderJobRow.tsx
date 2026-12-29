@@ -1,32 +1,25 @@
-import { useLayoutEffect, useRef } from "react";
-import { ActionButton, Button, Icon, IconButton, InlineNotice, ProgressBar, type IconName, type SelectionAction } from "../../../components";
+import { ActionButton, Icon, IconButton, ProgressBar, type SelectionAction } from "../../../components";
 import { formatCount } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
 import {
   canResumeFolderJob,
+  folderJobProgressFraction,
   isFolderJobActive,
   isFolderJobCancelOnly,
   isFolderJobFailed,
   isFolderJobHardStopped,
-  isFolderJobRetryBlocked,
-  type UploadFolderFailure,
   type UploadFolderJob,
   type UploadPace,
 } from "../state/folderJobs";
 
 const labels = zhCN.uploads;
 
-const FAILURE_ICON_EXTS: ReadonlyArray<readonly [string, IconName]> = [
-  [".jpg", "image"], [".jpeg", "image"], [".png", "image"], [".gif", "image"], [".webp", "image"], [".heic", "image"],
-  [".mp4", "video"], [".mkv", "video"], [".mov", "video"], [".avi", "video"], [".webm", "video"],
-  [".mp3", "audio"], [".m4a", "audio"], [".flac", "audio"], [".wav", "audio"],
-  [".zip", "archive"], [".rar", "archive"], [".7z", "archive"], [".tar", "archive"],
-];
-
-function fileIconForPath(relativePath: string): IconName {
-  const lower = relativePath.toLowerCase();
-  return FAILURE_ICON_EXTS.find(([suffix]) => lower.endsWith(suffix))?.[1] ?? "doc";
+/** LC-106 R1: every folder row except counting or cancelled can open its files page. */
+export function canOpenFolderFiles(job: UploadFolderJob): boolean {
+  if (job.state === "counting") return false;
+  if (job.reason === "cancelled") return false;
+  return (job.filesTotal === null || job.filesTotal > 0 || job.filesDone > 0 || job.filesFailed > 0);
 }
 
 /** LC-71: waits again after a part was sent; its row keeps the progress, also with failed files. */
@@ -98,11 +91,7 @@ export function FolderJobStatus({ job, pace }: { job: UploadFolderJob; pace: Upl
   const ratioText = job.filesTotal !== null
     ? `${formatCount(job.filesDone)} / ${formatCount(job.filesTotal)}`
     : formatCount(job.filesDone);
-  const fraction = job.filesTotal !== null && job.filesTotal > 0
-    ? Math.min(1, job.filesDone / job.filesTotal)
-    : job.bytesTotal !== null && job.bytesTotal > 0
-      ? Math.min(1, job.bytesDone / job.bytesTotal)
-      : null;
+  const fraction = folderJobProgressFraction(job);
 
   let leftText = ratioText;
   let rightText = job.speedBps > 0 ? `${formatBytes(job.speedBps)}/s` : "";
@@ -143,22 +132,30 @@ export function FolderJobStatus({ job, pace }: { job: UploadFolderJob; pace: Upl
 
 export interface FolderJobHandlers {
   onOpenFolder?: (job: UploadFolderJob) => void;
+  onViewFiles?: (job: UploadFolderJob) => void;
   onPause: (jobId: string) => void;
   onResume: (jobId: string) => void;
   onCancel: (jobId: string) => void;
   onRetryFailed: (jobId: string) => void;
   onRemove: (jobId: string) => void;
-  onToggleFailures: (jobId: string) => void;
 }
 
 // reuse-ignore: the actions of one folder upload row, typed as SelectionAction for the shared menu
 export function folderJobMenuActions(
   job: UploadFolderJob,
-  options: { canRun: boolean; pace: UploadPace; failuresOpen: boolean },
+  options: { canRun: boolean; pace: UploadPace },
   handlers: FolderJobHandlers,
 ): SelectionAction[][] {
   const primary: SelectionAction[] = [];
   const danger: SelectionAction[] = [];
+  if (handlers.onViewFiles && canOpenFolderFiles(job)) {
+    primary.push({
+      id: "view-files",
+      icon: <Icon name="chevron-right" />,
+      label: labels.viewFiles,
+      onSelect: () => handlers.onViewFiles?.(job),
+    });
+  }
   if (job.state === "done" && job.filesFailed === 0) {
     if (handlers.onOpenFolder) {
       primary.push({
@@ -208,14 +205,6 @@ export function folderJobMenuActions(
         onSelect: () => handlers.onResume(job.jobId),
       });
     }
-    if (job.filesFailed > 0) {
-      primary.push({
-        id: "toggle-failures",
-        icon: <Icon name={options.failuresOpen ? "chevron-up" : "chevron-down"} />,
-        label: options.failuresOpen ? labels.collapseFailures(job.name) : labels.expandFailures(job.name),
-        onSelect: () => handlers.onToggleFailures(job.jobId),
-      });
-    }
     danger.push({
       id: "cancel",
       icon: <Icon name="x" />,
@@ -230,14 +219,6 @@ export function folderJobMenuActions(
         icon: <Icon name="retry" />,
         label: zhCN.transfers.retry,
         onSelect: () => handlers.onRetryFailed(job.jobId),
-      });
-    }
-    if (job.filesFailed > 0) {
-      primary.push({
-        id: "toggle-failures",
-        icon: <Icon name={options.failuresOpen ? "chevron-up" : "chevron-down"} />,
-        label: options.failuresOpen ? labels.collapseFailures(job.name) : labels.expandFailures(job.name),
-        onSelect: () => handlers.onToggleFailures(job.jobId),
       });
     }
     danger.push(job.state === "done"
@@ -272,15 +253,23 @@ export function FolderJobButtons({
   job,
   pace,
   canRun,
-  failuresOpen,
   handlers,
 }: {
   job: UploadFolderJob;
   pace: UploadPace;
   canRun: boolean;
-  failuresOpen: boolean;
   handlers: FolderJobHandlers;
 }) {
+  const viewFilesButton = handlers.onViewFiles && canOpenFolderFiles(job) ? (
+    <IconButton
+      size="sm"
+      label={labels.viewFilesLabel(job.name)}
+      onClick={() => handlers.onViewFiles?.(job)}
+    >
+      <Icon name="chevron-right" size={16} />
+    </IconButton>
+  ) : null;
+
   if (job.state === "done" && job.filesFailed === 0) {
     return (
       <>
@@ -302,20 +291,24 @@ export function FolderJobButtons({
         >
           <Icon name="trash" size={16} />
         </IconButton>
+        {viewFilesButton}
       </>
     );
   }
 
   if (isFolderJobCancelOnly(job)) {
     return (
-      <IconButton
-        size="sm"
-        tone="danger"
-        label={labels.cancelJob(job.name)}
-        onClick={() => handlers.onCancel(job.jobId)}
-      >
-        <Icon name="x" size={16} />
-      </IconButton>
+      <>
+        <IconButton
+          size="sm"
+          tone="danger"
+          label={labels.cancelJob(job.name)}
+          onClick={() => handlers.onCancel(job.jobId)}
+        >
+          <Icon name="x" size={16} />
+        </IconButton>
+        {viewFilesButton}
+      </>
     );
   }
 
@@ -339,6 +332,7 @@ export function FolderJobButtons({
         >
           <Icon name="x" size={16} />
         </IconButton>
+        {viewFilesButton}
       </>
     );
   }
@@ -355,16 +349,6 @@ export function FolderJobButtons({
             <Icon name="play" size={16} />
           </IconButton>
         ) : null}
-        {job.filesFailed > 0 ? (
-          <IconButton
-            size="sm"
-            label={failuresOpen ? labels.collapseFailures(job.name) : labels.expandFailures(job.name)}
-            aria-expanded={failuresOpen}
-            onClick={() => handlers.onToggleFailures(job.jobId)}
-          >
-            <Icon name={failuresOpen ? "chevron-up" : "chevron-down"} size={16} />
-          </IconButton>
-        ) : null}
         <IconButton
           size="sm"
           tone="danger"
@@ -373,6 +357,7 @@ export function FolderJobButtons({
         >
           <Icon name="x" size={16} />
         </IconButton>
+        {viewFilesButton}
       </>
     );
   }
@@ -380,8 +365,7 @@ export function FolderJobButtons({
   if (isFolderJobFailed(job)) {
     return (
       <>
-        {/* Decided rule: while the failure list is open, 「重试这 N 个」 inside it replaces 「重试」 on the row. */}
-        {!failuresOpen && canRun && job.filesFailed > 0 ? (
+        {canRun && job.filesFailed > 0 ? (
           <ActionButton
             intent="link"
             className="mp-task-btn mp-task-btn--primary"
@@ -391,14 +375,14 @@ export function FolderJobButtons({
             <span>{zhCN.transfers.retry}</span>
           </ActionButton>
         ) : null}
-        {job.filesFailed > 0 ? (
+        {job.state === "done" ? (
           <IconButton
             size="sm"
-            label={failuresOpen ? labels.collapseFailures(job.name) : labels.expandFailures(job.name)}
-            aria-expanded={failuresOpen}
-            onClick={() => handlers.onToggleFailures(job.jobId)}
+            tone="danger"
+            label={`${labels.remove} ${job.name}`}
+            onClick={() => handlers.onRemove(job.jobId)}
           >
-            <Icon name={failuresOpen ? "chevron-up" : "chevron-down"} size={16} />
+            <Icon name="trash" size={16} />
           </IconButton>
         ) : (
           <IconButton
@@ -410,125 +394,22 @@ export function FolderJobButtons({
             <Icon name="x" size={16} />
           </IconButton>
         )}
+        {viewFilesButton}
       </>
     );
   }
 
   return (
-    <IconButton
-      size="sm"
-      tone="danger"
-      label={labels.cancelJob(job.name)}
-      onClick={() => handlers.onCancel(job.jobId)}
-    >
-      <Icon name="x" size={16} />
-    </IconButton>
-  );
-}
-
-export interface FolderFailuresPanelProps {
-  job: UploadFolderJob;
-  items: readonly UploadFolderFailure[];
-  nextCursor: string | null;
-  loading: boolean;
-  error: string | null;
-  canRun: boolean;
-  onRetryFailed: (jobId: string) => void;
-  onLoadMore: (jobId: string) => void;
-  onRetryLoad: (jobId: string) => void;
-  onHeightChange?: (height: number) => void;
-}
-
-/**
- * LUP-B30: expanded failure list directly under its folder job row.
- * Title does not repeat the folder name (「N 个文件没有上传」); its button
- * 「重试这 N 个」 replaces the row's 「重试」 while open.
- */
-// reuse-ignore: inline per-folder failure list panel below a folder TaskRow (LUP-B30), not a page footer
-export function FolderFailuresPanel({
-  job,
-  items,
-  nextCursor,
-  loading,
-  error,
-  canRun,
-  onRetryFailed,
-  onLoadMore,
-  onRetryLoad,
-  onHeightChange,
-}: FolderFailuresPanelProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const onHeightChangeRef = useRef(onHeightChange);
-  onHeightChangeRef.current = onHeightChange;
-
-  useLayoutEffect(() => {
-    const el = panelRef.current;
-    if (!el || !onHeightChangeRef.current) return;
-    const report = () => {
-      const measured = Math.round(el.getBoundingClientRect().height || el.offsetHeight || 0);
-      onHeightChangeRef.current?.(measured);
-    };
-    report();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(report);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [job.jobId, items.length, loading, error, nextCursor]);
-
-  const countText = formatCount(job.filesFailed);
-  const canRetryFailed = canRun && !isFolderJobRetryBlocked(job);
-  return (
-    <div ref={panelRef} className="mp-folder-failures" role="region" aria-label={labels.failuresRegionAria(job.name)}>
-      <div className="mp-folder-failures-head">
-        <span className="mp-folder-failures-count">{labels.failuresHeading(countText)}</span>
-        {canRetryFailed ? (
-          <Button variant="secondary" size="sm" onClick={() => onRetryFailed(job.jobId)}>
-            <Icon name="retry" size={14} />
-            <span>{labels.retryTheseFailures(countText)}</span>
-          </Button>
-        ) : null}
-      </div>
-      {loading && items.length === 0 ? (
-        <p className="mp-folder-failures-status">{labels.failuresLoading}</p>
-      ) : (
-        <>
-          {items.length > 0 ? (
-            <ul className="mp-folder-failures-list">
-              {items.map((item) => (
-                <li key={item.taskId} className="mp-folder-failure-item">
-                  <span className="mp-folder-failure-icon" aria-hidden="true">
-                    <Icon name={fileIconForPath(item.relativePath)} size={14} />
-                  </span>
-                  <span className="mp-folder-failure-name mp-text-truncate" title={item.relativePath}>
-                    {item.relativePath}
-                  </span>
-                  <span className="mp-folder-failure-reason">
-                    {labels.failureReason(item.reason)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {error ? (
-            <InlineNotice
-              tone="error"
-              size="sm"
-              message={error}
-              action={
-                <Button variant="secondary" size="sm" onClick={() => onRetryLoad(job.jobId)}>
-                  {zhCN.transfers.retry}
-                </Button>
-              }
-            />
-          ) : nextCursor !== null ? (
-            <div className="mp-folder-failures-more">
-              <Button variant="secondary" size="sm" disabled={loading} onClick={() => onLoadMore(job.jobId)}>
-                {labels.failuresLoadMore}
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
-    </div>
+    <>
+      <IconButton
+        size="sm"
+        tone="danger"
+        label={labels.cancelJob(job.name)}
+        onClick={() => handlers.onCancel(job.jobId)}
+      >
+        <Icon name="x" size={16} />
+      </IconButton>
+      {viewFilesButton}
+    </>
   );
 }

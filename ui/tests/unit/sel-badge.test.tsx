@@ -119,6 +119,20 @@ describe("SEL-R1 TaskRow badge", () => {
     onArrowNav: vi.fn(),
   });
 
+  it("lc106_task_row_without_selection_is_a_list_item", () => {
+    render(
+      <div role="list">
+        <TaskRow taskId="t1" name="电影.mkv" category="video" metaText="1 MB" state="running"
+          onArrowNav={vi.fn()} trailing={<span>50%</span>} />
+      </div>,
+    );
+    const row = screen.getByRole("listitem");
+    expect(row).not.toHaveAttribute("aria-selected");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: " " });
+  });
+
   it("sel_r1e_task_tile_wraps_badge_and_click_selects_additively", () => {
     const harness = taskHarness();
     const { container } = render(

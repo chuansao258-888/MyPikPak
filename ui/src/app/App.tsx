@@ -28,6 +28,7 @@ import { KeyHintFormatContext, useReloadGuard, useShortcut } from "../components
 import { useDriveDisplayModes } from "./hooks/useDriveDisplayModes";
 import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";
+import { useFolderFilesView } from "./hooks/useFolderFilesView";
 import { useTransferSegment } from "./hooks/useTransferSegment";
 import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
@@ -292,6 +293,7 @@ function WorkspaceApp({
     onEnqueuedNotice: feedback.publishFeedback,
     onWithdrawNotice: feedback.withdrawAppToast,
   });
+  const folderFilesView = useFolderFilesView(sessionId);
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
   useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); clipboard.setShareCodePrefill(null); feedback.clearAppToast(); }, [sessionId]);
   // LNK-4/F8: a card opening with a remembered folder checks it once in the background.
@@ -569,7 +571,7 @@ function WorkspaceApp({
           compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           trashRestore={trash.trashRestore}
-          archiveRequest={archiveRequest} transfers={transfers} transferSegment={transferSegment} cloud={cloud} upload={upload} filesNav={filesNav}
+          archiveRequest={archiveRequest} transfers={transfers} folderFilesView={folderFilesView} transferSegment={transferSegment} cloud={cloud} upload={upload} filesNav={filesNav}
           displayModes={displayModes}
           backToSearch={backToSearch}
           tarNameManagedByServer={tarNameManagedByServer}

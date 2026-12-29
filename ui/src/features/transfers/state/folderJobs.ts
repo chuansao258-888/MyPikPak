@@ -109,7 +109,17 @@ export type UploadFolderStreamEvent =
   | UploadPaceEvent
   | UploadFolderScanEvent;
 
+export type UploadFolderFileFilter = "all" | "sending" | "waiting" | "done" | "failed";
+export interface UploadFolderFilesPage {
+  sourceReadable: boolean;
+  total: number;
+  counts: { sending: number; waiting: number; done: number; failed: number };
+  items: { path: string; sizeBytes: number; state: Exclude<UploadFolderFileFilter, "all">; bytesDone: number; speedBps: number; reason: string | null }[];
+}
+
 export interface UploadFolderJobsPort {
+  listUploadFolderFiles?(input: { expectedSessionId: string; jobId: string; filter: UploadFolderFileFilter; offset: number; limit: number; fresh: boolean }): Promise<UploadFolderFilesPage>;
+
   getUploadFolders(input: { expectedSessionId: string }): Promise<UploadFolders>;
   controlUploadFolders(input: {
     expectedSessionId: string;
@@ -625,4 +635,16 @@ export function visibleFolderJobs(
   removingIds?: ReadonlyMap<string, number>,
 ): UploadFolderJob[] {
   return jobs.filter((job) => !removingIds?.has(job.jobId) && matchesFolderJobFilter(job, filter));
+}
+
+export function folderJobProgressFraction(
+  job: Pick<UploadFolderJob, "filesTotal" | "filesDone" | "bytesTotal" | "bytesDone">,
+): number | null {
+  if (job.filesTotal !== null && job.filesTotal > 0) {
+    return Math.min(1, job.filesDone / job.filesTotal);
+  }
+  if (job.bytesTotal !== null && job.bytesTotal > 0) {
+    return Math.min(1, job.bytesDone / job.bytesTotal);
+  }
+  return null;
 }

@@ -1,5 +1,6 @@
 //! LUP wire contract (§9 of docs/plans/large-uploads.md): folder-job rows,
-//! the pace, the totals and the failure pages. The source path never appears.
+//! the pace, the totals, the failure pages and the file windows. The source
+//! path never appears.
 
 use mypikpak_core::transfers::{
     FolderControlAction, UploadFolderJobView, UploadFolderJobViewState, UploadFolderTotalView,
@@ -262,4 +263,121 @@ impl From<UploadFolderFailure> for UploadFolderFailureDto {
 pub struct UploadFolderFailuresDto {
     pub items: Vec<UploadFolderFailureDto>,
     pub next_cursor: Option<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderFileFilterDto {
+    All,
+    Sending,
+    Waiting,
+    Done,
+    Failed,
+}
+
+impl From<FolderFileFilterDto> for mypikpak_core::transfers::FolderFileFilter {
+    fn from(value: FolderFileFilterDto) -> Self {
+        match value {
+            FolderFileFilterDto::All => Self::All,
+            FolderFileFilterDto::Sending => Self::Sending,
+            FolderFileFilterDto::Waiting => Self::Waiting,
+            FolderFileFilterDto::Done => Self::Done,
+            FolderFileFilterDto::Failed => Self::Failed,
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UploadFolderFilesInput {
+    pub expected_session_id: String,
+    pub job_id: String,
+    pub filter: FolderFileFilterDto,
+    #[specta(type = Number)]
+    pub offset: usize,
+    #[specta(type = Number)]
+    pub limit: usize,
+    pub fresh: bool,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderFileStateDto {
+    Sending,
+    Waiting,
+    Done,
+    Failed,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderFileDto {
+    pub path: String,
+    #[specta(type = Number)]
+    pub size_bytes: u64,
+    pub state: FolderFileStateDto,
+    #[specta(type = Number)]
+    pub bytes_done: u64,
+    #[specta(type = Number)]
+    pub speed_bps: u64,
+    pub reason: Option<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderFileCountsDto {
+    #[specta(type = Number)]
+    pub sending: usize,
+    #[specta(type = Number)]
+    pub waiting: usize,
+    #[specta(type = Number)]
+    pub done: usize,
+    #[specta(type = Number)]
+    pub failed: usize,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadFolderFilesDto {
+    pub source_readable: bool,
+    #[specta(type = Number)]
+    pub total: usize,
+    pub counts: FolderFileCountsDto,
+    pub items: Vec<FolderFileDto>,
+}
+
+impl From<mypikpak_core::transfers::FolderFilesWindow> for UploadFolderFilesDto {
+    fn from(value: mypikpak_core::transfers::FolderFilesWindow) -> Self {
+        use mypikpak_core::transfers::FolderFileState;
+        Self {
+            source_readable: value.source_readable,
+            total: value.counts.sending
+                + value.counts.waiting
+                + value.counts.done
+                + value.counts.failed,
+            counts: FolderFileCountsDto {
+                sending: value.counts.sending,
+                waiting: value.counts.waiting,
+                done: value.counts.done,
+                failed: value.counts.failed,
+            },
+            items: value
+                .items
+                .into_iter()
+                .map(|row| FolderFileDto {
+                    path: row.path,
+                    size_bytes: row.size_bytes,
+                    state: match row.state {
+                        FolderFileState::Sending => FolderFileStateDto::Sending,
+                        FolderFileState::Waiting => FolderFileStateDto::Waiting,
+                        FolderFileState::Done => FolderFileStateDto::Done,
+                        FolderFileState::Failed => FolderFileStateDto::Failed,
+                    },
+                    bytes_done: row.bytes_done,
+                    speed_bps: row.speed_bps,
+                    reason: row.reason,
+                })
+                .collect(),
+        }
+    }
 }

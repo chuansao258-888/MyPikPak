@@ -760,6 +760,14 @@ function roleAttributeValue(node: ts.JsxOpeningLikeElement, info: ModuleInfo): s
     if (initializer && ts.isJsxExpression(initializer) && initializer.expression && ts.isStringLiteralLike(initializer.expression)) {
       return initializer.expression.text;
     }
+    if (initializer && ts.isJsxExpression(initializer) && initializer.expression
+      && ts.isConditionalExpression(initializer.expression)) {
+      const { whenTrue, whenFalse } = initializer.expression;
+      return [whenTrue, whenFalse]
+        .filter(ts.isStringLiteralLike)
+        .map((value) => value.text)
+        .find((value) => ROLE_INTERACTIVE.has(value));
+    }
     return undefined;
   }
   return undefined;

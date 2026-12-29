@@ -15,8 +15,9 @@ use crate::{
             TransferPickDirectoryInput, TransferRemoveInput, TransferRevealInput,
             TransferSnapshotDto, TransferSnapshotInput, UploadAdmissionDto, UploadCandidateDto,
             UploadEnqueueInput, UploadFolderControlInput, UploadFolderFailuresDto,
-            UploadFolderFailuresInput, UploadFoldersDto, UploadFoldersInput, UploadPickInput,
-            UploadPickMode, UploadPickResultDto, UploadReconcileInput, UploadReconcileOutcomeDto,
+            UploadFolderFailuresInput, UploadFolderFilesDto, UploadFolderFilesInput,
+            UploadFoldersDto, UploadFoldersInput, UploadPickInput, UploadPickMode,
+            UploadPickResultDto, UploadReconcileInput, UploadReconcileOutcomeDto,
             UploadReconcileResultDto, UploadTakeDroppedInput,
         },
         error::IpcError,
@@ -225,6 +226,40 @@ pub async fn transfer_upload_folder_failures<R: Runtime>(
                 items: items.into_iter().map(Into::into).collect(),
                 next_cursor,
             })
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_upload_folder_files<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: UploadFolderFilesInput,
+) -> Result<UploadFolderFilesDto, IpcError> {
+    require_scope(&window, WindowScope::Workspace)?;
+    const OPERATION: &str = "transfer.upload_folder_files";
+    timed_command(
+        &state,
+        OPERATION,
+        |error| IpcError::transfer(error, OPERATION),
+        async {
+            require_session(&state, &input.expected_session_id).await?;
+            state
+                .transfer
+                .folder_files(
+                    &input.expected_session_id,
+                    mypikpak_core::transfers::FolderFilesQuery {
+                        job_id: input.job_id,
+                        filter: input.filter.into(),
+                        offset: input.offset,
+                        limit: input.limit,
+                        fresh: input.fresh,
+                    },
+                )
+                .await
+                .map(Into::into)
         },
     )
     .await

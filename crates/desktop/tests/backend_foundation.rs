@@ -3538,6 +3538,7 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     "transfer_get_snapshot",
     "transfer_subscribe",
     "transfer_upload_folder_failures",
+    "transfer_upload_folder_files",
     "transfer_upload_folders",
 ];
 

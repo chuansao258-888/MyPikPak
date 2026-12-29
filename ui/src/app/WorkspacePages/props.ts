@@ -13,6 +13,7 @@ import { type DropPort, type UploadPort } from "../../features/uploads";
 import type { useCloudFeed } from "../hooks/useCloudFeed";
 import type { useFilesNavigationRequest } from "../hooks/useFilesNavigationRequest";
 import type { useTransferHub } from "../hooks/useTransferHub";
+import type { useFolderFilesView } from "../hooks/useFolderFilesView";
 import type { TransferSegmentControl } from "../hooks/useTransferSegment";
 import type { useUploadFlow } from "../hooks/useUploadFlow";
 import type { AppRoute } from "../routes";
@@ -87,6 +88,7 @@ export interface WorkspacePagesProps {
   trashRestore: { key: number; restoredIds: string[] } | null;
   archiveRequest: OpenedArchive | null;
   transfers: ReturnType<typeof useTransferHub>;
+  folderFilesView?: ReturnType<typeof useFolderFilesView>;
   /** SCT-1: which segment of 传输 shows, and with which filter. */
   transferSegment: TransferSegmentControl;
   cloud: ReturnType<typeof useCloudFeed>;

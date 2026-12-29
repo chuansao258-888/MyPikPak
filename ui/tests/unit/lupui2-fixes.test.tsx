@@ -1,4 +1,4 @@
-import { Profiler, useEffect, useRef } from "react";
+import { Profiler, useRef } from "react";
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,14 +6,13 @@ import { useTransferHub } from "../../src/app/hooks/useTransferHub";
 import { useUploadFlow } from "../../src/app/hooks/useUploadFlow";
 import { FloatingBubble } from "../../src/features/floating-bubble/FloatingBubble";
 import { TransfersPage } from "../../src/features/transfers/TransfersPage";
+import { FolderFilesPage } from "../../src/features/transfers/folderFiles";
 import {
-  FolderFailuresPanel,
   FolderJobButtons,
   FolderJobStatus,
   folderJobTaskRowState,
 } from "../../src/features/transfers/components/FolderJobRow";
 import { UploadFolderSummary } from "../../src/features/transfers/components/UploadFolderSummary";
-import { useFolderFailures } from "../../src/features/transfers/hooks/useFolderFailures";
 import { useFolderJobsState } from "../../src/features/transfers/hooks/useFolderJobsState";
 import * as folderJobsModule from "../../src/features/transfers/state/folderJobs";
 import type { TransferEvent } from "../../src/features/transfers";
@@ -22,6 +21,7 @@ import {
   canResumeFolderJob,
   computeFolderTotal,
   type UploadFolderFailure,
+  type UploadFolderFilesPage,
   type UploadFolderJob,
   type UploadFolderJobsPort,
   type UploadFolders,
@@ -356,103 +356,6 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
     expect(result.current.folderJobs.map((j) => j.jobId)).toEqual(["job-b"]);
   });
 
-  it("lupui2_8_failure_list_reloads_from_start_on_settle_and_closes_when_filtered_out", async () => {
-    const listUploadFolderFailures = vi.fn<UploadFolderJobsPort["listUploadFolderFailures"]>()
-      .mockResolvedValueOnce({
-        items: [{ taskId: "u-1", relativePath: "old.jpg", reason: "network_failed" }],
-        nextCursor: "fj-1:zz",
-      })
-      .mockResolvedValueOnce({
-        items: [{ taskId: "failure:j1:a/001.jpg", relativePath: "a/001.jpg", reason: "missing_after_retry" }],
-        nextCursor: null,
-      });
-    const folderJobsPort: UploadFolderJobsPort = {
-      getUploadFolders: vi.fn(),
-      controlUploadFolders: vi.fn(),
-      listUploadFolderFailures,
-    };
-    const runningJob = makeJob({ jobId: "j1", position: 1, name: "套图", state: "running", filesFailed: 120 });
-    const doneJob = makeJob({ jobId: "j1", position: 1, name: "套图", state: "done", filesFailed: 120, completedAtMs: 1000 });
-
-    const { result, rerender } = renderHook(
-      ({ jobs }: { jobs: UploadFolderJob[] }) => useFolderFailures({
-        sessionId: "s1",
-        folderJobsPort,
-        folderJobs: jobs,
-        onSessionChanged: vi.fn(),
-      }),
-      { initialProps: { jobs: [runningJob] } },
-    );
-
-    act(() => result.current.toggleFailures("j1"));
-    await waitFor(() => expect(result.current.list?.items[0]?.relativePath).toBe("old.jpg"));
-    expect(listUploadFolderFailures).toHaveBeenCalledTimes(1);
-    expect(listUploadFolderFailures).toHaveBeenLastCalledWith({ expectedSessionId: "s1", jobId: "j1", cursor: null });
-
-    // Transition to done with the same filesFailed count switches cursor space and reloads from cursor: null.
-    rerender({ jobs: [doneJob] });
-    await waitFor(() => expect(result.current.list?.items[0]?.relativePath).toBe("a/001.jpg"));
-    expect(listUploadFolderFailures).toHaveBeenCalledTimes(2);
-    expect(listUploadFolderFailures).toHaveBeenLastCalledWith({ expectedSessionId: "s1", jobId: "j1", cursor: null });
-
-    // Filtering out the settled job (not present in visible list) closes the open panel.
-    rerender({ jobs: [] });
-    expect(result.current.expandedJobId).toBeNull();
-    expect(result.current.list).toBeNull();
-  });
-
-  it("lupui2_9_failed_page_two_keeps_loaded_rows_and_retries_saved_cursor", async () => {
-    const user = userEvent.setup();
-    const listUploadFolderFailures = vi.fn<UploadFolderJobsPort["listUploadFolderFailures"]>()
-      .mockResolvedValueOnce({
-        items: [{ taskId: "f-1", relativePath: "page1.jpg", reason: "source_unreadable" }],
-        nextCursor: "c1",
-      })
-      .mockRejectedValueOnce({ code: "storage_failed", messageKey: "transfer.storage_failed", retry: "manual" })
-      .mockResolvedValueOnce({
-        items: [{ taskId: "f-2", relativePath: "page2.jpg", reason: "missing_after_retry" }],
-        nextCursor: null,
-      });
-    const folderJobsPort: UploadFolderJobsPort = {
-      getUploadFolders: vi.fn(),
-      controlUploadFolders: vi.fn(),
-      listUploadFolderFailures,
-    };
-    const job = makeJob({ jobId: "j1", position: 1, name: "套图", state: "done", filesFailed: 2 });
-
-    function Harness() {
-      const f = useFolderFailures({ sessionId: "s1", folderJobsPort, folderJobs: [job], onSessionChanged: vi.fn() });
-      useEffect(() => { f.toggleFailures("j1"); }, []);
-      if (!f.list) return null;
-      return (
-        <FolderFailuresPanel
-          job={job}
-          items={f.list.items}
-          nextCursor={f.list.nextCursor}
-          loading={f.list.loading}
-          error={f.list.error}
-          canRun
-          onRetryFailed={vi.fn()}
-          onLoadMore={f.loadMoreFailures}
-          onRetryLoad={f.retryLoadFailures}
-        />
-      );
-    }
-
-    render(<Harness />);
-    expect(await screen.findByText("page1.jpg")).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "加载更多" }));
-    expect(await screen.findByRole("button", { name: "重试" })).toBeVisible();
-    // Page 1 rows remain visible while the page-2 error notice is shown below them.
-    expect(screen.getByText("page1.jpg")).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "重试" }));
-    expect(await screen.findByText("page2.jpg")).toBeVisible();
-    expect(screen.getByText("page1.jpg")).toBeVisible();
-    expect(listUploadFolderFailures).toHaveBeenNthCalledWith(3, { expectedSessionId: "s1", jobId: "j1", cursor: "c1" });
-  });
-
   it("lupui2_10_conflict_skip_preserves_scanning_deferred_folders", async () => {
     const c1: UploadCandidate = {
       sourceGrantId: "g-collide", kind: "directory", displayName: "冲突目录", relativeDir: "",
@@ -526,15 +429,15 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
 
     const handlers = {
       onPause: vi.fn(), onResume: vi.fn(), onCancel: vi.fn(),
-      onRetryFailed: vi.fn(), onRemove: vi.fn(), onToggleFailures: vi.fn(),
+      onRetryFailed: vi.fn(), onRemove: vi.fn(),
     };
     const { rerender } = render(
-      <FolderJobButtons job={tooLarge} pace={EMPTY_UPLOAD_PACE} canRun failuresOpen={false} handlers={handlers} />,
+      <FolderJobButtons job={tooLarge} pace={EMPTY_UPLOAD_PACE} canRun handlers={handlers} />,
     );
     expect(screen.getByRole("button", { name: "继续 超大目录" })).toBeVisible();
 
     rerender(
-      <FolderJobButtons job={limitFailed} pace={EMPTY_UPLOAD_PACE} canRun failuresOpen={false} handlers={handlers} />,
+      <FolderJobButtons job={limitFailed} pace={EMPTY_UPLOAD_PACE} canRun handlers={handlers} />,
     );
     expect(screen.getByRole("button", { name: "重试" })).toBeVisible();
 
@@ -823,74 +726,281 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
     expect(result.current.folderJobs.map((j) => j.jobId)).toEqual(["j2"]);
   });
 
-  it("lupui2_18_open_failure_list_skips_reread_while_running_and_updates_heading", async () => {
-    const listUploadFolderFailures = vi.fn<UploadFolderJobsPort["listUploadFolderFailures"]>()
-      .mockResolvedValueOnce({
-        items: [{ taskId: "f-1", relativePath: "p1.jpg", reason: "network_failed" }],
-        nextCursor: "c1",
-      })
-      .mockResolvedValueOnce({
-        items: [{ taskId: "f-2", relativePath: "p2.jpg", reason: "network_failed" }],
-        nextCursor: null,
-      })
-      .mockResolvedValueOnce({
-        items: [{ taskId: "f-final", relativePath: "final.jpg", reason: "missing_after_retry" }],
-        nextCursor: null,
-      });
-    const folderJobsPort: UploadFolderJobsPort = {
-      getUploadFolders: vi.fn(),
-      controlUploadFolders: vi.fn(),
-      listUploadFolderFailures,
+  it("lupui2_8_files_page_reads_again_when_the_folder_settles", async () => {
+    const running = makeJob({
+      jobId: "j-settle",
+      position: 1,
+      name: "结算套图",
+      state: "running",
+      filesTotal: 100,
+      filesDone: 98,
+      filesFailed: 1,
+    });
+    const settled = makeJob({
+      jobId: "j-settle",
+      position: 1,
+      name: "结算套图",
+      state: "done",
+      filesTotal: 100,
+      filesDone: 99,
+      filesFailed: 1,
+      completedAtMs: 1_766_700_010_000,
+    });
+    const makePage = (path: string, done: number, sending: number): UploadFolderFilesPage => ({
+      sourceReadable: true,
+      total: 1,
+      counts: { sending, waiting: 0, done, failed: 1 },
+      items: [{ path, sizeBytes: 1024, state: "failed", bytesDone: 0, speedBps: 0, reason: "network_failed" }],
+    });
+
+    const listUploadFolderFiles = vi.fn()
+      .mockResolvedValueOnce(makePage("old.jpg", 98, 1))
+      .mockResolvedValueOnce(makePage("new.jpg", 99, 0));
+    const folderPort: UploadFolderJobsPort = {
+      ...makeFolderPort(makeFolders([running], { revision: 1 })),
+      listUploadFolderFiles,
+    };
+    const commonProps = {
+      sessionId: "s1",
+      pace: EMPTY_UPLOAD_PACE,
+      canRun: true,
+      filter: "failed" as const,
+      folderJobsPort: folderPort,
+      onFilterChange: vi.fn(),
+      onBack: vi.fn(),
+      onPause: vi.fn(),
+      onResume: vi.fn(),
+      onRetryFailed: vi.fn(),
+      onSessionChanged: vi.fn(),
     };
 
-    const { result, rerender } = renderHook(
-      ({ job }: { job: UploadFolderJob }) => useFolderFailures({
-        sessionId: "s1",
-        folderJobsPort,
-        folderJobs: [job],
-        onSessionChanged: vi.fn(),
-      }),
-      { initialProps: { job: makeJob({ jobId: "j1", position: 1, name: "运行套图", state: "running", filesFailed: 105 }) } },
-    );
+    const { rerender, unmount } = render(<FolderFilesPage {...commonProps} job={running} />);
+    expect(await screen.findByText("old.jpg")).toBeVisible();
+    expect(listUploadFolderFiles).toHaveBeenCalledTimes(1);
+    expect(listUploadFolderFiles).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      expectedSessionId: "s1",
+      jobId: "j-settle",
+      filter: "failed",
+      fresh: true,
+    }));
 
-    act(() => result.current.toggleFailures("j1"));
-    await waitFor(() => expect(result.current.list?.items).toHaveLength(1));
-    act(() => result.current.loadMoreFailures("j1"));
-    await waitFor(() => expect(result.current.list?.items).toHaveLength(2));
-    expect(listUploadFolderFailures).toHaveBeenCalledTimes(2);
+    rerender(<FolderFilesPage {...commonProps} job={settled} />);
+    expect(await screen.findByText("new.jpg")).toBeVisible();
+    expect(screen.queryByText("old.jpg")).toBeNull();
+    expect(listUploadFolderFiles).toHaveBeenCalledTimes(2);
+    expect(listUploadFolderFiles).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      expectedSessionId: "s1",
+      jobId: "j-settle",
+      filter: "failed",
+      fresh: false,
+    }));
+    unmount();
 
-    // 5 filesFailed ticks while running trigger zero host re-reads and preserve page 2.
-    for (let failed = 106; failed <= 110; failed += 1) {
-      rerender({ job: makeJob({ jobId: "j1", position: 1, name: "运行套图", state: "running", filesFailed: failed }) });
-    }
-    expect(listUploadFolderFailures).toHaveBeenCalledTimes(2);
-    expect(result.current.list?.items.map((item) => item.taskId)).toEqual(["f-1", "f-2"]);
+    // A slow answer to the first question arriving after the second changes nothing.
+    const slowFirst = deferred<UploadFolderFilesPage>();
+    const fastSecond = deferred<UploadFolderFilesPage>();
+    const outOfOrderPort: UploadFolderJobsPort = {
+      ...makeFolderPort(makeFolders([running], { revision: 1 })),
+      listUploadFolderFiles: vi.fn()
+        .mockReturnValueOnce(slowFirst.promise)
+        .mockReturnValueOnce(fastSecond.promise),
+    };
+    const secondRun = render(<FolderFilesPage {...commonProps} folderJobsPort={outOfOrderPort} job={running} />);
+    secondRun.rerender(<FolderFilesPage {...commonProps} folderJobsPort={outOfOrderPort} job={settled} />);
 
-    // Settling to done reads the final failure list once from the start.
-    rerender({ job: makeJob({ jobId: "j1", position: 1, name: "运行套图", state: "done", filesFailed: 110, completedAtMs: 2000 }) });
-    await waitFor(() => expect(result.current.list?.items.map((item) => item.taskId)).toEqual(["f-final"]));
-    expect(listUploadFolderFailures).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      fastSecond.resolve(makePage("settled.jpg", 99, 0));
+    });
+    expect(await screen.findByText("settled.jpg")).toBeVisible();
+
+    await act(async () => {
+      slowFirst.resolve(makePage("old.jpg", 98, 1));
+    });
+    expect(screen.getByText("settled.jpg")).toBeVisible();
+    expect(screen.queryByText("old.jpg")).toBeNull();
   });
 
-  it("lupui2_19_failure_panel_hides_retry_for_target_deleted_and_folder_too_large", () => {
-    const items: UploadFolderFailure[] = [{ taskId: "f-1", relativePath: "a.jpg", reason: "network_failed" }];
+  it("lupui2_9_a_failed_read_keeps_the_rows_and_can_be_repeated", async () => {
+    const user = userEvent.setup();
+    const initialJob = makeJob({
+      jobId: "j-retry-read",
+      position: 1,
+      name: "读取失败套图",
+      state: "done",
+      filesTotal: 100,
+      filesDone: 99,
+      filesFailed: 1,
+      completedAtMs: 1_766_700_010_000,
+    });
+    const updatedJob = { ...initialJob, filesFailed: 2 };
+    const listUploadFolderFiles = vi.fn()
+      .mockResolvedValueOnce({
+        sourceReadable: true,
+        total: 1,
+        counts: { sending: 0, waiting: 0, done: 99, failed: 1 },
+        items: [{ path: "page1.jpg", sizeBytes: 1024, state: "failed" as const, bytesDone: 0, speedBps: 0, reason: "network_failed" }],
+      })
+      .mockRejectedValueOnce({ code: "storage_failed", messageKey: "transfer.storage_failed", retry: "manual" })
+      .mockResolvedValueOnce({
+        sourceReadable: true,
+        total: 2,
+        counts: { sending: 0, waiting: 0, done: 99, failed: 2 },
+        items: [
+          { path: "page1.jpg", sizeBytes: 1024, state: "failed" as const, bytesDone: 0, speedBps: 0, reason: "network_failed" },
+          { path: "page2.jpg", sizeBytes: 2048, state: "failed" as const, bytesDone: 0, speedBps: 0, reason: "storage_failed" },
+        ],
+      });
+    const folderPort: UploadFolderJobsPort = {
+      ...makeFolderPort(makeFolders([initialJob], { revision: 1 })),
+      listUploadFolderFiles,
+    };
+    const onRetryFailed = vi.fn();
+    const commonProps = {
+      sessionId: "s1",
+      pace: EMPTY_UPLOAD_PACE,
+      canRun: true,
+      filter: "failed" as const,
+      folderJobsPort: folderPort,
+      onFilterChange: vi.fn(),
+      onBack: vi.fn(),
+      onPause: vi.fn(),
+      onResume: vi.fn(),
+      onRetryFailed,
+      onSessionChanged: vi.fn(),
+    };
+
+    const { rerender } = render(<FolderFilesPage {...commonProps} job={initialJob} />);
+    expect(await screen.findByText("page1.jpg")).toBeVisible();
+
+    rerender(<FolderFilesPage {...commonProps} job={updatedJob} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toBeVisible();
+    expect(screen.getByText("page1.jpg")).toBeVisible();
+
+    const failedReadCall = listUploadFolderFiles.mock.calls[1]![0];
+    await user.click(within(alert).getByRole("button", { name: zhCN.transfers.retry }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByText("page1.jpg")).toBeVisible();
+    expect(screen.getByText("page2.jpg")).toBeVisible();
+    expect(listUploadFolderFiles).toHaveBeenCalledTimes(3);
+    expect(listUploadFolderFiles).toHaveBeenNthCalledWith(3, {
+      ...failedReadCall,
+      fresh: false,
+    });
+    expect(onRetryFailed).not.toHaveBeenCalled();
+  });
+
+  it("lupui2_18_counts_change_while_running_without_losing_rows", async () => {
+    const baseJob = makeJob({
+      jobId: "j-grow",
+      position: 1,
+      name: "增长套图",
+      state: "running",
+      filesTotal: 500,
+      filesDone: 100,
+      filesFailed: 105,
+    });
+    const pendingByCount = new Map<number, ReturnType<typeof deferred<UploadFolderFilesPage>>>();
+    const firstItems = Array.from({ length: 40 }, (_, i) => ({
+      path: `keep_${i + 1}.jpg`,
+      sizeBytes: 1024,
+      state: "failed" as const,
+      bytesDone: 0,
+      speedBps: 0,
+      reason: "network_failed",
+    }));
+    const listUploadFolderFiles = vi.fn((req: { jobId: string; limit: number }) => {
+      expect(req.jobId).toBe("j-grow");
+      const callIndex = listUploadFolderFiles.mock.calls.length;
+      if (callIndex === 1) {
+        return Promise.resolve({
+          sourceReadable: true,
+          total: 105,
+          counts: { sending: 1, waiting: 294, done: 100, failed: 105 },
+          items: firstItems.slice(0, req.limit),
+        });
+      }
+      const next = deferred<UploadFolderFilesPage>();
+      pendingByCount.set(104 + callIndex, next);
+      return next.promise;
+    });
+    const folderPort: UploadFolderJobsPort = {
+      ...makeFolderPort(makeFolders([baseJob], { revision: 1 })),
+      listUploadFolderFiles,
+    };
+    const commonProps = {
+      sessionId: "s1",
+      pace: EMPTY_UPLOAD_PACE,
+      canRun: true,
+      filter: "failed" as const,
+      folderJobsPort: folderPort,
+      onFilterChange: vi.fn(),
+      onBack: vi.fn(),
+      onPause: vi.fn(),
+      onResume: vi.fn(),
+      onRetryFailed: vi.fn(),
+      onSessionChanged: vi.fn(),
+    };
+
+    const { rerender } = render(<FolderFilesPage {...commonProps} job={baseJob} />);
+    expect(await screen.findByText("keep_1.jpg")).toBeVisible();
+    expect(screen.getByText("keep_2.jpg")).toBeVisible();
+    expect(screen.getByRole("button", { name: /失败\s*105/ })).toBeVisible();
+
+    for (let failed = 106; failed <= 110; failed += 1) {
+      rerender(<FolderFilesPage {...commonProps} job={{ ...baseJob, filesFailed: failed }} />);
+      expect(screen.getByText("keep_1.jpg")).toBeVisible();
+      expect(screen.getByText("keep_2.jpg")).toBeVisible();
+      expect(document.querySelectorAll(".mp-folder-file-placeholder")).toHaveLength(0);
+    }
+
+    expect(listUploadFolderFiles.mock.calls.length).toBeGreaterThanOrEqual(6);
+    for (const [req] of listUploadFolderFiles.mock.calls) {
+      expect(req.limit).toBeGreaterThanOrEqual(1);
+      expect(req.limit).toBeLessThanOrEqual(200);
+    }
+
+    const lastPending = pendingByCount.get(110);
+    expect(lastPending).toBeDefined();
+    await act(async () => {
+      lastPending!.resolve({
+        sourceReadable: true,
+        total: 110,
+        counts: { sending: 1, waiting: 289, done: 100, failed: 110 },
+        items: [
+          { path: "keep_1.jpg", sizeBytes: 1024, state: "failed", bytesDone: 0, speedBps: 0, reason: "network_failed" },
+          { path: "keep_2.jpg", sizeBytes: 1024, state: "failed", bytesDone: 0, speedBps: 0, reason: "network_failed" },
+        ],
+      });
+    });
+
+    expect(await screen.findByRole("button", { name: /失败\s*110/ })).toBeVisible();
+    expect(screen.getByText("keep_1.jpg")).toBeVisible();
+    expect(document.querySelectorAll(".mp-folder-file-placeholder")).toHaveLength(0);
+  });
+
+  it("lupui2_19_folder_files_page_hides_retry_for_target_deleted_and_folder_too_large", () => {
     for (const reason of ["target_deleted", "folder_too_large"] as const) {
       const job = makeJob({ jobId: `j-${reason}`, position: 1, name: "套图", state: "stopped", reason, filesFailed: 3 });
       const { unmount } = render(
-        <FolderFailuresPanel
+        <FolderFilesPage
+          sessionId="s1"
           job={job}
-          items={items}
-          nextCursor={null}
-          loading={false}
-          error={null}
+          pace={EMPTY_UPLOAD_PACE}
           canRun
+          filter="failed"
+          onFilterChange={vi.fn()}
+          onBack={vi.fn()}
+          onPause={vi.fn()}
+          onResume={vi.fn()}
           onRetryFailed={vi.fn()}
-          onLoadMore={vi.fn()}
-          onRetryLoad={vi.fn()}
+          onSessionChanged={vi.fn()}
         />,
       );
-      expect(screen.getByText("3 个文件没有上传")).toBeVisible();
-      expect(screen.queryByRole("button", { name: "重试这 3 个" })).toBeNull();
+      expect(screen.getByRole("button", { name: /失败\s*3/ })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
+      expect(screen.getByRole("button", { name: "继续" })).toBeVisible();
       unmount();
     }
   });

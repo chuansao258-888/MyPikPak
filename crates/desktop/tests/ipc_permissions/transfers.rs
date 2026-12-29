@@ -120,6 +120,10 @@ fn transfer_commands_require_workspace_and_current_session() {
                 "transfer_reveal",
                 json!({"input":{"transferId":"t","expectedSessionId":sid}}),
             ),
+            (
+                "transfer_upload_folder_files",
+                json!({"input":{"expectedSessionId":sid,"jobId":"job","filter":"all","offset":0,"limit":10,"fresh":true}}),
+            ),
         ];
         for origin in [&login, &viewer] {
             for (command, body) in &bodies {
@@ -272,5 +276,54 @@ fn picker_cancel_and_grant_binding_never_leak_paths() {
         );
         assert_no_local_path(&picked_custom, temp.path());
         assert_eq!(fake.calls(), 0);
+    });
+}
+
+#[test]
+#[cfg(windows)]
+fn lc106_the_command_answers_a_window_and_checks_its_input() {
+    scenario(async {
+        let temp = tempfile::tempdir().unwrap();
+        let (app, _frames, _fake) =
+            transfer_app_in(temp.path(), TransferScenario::Normal, true, picker(vec![]));
+        let workspace = window(&app, "workspace");
+        let sid = session_id(&workspace).await;
+        let input = |session: serde_json::Value, limit| {
+            json!({"input": {
+                "expectedSessionId": session, "jobId": "unknown", "filter": "all", "offset": 0, "limit": limit, "fresh": true
+            }})
+        };
+        for limit in [0, 201] {
+            assert_eq!(
+                invoke(
+                    &workspace,
+                    "transfer_upload_folder_files",
+                    input(sid.clone(), limit)
+                )
+                .await
+                .unwrap_err()["code"],
+                "invalid_input"
+            );
+        }
+        assert_eq!(
+            invoke(
+                &workspace,
+                "transfer_upload_folder_files",
+                input(json!("other-session"), 10)
+            )
+            .await
+            .unwrap_err()["code"],
+            "session_changed"
+        );
+        let page = invoke(&workspace, "transfer_upload_folder_files", input(sid, 10))
+            .await
+            .unwrap();
+        assert_eq!(page["items"], json!([]));
+        assert_eq!(
+            page["counts"],
+            json!({"sending": 0, "waiting": 0, "done": 0, "failed": 0})
+        );
+        assert_eq!(page["sourceReadable"], true);
+        assert_eq!(page["total"], 0);
     });
 }

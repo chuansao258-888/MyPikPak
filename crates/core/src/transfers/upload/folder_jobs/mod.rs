@@ -11,6 +11,7 @@ pub(in crate::transfers) mod check;
 mod control;
 mod counts;
 pub(in crate::transfers) mod feeder;
+pub mod files;
 mod notices;
 pub(in crate::transfers) mod runs;
 pub(in crate::transfers) mod settle;

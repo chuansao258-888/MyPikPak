@@ -32,3 +32,9 @@ pub use views::{
     UploadEnqueueOutcome, UploadFolderJobView, UploadFolderJobViewState, UploadFolderTotalView,
     UploadFoldersView, UploadPaceReason, UploadPaceState, UploadPaceView, UploadTaskView,
 };
+
+pub use upload::folder_jobs::files::{
+    FolderFileCounts, FolderFileFailure, FolderFileFilter, FolderFileOpen, FolderFileRow,
+    FolderFileSource, FolderFileState, FolderFilesQuery, FolderFilesSnapshot, FolderFilesWindow,
+    folder_files_window,
+};

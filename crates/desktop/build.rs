@@ -121,6 +121,7 @@ fn main() {
             "transfer_upload_folders",
             "transfer_upload_folder_control",
             "transfer_upload_folder_failures",
+            "transfer_upload_folder_files",
             "transfer_reconcile_upload",
             "transfer_get_snapshot",
             "transfer_subscribe",

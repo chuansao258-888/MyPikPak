@@ -61,6 +61,19 @@ export function createUploadAdapter(capabilities: CapabilitySnapshotDto): {
         if (!parsed) throw invalidResponse("transfer_upload_folder_control");
         return parsed;
       }),
+    listUploadFolderFiles: (input) =>
+      callIpc("transfer_upload_folder_files", () => commands.transferUploadFolderFiles(input)).then((page) => {
+        const validNumber = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+        if (!page || typeof page.sourceReadable !== "boolean" || !validNumber(page.total) || !page.counts ||
+            ![page.counts.sending, page.counts.waiting, page.counts.done, page.counts.failed].every(validNumber) ||
+            !Array.isArray(page.items) || !page.items.every((row) => row && typeof row.path === "string" &&
+              validNumber(row.sizeBytes) && validNumber(row.bytesDone) && validNumber(row.speedBps) &&
+              ["sending", "waiting", "done", "failed"].includes(row.state) &&
+              (row.reason === null || typeof row.reason === "string"))) {
+          throw invalidResponse("transfer_upload_folder_files");
+        }
+        return page;
+      }),
     listUploadFolderFailures: (input) =>
       callIpc("transfer_upload_folder_failures", () => commands.transferUploadFolderFailures(input)).then((raw) => {
         const parsed = parseUploadFolderFailuresPage(raw);

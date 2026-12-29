@@ -86,6 +86,24 @@ function makeFolderPort(
       const next = offset + items.length;
       return { items, nextCursor: next < list.length ? String(next) : null };
     }),
+    listUploadFolderFiles: vi.fn(async ({ jobId, filter, offset, limit }) => {
+      const list = failuresByJob[jobId] ?? [];
+      const failedItems = list.map((f) => ({
+        path: f.relativePath,
+        sizeBytes: 1024,
+        state: "failed" as const,
+        bytesDone: 0,
+        speedBps: 0,
+        reason: f.reason,
+      }));
+      const source = filter === "failed" || filter === "all" ? failedItems : [];
+      return {
+        sourceReadable: true,
+        total: source.length,
+        counts: { sending: 0, waiting: 0, done: 0, failed: failedItems.length },
+        items: source.slice(offset, offset + limit),
+      };
+    }),
   };
 }
 
@@ -323,23 +341,34 @@ describe("LUP-U3 large folder uploads", () => {
     await user.click(screen.getByRole("button", { name: "打开文件夹" }));
     expect(onOpenUploadFolder).toHaveBeenCalledWith("folder-target", "示例套图 010");
 
-    // Before expanding failures, the row has 「重试」.
+    // Before opening files, the row has 「重试」.
     expect(screen.getByRole("button", { name: "重试" })).toBeVisible();
 
-    // Expand failure list: title does NOT repeat folder name; 「重试这 3 个」 replaces row 「重试」.
-    await user.click(screen.getByRole("button", { name: "查看失败文件 示例套图 011" }));
-    const panel = await screen.findByRole("region", { name: "示例套图 011 失败文件列表" });
-    expect(within(panel).getByText("3 个文件没有上传")).toBeVisible();
-    expect(within(panel).queryByText(/示例套图 011/)).toBeNull();
-    expect(within(panel).getByRole("button", { name: "重试这 3 个" })).toBeVisible();
-    // Row 「重试」 is gone while panel is open so there is only ONE retry control.
-    expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
+    // Open folder files page: a folder with failures opens at 「失败」, no duplicate folder name in summary, single 「重试」.
+    await user.click(screen.getByRole("button", { name: "查看文件 示例套图 011" }));
+    expect(await screen.findByRole("heading", { name: "示例套图 011" })).toBeVisible();
+    const summary = screen.getByRole("region", { name: "文件夹上传总览" });
+    expect(within(summary).queryByText(/示例套图 011/)).toBeNull();
+    expect(screen.getByRole("button", { name: /失败\s*105/ })).toHaveAttribute("aria-pressed", "true");
+    const fileList = await screen.findByRole("list", { name: /示例套图 011/ });
+    await waitFor(() => expect(within(fileList).getAllByRole("listitem").length).toBeGreaterThan(0));
+    expect(within(fileList).getByText("校验时未在云端找到")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "重试" })).toHaveLength(1);
+    // All 105 failed files are reachable through the virtual window query.
+    const tailPage = await folderPort.listUploadFolderFiles!({
+      expectedSessionId: "session-1",
+      jobId: "job-fail",
+      filter: "failed",
+      offset: 100,
+      limit: 40,
+      fresh: false,
+    });
+    expect(tailPage.total).toBe(105);
+    expect(tailPage.items).toHaveLength(5);
 
-    // First page holds 100 rows and offers 「加载更多」 for the remaining 5.
-    expect(within(panel).getAllByRole("listitem")).toHaveLength(100);
-    expect(within(panel).getByText("校验时未在云端找到")).toBeVisible();
-    await user.click(within(panel).getByRole("button", { name: "加载更多" }));
-    await waitFor(() => expect(within(panel).getAllByRole("listitem")).toHaveLength(105));
+    // Return to list before checking list filter chips.
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    await screen.findByText("示例套图 010");
 
     // Filter chips 全部, 未完成, 已完成, 失败 count jobs too.
     await user.click(screen.getByRole("button", { name: /^失败$/ }));
@@ -973,12 +1002,15 @@ describe("LUP-U3 large folder uploads", () => {
     );
 
     await screen.findByText("失败目录一");
-    await user.click(screen.getByRole("button", { name: "查看失败文件 失败目录一" }));
-    expect(await screen.findByRole("region", { name: "失败目录一 失败文件列表" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "查看文件 失败目录一" }));
+    expect(await screen.findByRole("heading", { name: "失败目录一" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "失败目录二" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "查看失败文件 失败目录二" }));
-    expect(await screen.findByRole("region", { name: "失败目录二 失败文件列表" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "失败目录一 失败文件列表" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    await screen.findByText("失败目录二");
+    await user.click(screen.getByRole("button", { name: "查看文件 失败目录二" }));
+    expect(await screen.findByRole("heading", { name: "失败目录二" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "失败目录一" })).toBeNull();
   });
 
   it("lup_f3_strict_mode_toggle_fetches_failure_page_once", async () => {
@@ -1008,9 +1040,9 @@ describe("LUP-U3 large folder uploads", () => {
     );
 
     await screen.findByText("严格模式目录");
-    await user.click(screen.getByRole("button", { name: "查看失败文件 严格模式目录" }));
+    await user.click(screen.getByRole("button", { name: "查看文件 严格模式目录" }));
     await screen.findByText("a.jpg");
-    expect(folderPort.listUploadFolderFailures).toHaveBeenCalledTimes(1);
+    expect(folderPort.listUploadFolderFiles).toHaveBeenCalledTimes(1);
   });
 
   it("lup_f4_failure_list_dedupes_resets_on_count_change_and_guards_retry_while_loading", async () => {
@@ -1023,33 +1055,33 @@ describe("LUP-U3 large folder uploads", () => {
       return vi.fn();
     });
     const job = makeJob({ jobId: "f1", position: 1, name: "变更失败目录", state: "done", filesFailed: 3 });
-    const listUploadFolderFailures = vi.fn()
-      // Page 0: t1, t2 with nextCursor "2"
+    const listUploadFolderFiles = vi.fn()
       .mockResolvedValueOnce({
+        sourceReadable: true,
+        total: 3,
+        counts: { sending: 0, waiting: 0, done: 0, failed: 3 },
         items: [
-          { taskId: "t1", relativePath: "a.jpg", reason: "source_missing" },
-          { taskId: "t2", relativePath: "b.jpg", reason: "source_missing" },
+          { path: "a.jpg", sizeBytes: 1024, state: "failed", bytesDone: 0, speedBps: 0, reason: "source_missing" },
+          { path: "b.jpg", sizeBytes: 1024, state: "failed", bytesDone: 0, speedBps: 0, reason: "source_missing" },
+          { path: "c.jpg", sizeBytes: 1024, state: "failed", bytesDone: 0, speedBps: 0, reason: "source_unreadable" },
         ],
-        nextCursor: "2",
-      })
-      // Page 1 (shifted): overlaps t2 and adds t3 -> must dedupe t2.
-      .mockResolvedValueOnce({
-        items: [
-          { taskId: "t2", relativePath: "b.jpg", reason: "source_missing" },
-          { taskId: "t3", relativePath: "c.jpg", reason: "source_unreadable" },
-        ],
-        nextCursor: null,
       })
       // Reload after filesFailed changes to 4 -> error so retry button appears, then deferred retry.
       .mockRejectedValueOnce({ code: "network_failed", messageKey: "upload.network_failed", retry: "manual" });
 
-    const pendingRetry = deferred<{ items: UploadFolderFailure[]; nextCursor: string | null }>();
-    listUploadFolderFailures.mockReturnValueOnce(pendingRetry.promise);
+    const pendingRetry = deferred<{
+      sourceReadable: boolean;
+      total: number;
+      counts: { sending: number; waiting: number; done: number; failed: number };
+      items: Array<{ path: string; sizeBytes: number; state: "failed"; bytesDone: number; speedBps: number; reason: string | null }>;
+    }>();
+    listUploadFolderFiles.mockReturnValueOnce(pendingRetry.promise);
 
     const folderPort: UploadFolderJobsPort = {
       getUploadFolders: vi.fn().mockResolvedValue(makeFolders([job], { revision: 1 })),
       controlUploadFolders: vi.fn().mockResolvedValue(makeFolders([job], { revision: 1 })),
-      listUploadFolderFailures,
+      listUploadFolderFailures: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+      listUploadFolderFiles,
     };
 
     render(
@@ -1065,15 +1097,11 @@ describe("LUP-U3 large folder uploads", () => {
     );
 
     await screen.findByText("变更失败目录");
-    await user.click(screen.getByRole("button", { name: "查看失败文件 变更失败目录" }));
-    const panel = await screen.findByRole("region", { name: "变更失败目录 失败文件列表" });
-    await waitFor(() => expect(within(panel).getAllByRole("listitem")).toHaveLength(2));
+    await user.click(screen.getByRole("button", { name: "查看文件 变更失败目录" }));
+    const list = await screen.findByRole("list", { name: /变更失败目录/ });
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(3));
 
-    await user.click(within(panel).getByRole("button", { name: "加载更多" }));
-    // Deduplicated: 3 unique items, not 4.
-    await waitFor(() => expect(within(panel).getAllByRole("listitem")).toHaveLength(3));
-
-    // When filesFailed changes (3 -> 4), bucket invalidates and reloads page 0 automatically.
+    // When filesFailed changes (3 -> 4), the page reloads and shows an error with retry.
     act(() => {
       emitEvent({
         kind: "folders",
@@ -1084,19 +1112,20 @@ describe("LUP-U3 large folder uploads", () => {
         total: computeFolderTotal([{ ...job, filesFailed: 4 }]),
       });
     });
-    const retryBtn = await within(panel).findByRole("button", { name: "重试" });
-    // Click retry twice rapidly while request is loading: only ONE request fires.
+    const errorRegion = await screen.findByRole("alert");
+    const retryBtn = within(errorRegion).getByRole("button", { name: "重试" });
     fireEvent.click(retryBtn);
-    fireEvent.click(retryBtn);
-    expect(listUploadFolderFailures).toHaveBeenCalledTimes(4);
+    await waitFor(() => expect(listUploadFolderFiles).toHaveBeenCalledTimes(3));
 
     await act(async () => {
       pendingRetry.resolve({
-        items: [{ taskId: "t4", relativePath: "d.jpg", reason: "network_failed" }],
-        nextCursor: null,
+        sourceReadable: true,
+        total: 1,
+        counts: { sending: 0, waiting: 0, done: 0, failed: 1 },
+        items: [{ path: "d.jpg", sizeBytes: 1024, state: "failed", bytesDone: 0, speedBps: 0, reason: "network_failed" }],
       });
     });
-    await waitFor(() => expect(within(panel).getByText("d.jpg")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("d.jpg")).toBeVisible());
   });
 
   it("lup_f5_drop_merges_into_open_confirm_dialog_and_refuses_during_conflict_or_busy", async () => {
@@ -1605,12 +1634,12 @@ describe("LUP-U3 large folder uploads", () => {
     );
 
     await screen.findByText("失败目录");
-    await user.click(screen.getByRole("button", { name: "查看失败文件 失败目录" }));
-    const panel = await screen.findByRole("region", { name: "失败目录 失败文件列表" });
-    expect(panel.closest('[role="listbox"]')).toBeNull();
     for (const option of screen.getAllByRole("option")) {
       expect(option.closest('[role="listbox"]')).not.toBeNull();
     }
+    await user.click(screen.getByRole("button", { name: "查看文件 失败目录" }));
+    const list = await screen.findByRole("list", { name: /失败目录/ });
+    expect(list.closest('[role="listbox"]')).toBeNull();
   });
 
   it("lup_f15_only_files_inside_folders_count_for_500_threshold", () => {

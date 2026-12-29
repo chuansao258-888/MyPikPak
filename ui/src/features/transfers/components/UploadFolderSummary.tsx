@@ -1,24 +1,12 @@
-import { useEffect, useState } from "react";
 import { Button, Icon, TaskSummaryCard } from "../../../components";
-import { formatCount, formatMediaDuration } from "../../../domain/format";
+import { formatCount } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
 import type { UploadFolderJob, UploadFolderTotal, UploadPace } from "../state/folderJobs";
+import { buildUploadPaceNote, formatUploadEta, usePaceCountdown } from "./uploadPaceNote";
 
 const labels = zhCN.uploads;
 const systemNow = () => new Date();
-
-// reuse-ignore: localized Chinese upload ETA copy (约剩 X 小时 Y 分), distinct from MM:SS media clock
-function formatEta(secondsLeft: number | null): string | null {
-  if (secondsLeft === null || secondsLeft <= 0) return null;
-  if (secondsLeft < 60) return labels.etaSeconds(secondsLeft);
-  if (secondsLeft < 3600) return labels.etaMinutes(Math.round(secondsLeft / 60));
-  const rawHours = Math.floor(secondsLeft / 3600);
-  const rawMinutes = Math.round((secondsLeft % 3600) / 60);
-  const hours = rawMinutes === 60 ? rawHours + 1 : rawHours;
-  const minutes = rawMinutes === 60 ? 0 : rawMinutes;
-  return labels.etaHoursMinutes(hours, minutes);
-}
 
 export interface UploadFolderSummaryProps {
   jobs: readonly UploadFolderJob[];
@@ -53,17 +41,7 @@ export function UploadFolderSummary({
   onResumeAll,
   onClearCompleted,
 }: UploadFolderSummaryProps) {
-  const [nowMs, setNowMs] = useState(() => now().getTime());
-  const needsCountdown = pace.state === "closed" && pace.resumesAtMs !== null;
-
-  useEffect(() => {
-    if (!needsCountdown) return;
-    setNowMs(now().getTime());
-    const timer = window.setInterval(() => {
-      setNowMs(now().getTime());
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [needsCountdown, pace.resumesAtMs, now]);
+  const nowMs = usePaceCountdown(pace, now);
 
   const allDone = jobs.length > 0 && jobs.every((job) => job.state === "done");
   const cleanDoneCount = jobs.filter((job) => job.state === "done" && job.filesFailed === 0).length;
@@ -99,70 +77,20 @@ export function UploadFolderSummary({
       ? Math.min(1, total.bytesDone / total.bytesTotal)
       : null;
 
-  const eta = pace.state === "open" ? formatEta(total.secondsLeft) : null;
+  const eta = pace.state === "open" ? formatUploadEta(total.secondsLeft) : null;
   const speedText = pace.state === "open" && total.speedBps > 0 ? `${formatBytes(total.speedBps)}/s` : null;
   const metaText = [speedText, eta].filter(Boolean).join(" · ");
 
   const hasOpenFolder = jobs.some((job) => job.state !== "done");
+  const note = buildUploadPaceNote({
+    pace,
+    filesDone: total.filesDone,
+    canRun,
+    nowMs,
+    onResume: onResumeAll,
+  });
 
-  // F11: at <= 0 s show 「即将继续」 instead of sitting at 0:00.
-  const remainingSeconds = pace.resumesAtMs !== null
-    ? Math.ceil((pace.resumesAtMs - nowMs) / 1000)
-    : null;
-  const countdown = remainingSeconds !== null && remainingSeconds > 0
-    ? formatMediaDuration(remainingSeconds * 1000, { hours: false })
-    : null;
-
-  const gate = (() => {
-    if (pace.state !== "closed" || pace.reason === null) return null;
-    switch (pace.reason) {
-      case "slowed":
-        return {
-          tone: "quiet" as const,
-          icon: "clock" as const,
-          text: countdown
-            ? labels.gateSlowed(countdown)
-            : remainingSeconds !== null
-              ? labels.gateSlowedResuming
-              : labels.gateSlowedNoTimer,
-          canResume: false,
-        };
-      case "network":
-        return {
-          tone: "warn" as const,
-          icon: "alert" as const,
-          text: labels.gateNetwork,
-          canResume: false,
-        };
-      case "space":
-        return {
-          tone: "warn" as const,
-          icon: "alert" as const,
-          text: labels.gateSpace(formatCount(total.filesDone)),
-          canResume: canRun,
-        };
-      case "traffic":
-        return {
-          tone: "warn" as const,
-          icon: "alert" as const,
-          text: labels.gateTraffic(formatCount(total.filesDone)),
-          canResume: canRun,
-        };
-      case "daily":
-        return {
-          tone: "warn" as const,
-          icon: "alert" as const,
-          text: countdown
-            ? labels.gateDaily(countdown)
-            : remainingSeconds !== null
-              ? labels.gateDailyResuming
-              : labels.gateDailyNoTimer,
-          canResume: canRun,
-        };
-    }
-  })();
-
-  if (jobs.length === 0 && !gate) return null;
+  if (jobs.length === 0 && !note) return null;
 
   const batchAction = hasOpenFolder ? (
     <>
@@ -183,11 +111,6 @@ export function UploadFolderSummary({
       meta={metaText}
       progress={{ value: progressFraction, label: labels.folderSummaryProgress }}
       actions={batchAction}
-      note={gate ? {
-        tone: gate.tone,
-        icon: gate.icon,
-        text: gate.text,
-        action: gate.canResume ? <Button variant="primary" size="sm" onClick={onResumeAll}>{zhCN.transfers.resume}</Button> : null,
-      } : undefined} />
+      note={note} />
   );
 }

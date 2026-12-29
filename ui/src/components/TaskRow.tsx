@@ -10,12 +10,14 @@ export interface TaskRowProps {
   category: EntryCategory;
   metaText: string;
   state: string;
-  selected: boolean;
+  selected?: boolean;
   /** Caller-owned accessible name for the selection badge (locale `selectItem`). */
   selectItemLabel?: (name: string) => string;
   /** Expanded folder row with an inline sub-panel below it (LUP-B30). */
   expanded?: boolean;
-  onSelect: (taskId: string, additive: boolean, range?: boolean) => void;
+  onSelect?: (taskId: string, additive: boolean, range?: boolean) => void;
+  onDoubleClick?: (taskId: string) => void;
+  onActivate?: (taskId: string) => void;
   onContextMenu?: (taskId: string, anchor: HTMLElement, x: number, y: number) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
   itemRef?: (el: HTMLElement | null) => void;
@@ -38,6 +40,8 @@ export function TaskRow({
   expanded,
   selectItemLabel,
   onSelect,
+  onDoubleClick,
+  onActivate,
   onContextMenu,
   onArrowNav,
   itemRef,
@@ -46,14 +50,17 @@ export function TaskRow({
 }: TaskRowProps) {
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button")) return;
-    onSelect(taskId, event.ctrlKey || event.metaKey, event.shiftKey);
+    onSelect?.(taskId, event.ctrlKey || event.metaKey, event.shiftKey);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
-    if (event.key === " ") {
+    if (event.key === " " && onSelect) {
       event.preventDefault();
       onSelect(taskId, true);
+    } else if (event.key === "Enter" && onActivate) {
+      event.preventDefault();
+      onActivate(taskId);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       onArrowNav(taskId, "next");
@@ -66,14 +73,18 @@ export function TaskRow({
   return (
     <div
       ref={itemRef}
-      role="option"
+      role={onSelect ? "option" : "listitem"}
       tabIndex={0}
-      aria-selected={selected}
+      aria-selected={onSelect ? Boolean(selected) : undefined}
       data-task-id={taskId}
       data-state={state}
       data-expanded={expanded ? "true" : undefined}
       className="mp-task-row"
       onClick={handleClick}
+      onDoubleClick={onDoubleClick ? (event) => {
+        if ((event.target as HTMLElement).closest("button")) return;
+        onDoubleClick(taskId);
+      } : undefined}
       onKeyDown={handleKeyDown}
       onContextMenu={onContextMenu ? (event) => { event.preventDefault(); onContextMenu(taskId, event.currentTarget, event.clientX, event.clientY); } : undefined}
     >
@@ -81,14 +92,14 @@ export function TaskRow({
         <span className={`mp-task-tile mp-tile-${category}`} aria-hidden="true">
           <Icon name={category} size={16} />
         </span>
-        <SelectionCircle
+        {onSelect ? <SelectionCircle
           badge
           entryId={taskId}
           name={name}
           label={selectItemLabel ? selectItemLabel(name) : name}
-          selected={selected}
+          selected={Boolean(selected)}
           onSelect={(id, modifiers) => onSelect(id, true, modifiers.range)}
-        />
+        /> : null}
       </span>
       <span className="mp-task-info">
         <span className="mp-task-name mp-text-truncate" title={name}>{name}</span>

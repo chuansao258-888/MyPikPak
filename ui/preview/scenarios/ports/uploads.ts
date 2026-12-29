@@ -6,6 +6,8 @@ import {
   type TransferPort,
   type TransferTask,
   type UploadFolderFailure,
+  type UploadFolderFileFilter,
+  type UploadFolderFilesPage,
   type UploadFolderJob,
   type UploadFolderJobsPort,
   type UploadFolderTotal,
@@ -672,6 +674,83 @@ export function syntheticUploads(
         items: page,
         nextCursor: nextOffset < list.length ? String(nextOffset) : null,
       };
+    },
+    async listUploadFolderFiles({ expectedSessionId, jobId, filter, offset, limit }): Promise<UploadFolderFilesPage> {
+      activate(expectedSessionId);
+      const job = folderJobs.find((item) => item.jobId === jobId);
+      if (!job) {
+        return { sourceReadable: false, total: 0, counts: { sending: 0, waiting: 0, done: 0, failed: 0 }, items: [] };
+      }
+      const totalFiles = job.filesTotal ?? Math.max(0, job.filesDone + job.filesFailed);
+      const failedList = folderFailures.get(jobId) ?? [];
+      const failed = job.filesFailed;
+      const done = job.filesDone;
+      const openRemaining = Math.max(0, totalFiles - done - failed);
+      const sending = job.state === "running" && openRemaining > 0 ? Math.min(2, openRemaining) : 0;
+      const waiting = Math.max(0, openRemaining - sending);
+      const counts = { sending, waiting, done, failed };
+      const total = filter === "all" ? sending + waiting + done + failed : counts[filter];
+      const safeOffset = Math.max(0, Math.floor(offset));
+      const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+      const end = Math.min(total, safeOffset + safeLimit);
+      const itemAt = (state: Exclude<UploadFolderFileFilter, "all">, localIndex: number): UploadFolderFilesPage["items"][number] => {
+        if (state === "sending") {
+          const fileNo = done + failed + localIndex + 1;
+          const sizeBytes = 2 * MB;
+          return {
+            path: `RAW/img_${String(fileNo).padStart(4, "0")}.jpg`,
+            sizeBytes,
+            state: "sending",
+            bytesDone: Math.round(sizeBytes * (localIndex === 0 ? 0.62 : 0.25)),
+            speedBps: localIndex === 0 ? Math.max(1, Math.round(job.speedBps * 0.65)) : Math.round(job.speedBps * 0.35),
+            reason: null,
+          };
+        }
+        if (state === "failed") {
+          const recorded = failedList[localIndex];
+          return {
+            path: recorded?.relativePath ?? `img_${String(localIndex + 1).padStart(4, "0")}.jpg`,
+            sizeBytes: Math.round(1.5 * MB),
+            state: "failed",
+            bytesDone: 0,
+            speedBps: 0,
+            reason: recorded?.reason ?? "source_unreadable",
+          };
+        }
+        if (state === "waiting") {
+          const fileNo = done + failed + sending + localIndex + 1;
+          const sub = fileNo % 3 === 0 ? "精选/" : "";
+          return {
+            path: `${sub}img_${String(fileNo).padStart(4, "0")}.jpg`,
+            sizeBytes: Math.round(512 * 1024),
+            state: "waiting",
+            bytesDone: 0,
+            speedBps: 0,
+            reason: null,
+          };
+        }
+        const fileNo = Math.max(1, done - localIndex);
+        return {
+          path: `img_${String(fileNo).padStart(4, "0")}.jpg`,
+          sizeBytes: Math.round(512 * 1024),
+          state: "done",
+          bytesDone: Math.round(512 * 1024),
+          speedBps: 0,
+          reason: null,
+        };
+      };
+      const items: UploadFolderFilesPage["items"] = [];
+      for (let idx = safeOffset; idx < end; idx += 1) {
+        if (filter !== "all") {
+          items.push(itemAt(filter, idx));
+          continue;
+        }
+        if (idx < sending) items.push(itemAt("sending", idx));
+        else if (idx < sending + failed) items.push(itemAt("failed", idx - sending));
+        else if (idx < sending + failed + waiting) items.push(itemAt("waiting", idx - sending - failed));
+        else items.push(itemAt("done", idx - sending - failed - waiting));
+      }
+      return { sourceReadable: true, total, counts, items };
     },
   };
 
