@@ -8,7 +8,7 @@ use tauri::{
 
 use super::{
     routing::clipboard_now_ms,
-    runtime::{ClipPopupShare, ClipboardPopupHost},
+    runtime::{ClipPopupKind, ClipPopupShare, ClipboardPopupHost},
 };
 use crate::limits::{CLIP_POPUP_HEIGHT_PX, CLIP_POPUP_STACK_OFFSET, CLIP_POPUP_WIDTH_PX};
 use crate::{
@@ -46,6 +46,15 @@ fn popup_position(area: (i32, i32, u32, u32), scale: f64, stacked: usize) -> (f6
         stacked as f64 * CLIP_POPUP_STACK_OFFSET,
     );
     (x, y)
+}
+
+/// LC-119 R2: taskbar and window title for each popup kind.
+fn popup_title(kind: ClipPopupKind) -> &'static str {
+    match kind {
+        ClipPopupKind::Link => "添加云下载",
+        ClipPopupKind::Summary => "发现多个链接",
+        ClipPopupKind::Share => "转存分享",
+    }
 }
 
 /// R12: only per-link popups stack; the reused summary window never offsets a
@@ -122,13 +131,9 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
             .emit_to("workspace", "clipboard://share-hit", &payload);
     }
 
-    fn open_popup(&self, label: String, summary: bool) -> bool {
+    fn open_popup(&self, label: String, kind: ClipPopupKind) -> bool {
         let stacked = stacked_link_popups(self.app.webview_windows().keys().map(String::as_str));
-        let title = if summary {
-            "发现多个链接"
-        } else {
-            "添加云下载"
-        };
+        let title = popup_title(kind);
         let built =
             WebviewWindowBuilder::new(&self.app, &label, WebviewUrl::App("index.html".into()))
                 .title(title)
@@ -139,7 +144,7 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
                 .transparent(true)
                 .background_color(Color(0, 0, 0, 0))
                 .always_on_top(true)
-                .skip_taskbar(true)
+                .skip_taskbar(false)
                 .visible(false)
                 .build();
         let window = match built {
@@ -238,5 +243,12 @@ mod tests {
     fn x_clamped_on_narrow_work_area() {
         assert_eq!(popup_position((0, 0, 400, 1000), 1.0, 0).0, 0.0);
         assert_eq!(popup_position((-100, 0, 300, 1000), 1.0, 0).0, -100.0);
+    }
+
+    #[test]
+    fn lc119_the_title_names_the_window() {
+        assert_eq!(popup_title(ClipPopupKind::Link), "添加云下载");
+        assert_eq!(popup_title(ClipPopupKind::Summary), "发现多个链接");
+        assert_eq!(popup_title(ClipPopupKind::Share), "转存分享");
     }
 }

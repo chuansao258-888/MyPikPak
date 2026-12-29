@@ -111,6 +111,14 @@ impl ClipShareGrants {
     }
 }
 
+/// LC-119 R2: the kind of independent clipboard popup window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipPopupKind {
+    Link,
+    Summary,
+    Share,
+}
+
 /// The data a popup window reads for itself (`clip_popup_payload`).
 #[derive(Clone, Debug)]
 pub struct ClipPopupPayload {
@@ -139,7 +147,7 @@ pub trait ClipboardPopupHost: Send + Sync {
     fn emit_share_hit(&self, share: ClipPopupShare);
     /// Open one independent popup for `label`; the payload is already stored.
     /// `false` when no window could be built.
-    fn open_popup(&self, label: String, summary: bool) -> bool;
+    fn open_popup(&self, label: String, kind: ClipPopupKind) -> bool;
     /// True while a popup window with `label` still exists (F2: the fixed
     /// summary label is reused instead of built twice).
     fn popup_exists(&self, label: &str) -> bool;

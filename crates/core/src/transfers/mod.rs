@@ -19,8 +19,9 @@ pub use upload::{
     ListingStamp, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAdmissionMetrics,
     UploadAnswer, UploadAssembly, UploadCompletionObserver, UploadCompletionSlot,
     UploadCountersSnapshot, UploadInput, UploadPace, UploadPass, UploadQuota, UploadTargetListing,
-    drain_upload_admission_diag, join_bounded_tokens, part_parallelism, select_bounded_items,
-    set_upload_open_counts_for_test, upload_counters_snapshot,
+    drain_upload_admission_diag, drain_upload_folder_stopped_diag, join_bounded_tokens,
+    part_parallelism, select_bounded_items, set_upload_open_counts_for_test,
+    upload_counters_snapshot,
 };
 
 pub use power::PowerSignal;

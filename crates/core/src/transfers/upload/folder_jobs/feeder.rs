@@ -439,6 +439,15 @@ impl Engine {
             self.job_list_failed(&job_id, error).await;
             return;
         }
+        // LC-118 R1: another folder may have resumed while this portion was
+        // being read. Put it back without moving the cursor or resetting
+        // `list_failures`; `after_job_file` retries once open tasks drop below
+        // the low-water mark.
+        if self.open_job_tasks().saturating_add(portion.files.len())
+            > crate::limits::UPLOAD_JOB_TASK_CAP
+        {
+            return;
+        }
         self.job_list_read(&job_id);
         let Some(current) = self.current.clone() else {
             return;

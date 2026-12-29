@@ -21,9 +21,9 @@ use mypikpak_core::{
         UploadCompletionSlot, UploadInput,
         ports::{
             FolderAdmission, InsertOutcome, ResolvedUpload, SegmentCheckpoint, SourceGrants,
-            StorageError, TransferFuture, TransferStore, UploadFolderFailure, UploadPart,
-            UploadPlan, UploadRemote, UploadRemoteCleanup, UploadRemoteRef, UploadResult,
-            UploadWrite,
+            StorageError, TransferFuture, TransferStore, UPLOAD_JOB_TASK_CAP, UploadFolderFailure,
+            UploadPart, UploadPlan, UploadRemote, UploadRemoteCleanup, UploadRemoteRef,
+            UploadResult, UploadWrite,
         },
     },
 };
@@ -508,15 +508,19 @@ impl TransferStore for UploadStore {
         tasks: &[UploadTaskRecord],
     ) -> Result<(), StorageError> {
         let mut job_rows = self.jobs.lock().unwrap();
-        let job = job_rows
-            .get_mut(job_id)
-            .filter(|job| job.account == account)
-            .ok_or(StorageError::Failed)?;
+        let mut rows = self.uploads.lock().unwrap();
+        let mut job_of = self.job_of.lock().unwrap();
+        if !job_rows
+            .get(job_id)
+            .is_some_and(|job| job.account == account)
+        {
+            return Err(StorageError::Failed);
+        }
+        check_folder_task_cap(&job_rows, &rows.tasks, &job_of, account, tasks.len())?;
+        let job = job_rows.get_mut(job_id).ok_or(StorageError::Failed)?;
         job.cursor = cursor.map(str::to_string);
         job.files_skipped += skipped_files;
         job.bytes_done += skipped_bytes;
-        let mut rows = self.uploads.lock().unwrap();
-        let mut job_of = self.job_of.lock().unwrap();
         for task in tasks {
             self.observed_job_keys
                 .lock()
@@ -892,6 +896,39 @@ fn path_in_job(folder: &str, task: &UploadTaskRecord) -> String {
     } else {
         format!("{dir}/{}", task.name)
     }
+}
+
+/// LC-118 R3: matches SQLite `insert_folder_tasks` open-task cap check.
+fn check_folder_task_cap(
+    jobs: &HashMap<String, UploadFolderJobRecord>,
+    tasks: &HashMap<TransferId, UploadTaskRecord>,
+    job_of: &HashMap<TransferId, String>,
+    account: &str,
+    adding: usize,
+) -> Result<(), StorageError> {
+    if adding == 0 {
+        return Ok(());
+    }
+    let open = job_of
+        .iter()
+        .filter(|(id, job_id)| {
+            jobs.get(*job_id)
+                .is_some_and(|job| job.account == account && job.state.feedable())
+                && tasks.get(*id).is_some_and(|task| {
+                    matches!(
+                        task.state,
+                        TransferState::Queued
+                            | TransferState::Running
+                            | TransferState::Pausing
+                            | TransferState::Paused
+                    )
+                })
+        })
+        .count();
+    if open.saturating_add(adding) > UPLOAD_JOB_TASK_CAP {
+        return Err(StorageError::Failed);
+    }
+    Ok(())
 }
 
 /// F4a/F7/F20: one row per file; a replaced row leaves no earlier row behind.

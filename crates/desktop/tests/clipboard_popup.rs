@@ -21,7 +21,7 @@ use mypikpak_desktop::{
     },
     wiring::{
         AppState, ClipboardMagnetHit, SearchAssembly, SettingsAssembly, TransferAssembly,
-        clip_popup::{ClipPopupShare, ClipboardPopupHost},
+        clip_popup::{ClipPopupKind, ClipPopupShare, ClipboardPopupHost},
         settings::InMemoryPreferenceStore,
     },
 };
@@ -54,7 +54,7 @@ struct RecordingHost {
     hits: Mutex<Vec<ClipboardMagnetHit>>,
     open_create: Mutex<Vec<Vec<ClipboardMagnetHit>>>,
     shares: Mutex<Vec<ClipPopupShare>>,
-    popups: Mutex<Vec<(String, bool)>>,
+    popups: Mutex<Vec<(String, ClipPopupKind)>>,
     open_labels: Mutex<Vec<String>>,
     updated: Mutex<Vec<String>>,
     closed: Mutex<Vec<String>>,
@@ -87,7 +87,7 @@ impl RecordingHost {
         self.hits.lock().unwrap().clone()
     }
 
-    fn popups(&self) -> Vec<(String, bool)> {
+    fn popups(&self) -> Vec<(String, ClipPopupKind)> {
         self.popups.lock().unwrap().clone()
     }
 
@@ -142,11 +142,11 @@ impl ClipboardPopupHost for RecordingHost {
         self.shares.lock().unwrap().push(share);
     }
 
-    fn open_popup(&self, label: String, summary: bool) -> bool {
+    fn open_popup(&self, label: String, kind: ClipPopupKind) -> bool {
         if self.fail_open.load(Ordering::SeqCst) {
             return false;
         }
-        self.popups.lock().unwrap().push((label.clone(), summary));
+        self.popups.lock().unwrap().push((label.clone(), kind));
         self.open_labels.lock().unwrap().push(label);
         true
     }
@@ -484,9 +484,9 @@ fn cld_pop_minimized_opens_popup_without_restoring_main() {
         assert!(host.hits().is_empty(), "must not raise the main window");
         let popups = host.popups();
         assert_eq!(popups.len(), 1);
-        let (label, summary) = &popups[0];
+        let (label, kind) = &popups[0];
         assert!(label.starts_with("clip-popup-"));
-        assert!(!summary);
+        assert_eq!(*kind, ClipPopupKind::Link);
         let payload = state.clip_popup_payload(label).expect("payload stored");
         assert_eq!(payload.items.len(), 1);
         // The popup-bound grant resolves from the popup label only.
@@ -541,7 +541,7 @@ fn cld_pop_more_than_five_links_summary_popup() {
         let popups = host.popups();
         assert_eq!(popups.len(), 1, "one summary window, not six");
         assert_eq!(popups[0].0, "clip-popup-summary");
-        assert!(popups[0].1);
+        assert_eq!(popups[0].1, ClipPopupKind::Summary);
         let payload = state.clip_popup_payload("clip-popup-summary").unwrap();
         assert!(payload.summary);
         assert_eq!(payload.items.len(), 6);
@@ -743,8 +743,8 @@ fn lnk1_click_with_session_opens_popup_and_does_not_activate() {
         );
         let popups = host.popups();
         assert_eq!(popups.len(), 1);
-        let (label, summary) = &popups[0];
-        assert!(!summary);
+        let (label, kind) = &popups[0];
+        assert_eq!(*kind, ClipPopupKind::Link);
         let payload = state.clip_popup_payload(label).expect("payload stored");
         assert_eq!(payload.items.len(), 1);
         assert_eq!(payload.items[0].fingerprint, HASH_A);
@@ -964,9 +964,9 @@ fn lc115_a_copied_share_opens_a_small_window() {
         assert!(host.hits().is_empty());
         let popups = host.popups();
         assert_eq!(popups.len(), 1);
-        let (label, summary) = &popups[0];
+        let (label, kind) = &popups[0];
         assert!(label.starts_with("clip-popup-"));
-        assert!(!summary);
+        assert_eq!(*kind, ClipPopupKind::Share);
         let payload = state.clip_popup_payload(label).expect("share payload");
         assert!(payload.items.is_empty());
         let share = payload.share.expect("share grant present");

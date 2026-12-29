@@ -12,7 +12,9 @@ pub(crate) use routing::kind_label;
 pub(crate) use runtime::ClipPopupRuntime;
 #[doc(hidden)]
 pub use runtime::ClipboardPopupHost;
-pub use runtime::{ClipPopupItem, ClipPopupPayload, ClipPopupShare, ShareGrantValue};
+pub use runtime::{
+    ClipPopupItem, ClipPopupKind, ClipPopupPayload, ClipPopupShare, ShareGrantValue,
+};
 pub(crate) use windows::install;
 
 pub use mypikpak_core::clipboard::MainPresence;

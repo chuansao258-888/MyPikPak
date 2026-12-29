@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use mypikpak_core::{
     sync::lock,
     transfers::{
-        UploadCountersSnapshot, drain_upload_admission_diag, join_bounded_tokens,
-        select_bounded_items, upload_counters_snapshot,
+        UploadCountersSnapshot, drain_upload_admission_diag, drain_upload_folder_stopped_diag,
+        join_bounded_tokens, select_bounded_items, upload_counters_snapshot,
     },
 };
 use mypikpak_provider_pikpak::upload_diag::{
@@ -218,6 +218,21 @@ fn pump_with_mode(
             false,
             &raw,
             &mut emit,
+        );
+    }
+    for raw in drain_upload_folder_stopped_diag() {
+        let code = raw
+            .strip_prefix("op=upload.folder_stopped code=")
+            .unwrap_or(&raw);
+        emit(
+            LogLevel::Warn,
+            "upload",
+            &DiagEvent {
+                op: "upload.folder_stopped",
+                code,
+                elapsed_ms: None,
+                fields: &[],
+            },
         );
     }
     for raw in drain_quota_lines() {

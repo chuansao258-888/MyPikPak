@@ -22,6 +22,8 @@ struct UploadCounters {
 
 static COUNTERS: OnceLock<UploadCounters> = OnceLock::new();
 static ADMISSION_RING: BoundedRing = BoundedRing::new(crate::limits::UPLOAD_ADMISSION_DIAG_CAP);
+static FOLDER_STOPPED_RING: BoundedRing =
+    BoundedRing::new(crate::limits::UPLOAD_ADMISSION_DIAG_CAP);
 
 fn counters() -> &'static UploadCounters {
     COUNTERS.get_or_init(UploadCounters::default)
@@ -78,6 +80,12 @@ pub fn drain_upload_admission_diag() -> Vec<String> {
     ADMISSION_RING.drain()
 }
 
+/// Takes and returns all buffered folder-stop reasons (LC-118 R4).
+// reuse-ignore: upload folder-stop ring drain in core; mirrors drain_upload_admission_diag
+pub fn drain_upload_folder_stopped_diag() -> Vec<String> {
+    FOLDER_STOPPED_RING.drain()
+}
+
 /// Test-only seam allowing provider tests to exercise the LUP-B04 open-count gate
 /// without standing up 200+ full transfer tasks.
 #[doc(hidden)]
@@ -131,6 +139,16 @@ pub(in crate::transfers) fn format_admission_metrics(metrics: UploadAdmissionMet
 
 pub(in crate::transfers) fn record_upload_admission(metrics: UploadAdmissionMetrics) {
     ADMISSION_RING.record(format_admission_metrics(metrics));
+}
+
+/// Formats one redacted LC-118 R4 folder-stop line (reason only; never a
+/// folder name, file name, path, id or account).
+pub(in crate::transfers) fn format_folder_stopped(reason: &str) -> String {
+    format!("op=upload.folder_stopped code={reason}")
+}
+
+pub(in crate::transfers) fn record_folder_stopped(reason: &str) {
+    FOLDER_STOPPED_RING.record(format_folder_stopped(reason));
 }
 
 /// LUP-B01 / LUP-B02: keeps the longest subset of items whose serialized bytes
@@ -225,5 +243,18 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(snap.open(), 201);
+    }
+
+    #[test]
+    fn lc118_a_stop_is_written_to_the_upload_log() {
+        let line = format_folder_stopped("storage_failed");
+        assert_eq!(line, "op=upload.folder_stopped code=storage_failed");
+        let _ = drain_upload_folder_stopped_diag();
+        record_folder_stopped("storage_failed");
+        assert_eq!(
+            drain_upload_folder_stopped_diag(),
+            vec!["op=upload.folder_stopped code=storage_failed"]
+        );
+        assert!(drain_upload_folder_stopped_diag().is_empty());
     }
 }

@@ -500,6 +500,103 @@ async fn lc108_a_resumed_folder_sends_each_file_once() {
     assert_names_created_once(&fx, "second", 12);
 }
 
+/// LC-118: resuming the first folder while the second's next portion is being
+/// read must not stop the second folder when the combined open tasks exceed 300.
+#[tokio::test(start_paused = true)]
+async fn lc118_resuming_the_first_folder_does_not_stop_the_next_one() {
+    let fx = LupFixture::with_clock(TestClock::manual()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "first", flat_files(400));
+    fx.source.add_folder("g2", "second", flat_files(400));
+
+    let (first_put, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    first_put.await.unwrap();
+    wait_for_open_folder_tasks(&fx, 150).await;
+
+    let admitted = fx.folders().await;
+    let first_id = job_of(&admitted, 0).job_id.clone();
+    let second_id = job_of(&admitted, 1).job_id.clone();
+
+    let paused = fx.control(FolderControlAction::Pause, &[&first_id]).await;
+    assert_eq!(
+        paused
+            .jobs
+            .iter()
+            .find(|job| job.job_id == first_id)
+            .map(|job| job.state),
+        Some(UploadFolderJobViewState::Paused)
+    );
+    // Let the second folder receive its first portion while the first is paused.
+    wait_for_open_folder_tasks(&fx, 300).await;
+
+    // Hold the second folder's next portion read at the fixture gate.
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    *fx.source.portion_gate.lock().unwrap() = Some((entered_tx, release_rx));
+    release_first.send(()).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), entered_rx)
+        .await
+        .expect("second folder next portion did not reach the gate")
+        .unwrap();
+
+    // Resuming the first folder brings the combined open tasks close to the cap.
+    let mut events = fx.service.subscribe(&fx.sid).await.unwrap();
+    fx.control(FolderControlAction::Resume, &[&first_id]).await;
+    release_tx.send(()).unwrap();
+
+    let second_id_for_wait = second_id.clone();
+    let mut saw_stopped = None;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+    let finished = loop {
+        let view = fx.folders().await;
+        if let Some(second) = view
+            .jobs
+            .iter()
+            .find(|job| job.job_id == second_id_for_wait)
+            && second.state == UploadFolderJobViewState::Stopped
+        {
+            saw_stopped = second.reason.clone();
+            break view;
+        }
+        if view
+            .jobs
+            .iter()
+            .all(|job| job.state == UploadFolderJobViewState::Done)
+        {
+            break view;
+        }
+        while let Ok(event) = events.try_recv() {
+            if let TransferEvent::Folders { changed, .. } = event
+                && let Some(second) = changed.iter().find(|job| job.job_id == second_id_for_wait)
+                && second.state == UploadFolderJobViewState::Stopped
+            {
+                saw_stopped = second.reason.clone();
+            }
+        }
+        if saw_stopped.is_some() {
+            break view;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for both folders to finish"
+        );
+        tokio::task::yield_now().await;
+    };
+    assert_eq!(
+        saw_stopped, None,
+        "second folder was stopped with reason {saw_stopped:?}"
+    );
+    assert!(
+        finished
+            .jobs
+            .iter()
+            .all(|job| job.state == UploadFolderJobViewState::Done)
+    );
+    assert_names_created_once(&fx, "first", 400);
+    assert_names_created_once(&fx, "second", 400);
+}
+
 /// LUP-B15: 1 000 final failures in all stop the job, however many files
 /// between them succeed.
 #[tokio::test(start_paused = true)]

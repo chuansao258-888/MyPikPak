@@ -7,7 +7,8 @@ use mypikpak_core::sync::lock;
 use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError};
 
 use super::runtime::{
-    ClipPopupItem, ClipPopupPayload, ClipPopupShare, ClipboardPopupHost, ShareGrantValue,
+    ClipPopupItem, ClipPopupKind, ClipPopupPayload, ClipPopupShare, ClipboardPopupHost,
+    ShareGrantValue,
 };
 use crate::{
     platform::pickers::ResolvedCloudGrant,
@@ -163,7 +164,7 @@ impl AppState {
             // window is built.
             if host.popup_exists(&label) {
                 host.notify_payload_updated(&label);
-            } else if !host.open_popup(label.clone(), true) {
+            } else if !host.open_popup(label.clone(), ClipPopupKind::Summary) {
                 self.clip_popup.remove_payload(&label);
             }
         } else {
@@ -187,7 +188,7 @@ impl AppState {
             host.emit_share_hit(share);
             return;
         }
-        self.open_popup_window(host, false, |label| {
+        self.open_popup_window(host, ClipPopupKind::Share, |label| {
             let share = self.issue_clip_share(label, session_id, code, link.passcode);
             ClipPopupPayload {
                 session_id: session_id.to_owned(),
@@ -244,7 +245,7 @@ impl AppState {
     fn open_popup_window(
         &self,
         host: &dyn ClipboardPopupHost,
-        summary: bool,
+        kind: ClipPopupKind,
         build: impl FnOnce(&str) -> ClipPopupPayload,
     ) -> bool {
         while self.clip_popup.link_open_count() >= MAX_POPUP_LINKS {
@@ -257,7 +258,7 @@ impl AppState {
         let label = format!("clip-popup-{}", self.clip_popup.next_seq());
         let payload = build(&label);
         self.clip_popup.store_payload(&label, payload);
-        if host.open_popup(label.clone(), summary) {
+        if host.open_popup(label.clone(), kind) {
             self.clip_popup.mark_link_open(&label);
             true
         } else {
@@ -272,7 +273,7 @@ impl AppState {
         session: &str,
         link: ClipboardDownloadLink,
     ) -> bool {
-        self.open_popup_window(host, false, |label| {
+        self.open_popup_window(host, ClipPopupKind::Link, |label| {
             self.build_popup_payload(label, session, false, vec![link])
         })
     }

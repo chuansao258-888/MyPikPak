@@ -20,8 +20,13 @@ impl Engine {
             "upload_limit_exceeded" => "folder_too_large",
             other => other,
         });
-        if self
-            .set_job_state(job_id, UploadFolderJobState::Stopped, Some(reason))
+        let existed = self.folder_jobs.contains_key(job_id);
+        let was_stopped = self
+            .folder_jobs
+            .get(job_id)
+            .is_some_and(|job| job.record.state == UploadFolderJobState::Stopped);
+        let stored_reason = if self
+            .set_job_state(job_id, UploadFolderJobState::Stopped, Some(reason.clone()))
             .await
             .is_err()
         {
@@ -31,6 +36,12 @@ impl Engine {
             }
             self.park_job_tasks(job_id);
             self.invalidate_folder_runs(job_id);
+            "storage_failed".to_owned()
+        } else {
+            reason
+        };
+        if existed && !was_stopped {
+            crate::transfers::upload::diag::record_folder_stopped(&stored_reason);
         }
         self.mark_job_dirty(job_id);
         self.maybe_notify_drop(job_id);
