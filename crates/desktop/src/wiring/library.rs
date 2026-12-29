@@ -1,8 +1,11 @@
+#[cfg(test)]
+mod lc96_tests;
 pub(crate) mod organize;
 use super::{
     AppState,
     site_browser::{SiteBrowser, SiteHttp, TauriSiteWindow},
 };
+use crate::ipc::dto::library::LibrarySubtitleChangedDto;
 use crate::platform::{scrape_staging::Staging, token::confirmation_token};
 use mypikpak_core::sync::lock;
 use mypikpak_core::{
@@ -21,6 +24,7 @@ use mypikpak_core::{
         write::WritePorts,
     },
     playback::PlaybackRemote,
+    session::SessionService,
     transfers::{TransferService, UploadInput, ports::SourceGrants},
     trash::TrashService,
 };
@@ -51,7 +55,10 @@ use mypikpak_scrape::{
     },
 };
 use std::{path::Path, sync::Arc, time::Duration};
-use tokio::sync::mpsc::UnboundedSender;
+use tauri::{AppHandle, Emitter, Runtime};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+
+const SUBTITLE_CHANGED_EVENT: &str = "library://subtitle-changed";
 
 struct ScrapeDiagnostics;
 
@@ -432,8 +439,14 @@ impl AppState {
     }
 
     /// SCRX R2: start the per-account subtitle worker on a session change and
-    /// stop it when the session clears or changes.
-    pub(crate) fn reconcile_subtitle_worker(&self, session: Option<&str>, account: Option<&str>) {
+    /// stop it when the session clears or changes. LC-96 R2 relays its stored
+    /// states to the workspace while the session stays current.
+    pub(crate) fn reconcile_subtitle_worker<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        session: Option<&str>,
+        account: Option<&str>,
+    ) {
         let mut slot = lock(&self.subtitle_worker);
         if slot
             .as_ref()
@@ -441,9 +454,12 @@ impl AppState {
         {
             return;
         }
+        if let Some(service) = &self.library {
+            service.subtitle_events_clear();
+        }
         // Dropping the old handle (a different session) stops its worker.
         *slot = None;
-        let (Some(session), Some(_account)) = (session, account) else {
+        let (Some(session), Some(account)) = (session, account) else {
             return;
         };
         let (Some(service), Some(runtime)) = (self.library.clone(), self.scrape.as_ref()) else {
@@ -457,6 +473,7 @@ impl AppState {
                 links: links.clone(),
             });
         let (cloud, staging) = runtime.subtitle_cloud();
+        let (events, mut incoming) = unbounded_channel();
         let ports = SubtitlePorts {
             sources: Arc::new(SubtitleSources {
                 http: runtime.http(),
@@ -464,11 +481,48 @@ impl AppState {
             }),
             cloud,
             staging,
+            events,
         };
         if let Ok(handle) = service.subtitle_start(session, ports) {
+            let session_id = session.to_owned();
+            let expected_account = account.to_owned();
+            let session_service = Arc::clone(&self.session);
+            let app = app.clone();
+            self.tasks.spawn(
+                "library.subtitle-changed",
+                mypikpak_core::tasks::TaskScope::Global,
+                async move {
+                    while let Some(job) = incoming.recv().await {
+                        let Some(payload) = subtitle_changed_for_current(
+                            &session_service,
+                            &session_id,
+                            &expected_account,
+                            job,
+                        ) else {
+                            continue;
+                        };
+                        if app
+                            .emit_to("workspace", SUBTITLE_CHANGED_EVENT, payload)
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                },
+            );
             *slot = Some((session.to_owned(), handle));
         }
     }
+}
+
+fn subtitle_changed_for_current(
+    session: &SessionService,
+    session_id: &str,
+    account: &str,
+    job: mypikpak_core::library::ports::SubtitleJob,
+) -> Option<LibrarySubtitleChangedDto> {
+    let current = session.committed_account(session_id).ok()?;
+    (current == account).then(|| LibrarySubtitleChangedDto::from_job(session_id.to_owned(), job))
 }
 
 struct Cloud {

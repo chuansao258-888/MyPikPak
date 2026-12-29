@@ -3293,6 +3293,7 @@ async fn lib_b38_a_scrape_write_waits_for_one_group() {
                     release: Arc::clone(&release),
                     formal: Arc::clone(&formal),
                 }),
+                events: tokio::sync::mpsc::unbounded_channel().0,
             },
         )
         .unwrap();

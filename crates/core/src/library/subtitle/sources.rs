@@ -2,8 +2,9 @@
 //! server sources live behind `SubtitleSourcePort`; a presigned download link
 //! never crosses this boundary, so it cannot be persisted or logged.
 
-use super::super::ports::{CloudWritePort, LibraryFuture, StagingPort};
+use super::super::ports::{CloudWritePort, LibraryFuture, StagingPort, SubtitleJob};
 use std::sync::Arc;
+use tokio::sync::mpsc::UnboundedSender;
 
 /// A presigned subtitle link. It only lives in memory; `Debug` is redacted so a
 /// stray `{:?}` can never put it in a log line (SEC-01).
@@ -79,6 +80,14 @@ pub struct SubtitlePorts {
     pub sources: Arc<dyn SubtitleSourcePort>,
     pub cloud: Arc<dyn CloudWritePort>,
     pub staging: Arc<dyn StagingPort>,
+    pub events: UnboundedSender<SubtitleJob>,
+}
+
+#[derive(Clone)]
+pub(crate) struct SubtitleEventSink {
+    pub session_id: String,
+    pub account: String,
+    pub events: UnboundedSender<SubtitleJob>,
 }
 
 #[cfg(test)]

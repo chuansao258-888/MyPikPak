@@ -218,6 +218,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         ])
         .typ::<IpcError>()
         .typ::<crate::ipc::dto::library::LibraryScrapeProgressDto>()
+        .typ::<crate::ipc::dto::library::LibrarySubtitleChangedDto>()
         .typ::<crate::ipc::dto::library::LibraryScrapeStageEventDto>()
         .typ::<crate::ipc::dto::library::LibraryActorPhotoProgressDto>()
         .typ::<crate::ipc::dto::library::LibraryWriteProgressDto>()

@@ -5252,7 +5252,7 @@
       "kind": "rust-struct",
       "name": "NfoItem",
       "path": "crates/core/src/library/ports.rs",
-      "line": 532,
+      "line": 533,
       "signature": "pub struct NfoItem",
       "doc": ""
     },
@@ -5260,7 +5260,7 @@
       "kind": "rust-enum",
       "name": "Site",
       "path": "crates/core/src/library/ports.rs",
-      "line": 547,
+      "line": 548,
       "signature": "pub enum Site",
       "doc": ""
     },
@@ -5268,7 +5268,7 @@
       "kind": "rust-const",
       "name": "COUNT",
       "path": "crates/core/src/library/ports.rs",
-      "line": 566,
+      "line": 567,
       "signature": "pub const COUNT: usize = 15",
       "doc": ""
     },
@@ -5276,7 +5276,7 @@
       "kind": "rust-const",
       "name": "ALL",
       "path": "crates/core/src/library/ports.rs",
-      "line": 567,
+      "line": 568,
       "signature": "pub const ALL: [Site; Self::COUNT] = [ Site::Dmm, Site::JavDb, Site::Mgstage, Site::OnePondo, Site::TenMusume, Site::Pacopacomama, Site::Carib, Site::TokyoHot, Site::Xunlei, Site::SubtitleCat, Site::KnightsVisual, Site::JavLibrary, Site::Fc2, Site::CaribPr, Site::H4610, ]",
       "doc": ""
     },
@@ -5284,7 +5284,7 @@
       "kind": "rust-struct",
       "name": "HttpRequest",
       "path": "crates/core/src/library/ports.rs",
-      "line": 586,
+      "line": 587,
       "signature": "pub struct HttpRequest",
       "doc": ""
     },
@@ -5292,7 +5292,7 @@
       "kind": "rust-struct",
       "name": "HttpResponse",
       "path": "crates/core/src/library/ports.rs",
-      "line": 597,
+      "line": 598,
       "signature": "pub struct HttpResponse",
       "doc": ""
     },
@@ -5300,7 +5300,7 @@
       "kind": "rust-enum",
       "name": "StepTime",
       "path": "crates/core/src/library/ports.rs",
-      "line": 605,
+      "line": 606,
       "signature": "pub enum StepTime",
       "doc": "SRC-M1: how long one step of a look-up may take, waits for a lane not counted."
     },
@@ -5308,7 +5308,7 @@
       "kind": "rust-trait",
       "name": "ScrapeHttp",
       "path": "crates/core/src/library/ports.rs",
-      "line": 611,
+      "line": 612,
       "signature": "pub trait ScrapeHttp: Send + Sync",
       "doc": ""
     },
@@ -5316,7 +5316,7 @@
       "kind": "rust-trait",
       "name": "ScrapeClock",
       "path": "crates/core/src/library/ports.rs",
-      "line": 639,
+      "line": 640,
       "signature": "pub trait ScrapeClock: Send + Sync",
       "doc": "APH-R6 / LIB-B13 / F-13: monotonic source for scrape access policies (the"
     },
@@ -5324,7 +5324,7 @@
       "kind": "rust-trait",
       "name": "ScrapeObserver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 642,
+      "line": 643,
       "signature": "pub trait ScrapeObserver: Send + Sync",
       "doc": ""
     },
@@ -5332,7 +5332,7 @@
       "kind": "rust-trait",
       "name": "ScrapeSource",
       "path": "crates/core/src/library/ports.rs",
-      "line": 647,
+      "line": 648,
       "signature": "pub trait ScrapeSource: Send + Sync",
       "doc": ""
     },
@@ -5340,7 +5340,7 @@
       "kind": "rust-trait",
       "name": "CoverResolver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 702,
+      "line": 703,
       "signature": "pub trait CoverResolver: Send + Sync",
       "doc": ""
     },
@@ -5348,7 +5348,7 @@
       "kind": "rust-trait",
       "name": "NfoContentReader",
       "path": "crates/core/src/library/ports.rs",
-      "line": 713,
+      "line": 714,
       "signature": "pub trait NfoContentReader: Send + Sync",
       "doc": ""
     },
@@ -5356,7 +5356,7 @@
       "kind": "rust-trait",
       "name": "StagingPort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 717,
+      "line": 718,
       "signature": "pub trait StagingPort: Send + Sync",
       "doc": "Host stores bytes at staging/library/<sha1>/<name>. Only the digest survives restart."
     },
@@ -5364,7 +5364,7 @@
       "kind": "rust-struct",
       "name": "CloudEntry",
       "path": "crates/core/src/library/ports.rs",
-      "line": 733,
+      "line": 734,
       "signature": "pub struct CloudEntry",
       "doc": ""
     },
@@ -5372,7 +5372,7 @@
       "kind": "rust-trait",
       "name": "CloudWritePort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 742,
+      "line": 743,
       "signature": "pub trait CloudWritePort: Send + Sync",
       "doc": "The host fences all calls by session and supplies fully paginated listings."
     },
@@ -6004,7 +6004,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/library/service.rs",
-      "line": 24,
+      "line": 25,
       "signature": "pub fn new(session: Arc<SessionService>, store: Arc<dyn LibraryStore>) -> Self",
       "doc": ""
     },
@@ -6012,7 +6012,7 @@
       "kind": "rust-fn",
       "name": "attach_sync_queue",
       "path": "crates/core/src/library/service.rs",
-      "line": 38,
+      "line": 40,
       "signature": "pub fn attach_sync_queue(&self, queue: Arc<super::LibrarySyncQueue>)",
       "doc": ""
     },
@@ -6020,7 +6020,7 @@
       "kind": "rust-fn",
       "name": "attach_organize_cloud",
       "path": "crates/core/src/library/service.rs",
-      "line": 41,
+      "line": 43,
       "signature": "pub fn attach_organize_cloud(&self, cloud: Arc<dyn super::organize::OrganizeCloud>)",
       "doc": ""
     },
@@ -6028,7 +6028,7 @@
       "kind": "rust-fn",
       "name": "account_epoch",
       "path": "crates/core/src/library/service.rs",
-      "line": 44,
+      "line": 46,
       "signature": "pub(super) fn account_epoch(&self, expected: &str) -> Result<(u64, String), DomainError>",
       "doc": ""
     },
@@ -6036,7 +6036,7 @@
       "kind": "rust-fn",
       "name": "refence",
       "path": "crates/core/src/library/service.rs",
-      "line": 50,
+      "line": 52,
       "signature": "pub(super) fn refence( &self, expected: &str, epoch: u64, account: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6044,7 +6044,7 @@
       "kind": "rust-fn",
       "name": "roots",
       "path": "crates/core/src/library/service.rs",
-      "line": 65,
+      "line": 67,
       "signature": "pub fn roots(&self, expected: &str) -> Result<Vec<LibraryRoot>, DomainError>",
       "doc": ""
     },
@@ -6052,7 +6052,7 @@
       "kind": "rust-fn",
       "name": "import_roots",
       "path": "crates/core/src/library/service.rs",
-      "line": 71,
+      "line": 73,
       "signature": "pub fn import_roots( &self, expected: &str, ids: &[String], now: i64, ) -> Result<(usize, usize, usize), DomainError>",
       "doc": ""
     },
@@ -6060,7 +6060,7 @@
       "kind": "rust-fn",
       "name": "request_sync",
       "path": "crates/core/src/library/service.rs",
-      "line": 85,
+      "line": 87,
       "signature": "pub fn request_sync(&self, expected: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6068,7 +6068,7 @@
       "kind": "rust-fn",
       "name": "request_parents_sync",
       "path": "crates/core/src/library/service.rs",
-      "line": 95,
+      "line": 97,
       "signature": "pub(super) fn request_parents_sync(&self, account: &str, folder_ids: &[String])",
       "doc": "LIB-B70: discovery looks at these folders again."
     },
@@ -6076,7 +6076,7 @@
       "kind": "rust-fn",
       "name": "merge_count",
       "path": "crates/core/src/library/service.rs",
-      "line": 100,
+      "line": 102,
       "signature": "pub fn merge_count(&self, expected: &str, ids: &[String]) -> Result<u32, DomainError>",
       "doc": ""
     },
@@ -6084,7 +6084,7 @@
       "kind": "rust-fn",
       "name": "remove_root",
       "path": "crates/core/src/library/service.rs",
-      "line": 109,
+      "line": 111,
       "signature": "pub fn remove_root(&self, expected: &str, id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6092,7 +6092,7 @@
       "kind": "rust-fn",
       "name": "roots_contains",
       "path": "crates/core/src/library/service.rs",
-      "line": 114,
+      "line": 116,
       "signature": "pub fn roots_contains( &self, expected: &str, ids: &[String], ) -> Result<Vec<String>, DomainError>",
       "doc": ""
     },
@@ -6100,7 +6100,7 @@
       "kind": "rust-fn",
       "name": "works_page",
       "path": "crates/core/src/library/service.rs",
-      "line": 127,
+      "line": 129,
       "signature": "pub fn works_page( &self, expected: &str, filter: &FacetFilter, sort: WorkSort, after: Option<&str>, limit: u32, ) -> Result<WorksPage, DomainError>",
       "doc": ""
     },
@@ -6108,7 +6108,7 @@
       "kind": "rust-fn",
       "name": "facets",
       "path": "crates/core/src/library/service.rs",
-      "line": 145,
+      "line": 147,
       "signature": "pub fn facets( &self, expected: &str, filter: &FacetFilter, kind: &str, query: Option<&str>, limit: u32, ) -> Result<Vec<FacetValue>, DomainError>",
       "doc": ""
     },
@@ -6116,7 +6116,7 @@
       "kind": "rust-fn",
       "name": "entities_page",
       "path": "crates/core/src/library/service.rs",
-      "line": 161,
+      "line": 163,
       "signature": "pub fn entities_page( &self, expected: &str, kind: &str, sort: &str, cursor: Option<&str>, query: Option<&str>, limit: u32, ) -> Result<EntityPage, DomainError>",
       "doc": ""
     },
@@ -6124,7 +6124,7 @@
       "kind": "rust-fn",
       "name": "work_detail",
       "path": "crates/core/src/library/service.rs",
-      "line": 192,
+      "line": 194,
       "signature": "pub fn work_detail(&self, expected: &str, folder_id: &str) -> Result<WorkDetail, DomainError>",
       "doc": ""
     },
@@ -6132,7 +6132,7 @@
       "kind": "rust-fn",
       "name": "main_video",
       "path": "crates/core/src/library/service.rs",
-      "line": 202,
+      "line": 204,
       "signature": "pub fn main_video( &self, expected: &str, folder_id: &str, ) -> Result<Option<MainVideo>, DomainError>",
       "doc": ""
     },
@@ -6140,7 +6140,7 @@
       "kind": "rust-fn",
       "name": "work_details",
       "path": "crates/core/src/library/service.rs",
-      "line": 217,
+      "line": 219,
       "signature": "pub fn work_details( &self, expected: &str, folder_ids: &[String], ) -> Result<Vec<WorkDetail>, DomainError>",
       "doc": "L31: one batch read for the tag dialog instead of one invoke per work."
     },
@@ -6148,7 +6148,7 @@
       "kind": "rust-fn",
       "name": "set_manual_code",
       "path": "crates/core/src/library/service.rs",
-      "line": 231,
+      "line": 233,
       "signature": "pub fn set_manual_code( &self, expected: &str, folder: &str, code: Option<&str>, now: i64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6156,7 +6156,7 @@
       "kind": "rust-fn",
       "name": "sync_now",
       "path": "crates/core/src/library/service.rs",
-      "line": 244,
+      "line": 246,
       "signature": "pub fn sync_now(&self, expected: &str) -> Result<super::SyncStats, DomainError>",
       "doc": ""
     },
@@ -6228,7 +6228,7 @@
       "kind": "rust-struct",
       "name": "SubtitleHandle",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 13,
+      "line": 16,
       "signature": "pub struct SubtitleHandle",
       "doc": "SCRX R2: owning this handle keeps the worker tasked; dropping it (session"
     },
@@ -6236,7 +6236,7 @@
       "kind": "rust-fn",
       "name": "subtitle_enqueue_target",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 20,
+      "line": 23,
       "signature": "fn subtitle_enqueue_target( &self, expected: &str, folders: &[String], ) -> Result<(u64, String, i64), DomainError>",
       "doc": ""
     },
@@ -6244,7 +6244,7 @@
       "kind": "rust-fn",
       "name": "subtitle_enqueue",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 33,
+      "line": 36,
       "signature": "pub fn subtitle_enqueue(&self, expected: &str, folders: &[String]) -> Result<(), DomainError>",
       "doc": "SCRX R1/R15: queue folders; the worker picks them up next wake."
     },
@@ -6252,7 +6252,7 @@
       "kind": "rust-fn",
       "name": "subtitle_enqueue_async",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 45,
+      "line": 49,
       "signature": "pub(crate) async fn subtitle_enqueue_async( &self, expected: &str, folders: &[String], ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6260,7 +6260,7 @@
       "kind": "rust-fn",
       "name": "subtitle_status",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 67,
+      "line": 74,
       "signature": "pub fn subtitle_status( &self, expected: &str, folders: &[String], ) -> Result<Vec<SubtitleJob>, DomainError>",
       "doc": "SCRX R14: per-folder job state for the work page subtitle row."
     },
@@ -6268,15 +6268,47 @@
       "kind": "rust-fn",
       "name": "subtitle_start",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 82,
+      "line": 89,
       "signature": "pub fn subtitle_start( &self, expected: &str, ports: SubtitlePorts, ) -> Result<SubtitleHandle, DomainError>",
       "doc": "SCRX R2: start the per-account background worker."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "subtitle_events_clear",
+      "path": "crates/core/src/library/subtitle/service.rs",
+      "line": 130,
+      "signature": "pub fn subtitle_events_clear(&self)",
+      "doc": "LC-96 R2: stop relaying subtitle states when the worker is replaced."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "subtitle_event_sender",
+      "path": "crates/core/src/library/subtitle/service.rs",
+      "line": 134,
+      "signature": "fn subtitle_event_sender( &self, expected: &str, account: &str, ) -> Option<UnboundedSender<SubtitleJob>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "subtitle_report_enqueued",
+      "path": "crates/core/src/library/subtitle/service.rs",
+      "line": 144,
+      "signature": "fn subtitle_report_enqueued(&self, expected: &str, account: &str, folders: &[String])",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "subtitle_report_enqueued_async",
+      "path": "crates/core/src/library/subtitle/service.rs",
+      "line": 156,
+      "signature": "async fn subtitle_report_enqueued_async( &self, expected: &str, account: &str, folders: &[String], )",
+      "doc": ""
     },
     {
       "kind": "rust-struct",
       "name": "PresignedUrl",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 10,
+      "line": 11,
       "signature": "pub struct PresignedUrl(String)",
       "doc": "A presigned subtitle link. It only lives in memory; `Debug` is redacted so a"
     },
@@ -6284,7 +6316,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 13,
+      "line": 14,
       "signature": "pub fn new(value: impl Into<String>) -> Self",
       "doc": ""
     },
@@ -6292,7 +6324,7 @@
       "kind": "rust-fn",
       "name": "as_str",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 17,
+      "line": 18,
       "signature": "pub fn as_str(&self) -> &str",
       "doc": ""
     },
@@ -6300,7 +6332,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 23,
+      "line": 24,
       "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
@@ -6308,7 +6340,7 @@
       "kind": "rust-struct",
       "name": "SubtitleQuery",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 31,
+      "line": 32,
       "signature": "pub struct SubtitleQuery<'a>",
       "doc": "What a source needs to look a subtitle up. `content_hash`/`duration_ms`"
     },
@@ -6316,7 +6348,7 @@
       "kind": "rust-struct",
       "name": "PickedSubtitle",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 41,
+      "line": 42,
       "signature": "pub struct PickedSubtitle",
       "doc": "A subtitle ready to upload. No URL: the bytes are already downloaded."
     },
@@ -6324,7 +6356,7 @@
       "kind": "rust-fn",
       "name": "file_name",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 53,
+      "line": 54,
       "signature": "pub fn file_name(&self, video_name: &str) -> String",
       "doc": "SCRX-S4: `<main video stem>.<lang>.<ext>`."
     },
@@ -6332,7 +6364,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 62,
+      "line": 63,
       "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
@@ -6340,7 +6372,7 @@
       "kind": "rust-trait",
       "name": "SubtitleSourcePort",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 74,
+      "line": 75,
       "signature": "pub trait SubtitleSourcePort: Send + Sync",
       "doc": "SCRX-S2: tries the sources in order and returns the first hit. A transient"
     },
@@ -6348,8 +6380,16 @@
       "kind": "rust-struct",
       "name": "SubtitlePorts",
       "path": "crates/core/src/library/subtitle/sources.rs",
-      "line": 78,
+      "line": 79,
       "signature": "pub struct SubtitlePorts",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "SubtitleEventSink",
+      "path": "crates/core/src/library/subtitle/sources.rs",
+      "line": 87,
+      "signature": "pub(crate) struct SubtitleEventSink",
       "doc": ""
     },
     {
@@ -6364,15 +6404,23 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 43,
+      "line": 44,
       "signature": "pub fn new( store: Arc<dyn LibraryStore>, sources: Arc<dyn SubtitleSourcePort>, cloud: Arc<dyn CloudWritePort>, staging: Arc<dyn StagingPort>, session: String, account: String, writes: Arc<tokio::sync::Mutex<()>>, ) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "with_events",
+      "path": "crates/core/src/library/subtitle/worker.rs",
+      "line": 66,
+      "signature": "pub fn with_events(mut self, events: UnboundedSender<SubtitleJob>) -> Self",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "drain",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 64,
+      "line": 72,
       "signature": "pub async fn drain(&self) -> Result<(), DomainError>",
       "doc": "SCRX R2: crash recovery + drain the whole queue. Returns when idle."
     },
@@ -6380,7 +6428,7 @@
       "kind": "rust-fn",
       "name": "process_next",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 76,
+      "line": 84,
       "signature": "pub async fn process_next(&self) -> Result<bool, DomainError>",
       "doc": "Process the oldest pending job. `Ok(false)` when the queue is empty."
     },
@@ -6388,7 +6436,7 @@
       "kind": "rust-fn",
       "name": "save_pick",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 148,
+      "line": 157,
       "signature": "async fn save_pick( &self, job: &SubtitleJob, target: &str, video_name: &str, pick: PickedSubtitle, ) -> Result<bool, DomainError>",
       "doc": ""
     },
@@ -6396,7 +6444,7 @@
       "kind": "rust-fn",
       "name": "finish_existing",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 213,
+      "line": 222,
       "signature": "async fn finish_existing(&self, job: &SubtitleJob) -> Result<(), DomainError>",
       "doc": "SCRX-S1 / SCRX-CR-6: an existing subtitle finishes the job; keep the"
     },
@@ -6404,7 +6452,7 @@
       "kind": "rust-fn",
       "name": "done",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 218,
+      "line": 227,
       "signature": "async fn done( &self, job: &SubtitleJob, source: Option<&str>, lang: Option<&str>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6412,7 +6460,7 @@
       "kind": "rust-fn",
       "name": "none",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 235,
+      "line": 244,
       "signature": "async fn none(&self, job: &SubtitleJob) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6420,7 +6468,7 @@
       "kind": "rust-fn",
       "name": "fail_now",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 248,
+      "line": 257,
       "signature": "async fn fail_now(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError>",
       "doc": "SPC-B01/B03: mark this job and every waiting one failed at once, in one statement."
     },
@@ -6428,7 +6476,7 @@
       "kind": "rust-fn",
       "name": "fail",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 260,
+      "line": 271,
       "signature": "async fn fail(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6436,15 +6484,31 @@
       "kind": "rust-fn",
       "name": "set",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 294,
+      "line": 305,
       "signature": "async fn set( &self, folder: &str, state: SubtitleJobState, source: Option<&str>, lang: Option<&str>, attempts: u32, error_code: Option<&str>, ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "stored",
+      "path": "crates/core/src/library/subtitle/worker.rs",
+      "line": 344,
+      "signature": "async fn stored(&self, folder: &str) -> Result<Option<SubtitleJob>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "emit",
+      "path": "crates/core/src/library/subtitle/worker.rs",
+      "line": 354,
+      "signature": "fn emit(&self, job: SubtitleJob)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 329,
+      "line": 360,
       "signature": "pub async fn run(self: Arc<Self>, mut cancel: watch::Receiver<()>, wake: Arc<Notify>)",
       "doc": "Desktop entry point: recover, drain, then wait for new work or cancel."
     },
@@ -6452,7 +6516,7 @@
       "kind": "rust-fn",
       "name": "settle",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 339,
+      "line": 370,
       "signature": "async fn settle(&self)",
       "doc": ""
     },
@@ -26148,7 +26212,7 @@
       "kind": "rust-fn",
       "name": "record",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 81,
+      "line": 88,
       "signature": "fn record(&self, site: Site, status: u16, elapsed: Duration)",
       "doc": ""
     },
@@ -26156,7 +26220,7 @@
       "kind": "rust-fn",
       "name": "redirect",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 96,
+      "line": 103,
       "signature": "fn redirect(&self, site: Site, request_url: &str, location: Option<&str>)",
       "doc": ""
     },
@@ -26164,7 +26228,7 @@
       "kind": "rust-fn",
       "name": "install_production_scrape",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 128,
+      "line": 135,
       "signature": "pub(super) fn install_production_scrape<R: tauri::Runtime>( state: &mut AppState, handle: &tauri::AppHandle<R>, data_dir: &Path, scrape: &Arc<mypikpak_scrape::http::ReqwestScrapeHttp>, )",
       "doc": "One shared production path for the real scrape client: one JavDB door,"
     },
@@ -26172,7 +26236,7 @@
       "kind": "rust-fn",
       "name": "lookup",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 170,
+      "line": 177,
       "signature": "fn lookup<'a>( &'a self, http: &'a dyn ScrapeHttp, code: &'a str, ) -> LibraryFuture<'a, Vec<mypikpak_domain::library::ScrapeCandidate>>",
       "doc": ""
     },
@@ -26180,7 +26244,7 @@
       "kind": "rust-fn",
       "name": "lookup_kind",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 177,
+      "line": 184,
       "signature": "fn lookup_kind<'a>( &'a self, http: &'a dyn ScrapeHttp, code: &'a str, kind: Option<mypikpak_core::library::CodeKind>, ) -> LibraryFuture<'a, Vec<mypikpak_domain::library::ScrapeCandidate>>",
       "doc": ""
     },
@@ -26188,7 +26252,7 @@
       "kind": "rust-fn",
       "name": "lookup_observed",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 185,
+      "line": 192,
       "signature": "fn lookup_observed<'a>( &'a self, lookup: mypikpak_core::library::scrape::ScrapeLookup<'a>, ) -> LibraryFuture<'a, Vec<mypikpak_domain::library::ScrapeCandidate>>",
       "doc": ""
     },
@@ -26196,7 +26260,7 @@
       "kind": "rust-fn",
       "name": "serves",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 191,
+      "line": 198,
       "signature": "fn serves(&self, code: &str) -> bool",
       "doc": ""
     },
@@ -26204,7 +26268,7 @@
       "kind": "rust-fn",
       "name": "answer_site",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 194,
+      "line": 201,
       "signature": "fn answer_site(&self, kind: mypikpak_core::library::CodeKind) -> Option<Site>",
       "doc": ""
     },
@@ -26212,7 +26276,7 @@
       "kind": "rust-fn",
       "name": "admission_route",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 197,
+      "line": 204,
       "signature": "fn admission_route(&self, kind: mypikpak_core::library::CodeKind) -> Option<Site>",
       "doc": ""
     },
@@ -26220,7 +26284,7 @@
       "kind": "rust-fn",
       "name": "refusing_source",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 200,
+      "line": 207,
       "signature": "fn refusing_source(&self) -> Option<mypikpak_domain::library::ScrapeSourceKind>",
       "doc": ""
     },
@@ -26228,7 +26292,7 @@
       "kind": "rust-fn",
       "name": "begin_lookup",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 203,
+      "line": 210,
       "signature": "fn begin_lookup(&self) -> Option<Box<dyn Send>>",
       "doc": ""
     },
@@ -26236,7 +26300,7 @@
       "kind": "rust-fn",
       "name": "retry_after_ms",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 206,
+      "line": 213,
       "signature": "fn retry_after_ms(&self) -> Option<u64>",
       "doc": ""
     },
@@ -26244,7 +26308,7 @@
       "kind": "rust-fn",
       "name": "production_queue",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 211,
+      "line": 218,
       "signature": "pub(super) fn production_queue( http: Arc<dyn ScrapeHttp>, door: Arc<JavDbDoor>, ) -> Arc<PreviewQueue>",
       "doc": ""
     },
@@ -26252,7 +26316,7 @@
       "kind": "rust-fn",
       "name": "link_preview_source",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 236,
+      "line": 243,
       "signature": "pub(super) fn link_preview_source( http: &Arc<mypikpak_scrape::http::ReqwestScrapeHttp>, ) -> Arc<dyn mypikpak_core::cloud::LinkPreviewSource>",
       "doc": "CLD-PV (R1/R11): the whatslink adapter rides the same proxy-aware scrape"
     },
@@ -26260,7 +26324,7 @@
       "kind": "rust-fn",
       "name": "queue",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 243,
+      "line": 250,
       "signature": "pub(super) fn queue( http: Arc<dyn ScrapeHttp>, primary: Arc<dyn ScrapeSource>, fallback: Option<Arc<dyn ScrapeSource>>, door: Arc<JavDbDoor>, ) -> Arc<PreviewQueue>",
       "doc": ""
     },
@@ -26268,7 +26332,7 @@
       "kind": "rust-struct",
       "name": "ScrapeRuntime",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 264,
+      "line": 271,
       "signature": "pub(crate) struct ScrapeRuntime",
       "doc": ""
     },
@@ -26276,7 +26340,7 @@
       "kind": "rust-fn",
       "name": "ports",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 269,
+      "line": 276,
       "signature": "pub fn ports(&self, events: UnboundedSender<WriteProgressEvent>) -> WritePorts",
       "doc": ""
     },
@@ -26284,7 +26348,7 @@
       "kind": "rust-fn",
       "name": "http",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 277,
+      "line": 284,
       "signature": "pub(crate) fn http(&self) -> Arc<dyn ScrapeHttp>",
       "doc": ""
     },
@@ -26292,7 +26356,7 @@
       "kind": "rust-fn",
       "name": "subtitle_cloud",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 280,
+      "line": 287,
       "signature": "pub(crate) fn subtitle_cloud(&self) -> (Arc<dyn CloudWritePort>, Arc<dyn StagingPort>)",
       "doc": ""
     },
@@ -26300,7 +26364,7 @@
       "kind": "rust-struct",
       "name": "SubtitleSources",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 294,
+      "line": 301,
       "signature": "pub(crate) struct SubtitleSources",
       "doc": ""
     },
@@ -26308,7 +26372,7 @@
       "kind": "rust-fn",
       "name": "server_pick",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 300,
+      "line": 307,
       "signature": "async fn server_pick( &self, query: &SubtitleQuery<'_>, ) -> Result<Option<PickedSubtitle>, DomainError>",
       "doc": ""
     },
@@ -26316,7 +26380,7 @@
       "kind": "rust-fn",
       "name": "find",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 338,
+      "line": 345,
       "signature": "fn find<'a>(&'a self, query: SubtitleQuery<'a>) -> LibraryFuture<'a, Option<PickedSubtitle>>",
       "doc": ""
     },
@@ -26324,7 +26388,7 @@
       "kind": "rust-fn",
       "name": "install_scrape",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 359,
+      "line": 366,
       "signature": "pub(super) fn install_scrape( &mut self, dir: &Path, queue: Arc<PreviewQueue>, photos: Arc<dyn PhotoSources>, )",
       "doc": ""
     },
@@ -26332,7 +26396,7 @@
       "kind": "rust-fn",
       "name": "cancel_stale_preview",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 382,
+      "line": 389,
       "signature": "pub(crate) fn cancel_stale_preview(&self, active: Option<&str>)",
       "doc": ""
     },
@@ -26340,7 +26404,7 @@
       "kind": "rust-fn",
       "name": "cancel_actor_photos",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 394,
+      "line": 401,
       "signature": "pub(crate) fn cancel_actor_photos(&self)",
       "doc": ""
     },
@@ -26348,7 +26412,7 @@
       "kind": "rust-fn",
       "name": "import_nfos",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 399,
+      "line": 406,
       "signature": "pub(crate) fn import_nfos(&self, session: String)",
       "doc": ""
     },
@@ -26356,7 +26420,7 @@
       "kind": "rust-fn",
       "name": "set_subtitle_server",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 426,
+      "line": 433,
       "signature": "pub(crate) fn set_subtitle_server( &mut self, remote: Arc<dyn PlaybackRemote>, links: Arc<dyn crate::platform::server_subtitle::SubtitleLinkReader>, )",
       "doc": "SCRX R5: install the playback remote + content link reader the server"
     },
@@ -26364,15 +26428,15 @@
       "kind": "rust-fn",
       "name": "reconcile_subtitle_worker",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 436,
-      "signature": "pub(crate) fn reconcile_subtitle_worker(&self, session: Option<&str>, account: Option<&str>)",
+      "line": 444,
+      "signature": "pub(crate) fn reconcile_subtitle_worker<R: Runtime>( &self, app: &AppHandle<R>, session: Option<&str>, account: Option<&str>, )",
       "doc": "SCRX R2: start the per-account subtitle worker on a session change and"
     },
     {
       "kind": "rust-fn",
       "name": "list",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 518,
+      "line": 572,
       "signature": "fn list<'a>(&'a self, session: &'a str, folder: &'a str) -> LibraryFuture<'a, Vec<CloudEntry>>",
       "doc": ""
     },
@@ -26380,7 +26444,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 548,
+      "line": 602,
       "signature": "fn create_folder<'a>( &'a self, session: &'a str, parent: &'a str, name: &'a str, ) -> LibraryFuture<'a, String>",
       "doc": ""
     },
@@ -26388,7 +26452,7 @@
       "kind": "rust-fn",
       "name": "move_video",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 570,
+      "line": 624,
       "signature": "fn move_video<'a>( &'a self, session: &'a str, entry: &'a str, folder: &'a str, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -26396,7 +26460,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 589,
+      "line": 643,
       "signature": "fn enqueue<'a>( &'a self, session: &'a str, folder: &'a str, request: &'a str, grant: SourceGrantId, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -26404,7 +26468,7 @@
       "kind": "rust-fn",
       "name": "upload_outcome",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 620,
+      "line": 674,
       "signature": "fn upload_outcome<'a>( &'a self, account: &'a str, request: &'a str, ) -> LibraryFuture<'a, UploadOutcome>",
       "doc": ""
     },
@@ -26412,7 +26476,7 @@
       "kind": "rust-fn",
       "name": "trash",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 631,
+      "line": 685,
       "signature": "fn trash<'a>(&'a self, session: &'a str, entry: &'a str) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -26420,7 +26484,7 @@
       "kind": "rust-fn",
       "name": "rename",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 640,
+      "line": 694,
       "signature": "fn rename<'a>( &'a self, session: &'a str, entry: &'a str, name: &'a str, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },

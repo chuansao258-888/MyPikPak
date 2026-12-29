@@ -1,12 +1,15 @@
 //! SCRX R1/R15: the service entry points around the subtitle queue —
 //! enqueue, status, and starting the worker.
 
-use super::sources::SubtitlePorts;
+use super::sources::{SubtitleEventSink, SubtitlePorts};
 use super::worker::SubtitleWorker;
-use crate::library::{LibraryService, ports::SubtitleJob};
+use crate::library::{
+    LibraryService,
+    ports::{SubtitleJob, SubtitleJobState},
+};
 use mypikpak_domain::error::DomainError;
 use std::sync::Arc;
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, mpsc::UnboundedSender, watch};
 
 /// SCRX R2: owning this handle keeps the worker tasked; dropping it (session
 /// switch) stops the worker.
@@ -36,6 +39,7 @@ impl LibraryService {
             self.store.subtitle_enqueue(&account, folder, now)?;
         }
         self.refence(expected, epoch, &account)?;
+        self.subtitle_report_enqueued(expected, &account, folders);
         // `notify_one` keeps a permit if the worker is between drains, so the
         // enqueue can never be missed.
         self.subtitle_wake.notify_one();
@@ -51,14 +55,17 @@ impl LibraryService {
         let store = Arc::clone(&self.store);
         let account_for_write = account.clone();
         let folders = folders.to_vec();
+        let folders_for_write = folders.clone();
         crate::shared::store_call::store_call(move || {
-            for folder in &folders {
+            for folder in &folders_for_write {
                 store.subtitle_enqueue(&account_for_write, folder, now)?;
             }
             Ok(())
         })
         .await?;
         self.refence(expected, epoch, &account)?;
+        self.subtitle_report_enqueued_async(expected, &account, &folders)
+            .await;
         self.subtitle_wake.notify_one();
         Ok(())
     }
@@ -85,15 +92,24 @@ impl LibraryService {
         ports: SubtitlePorts,
     ) -> Result<SubtitleHandle, DomainError> {
         let (_, account) = self.account_epoch(expected)?;
-        let worker = Arc::new(SubtitleWorker::new(
-            self.store.clone(),
-            ports.sources,
-            ports.cloud,
-            ports.staging,
-            expected.to_owned(),
+        let events = ports.events.clone();
+        let worker = Arc::new(
+            SubtitleWorker::new(
+                self.store.clone(),
+                ports.sources,
+                ports.cloud,
+                ports.staging,
+                expected.to_owned(),
+                account.clone(),
+                Arc::clone(&self.writes),
+            )
+            .with_events(events.clone()),
+        );
+        *crate::shared::sync::lock(&self.subtitle_events) = Some(SubtitleEventSink {
+            session_id: expected.to_owned(),
             account,
-            Arc::clone(&self.writes),
-        ));
+            events,
+        });
         let (cancel, receiver) = watch::channel(());
         let wake = self.subtitle_wake.clone();
         let tick_wake = wake.clone();
@@ -108,5 +124,62 @@ impl LibraryService {
             _cancel: cancel,
             wake,
         })
+    }
+
+    /// LC-96 R2: stop relaying subtitle states when the worker is replaced.
+    pub fn subtitle_events_clear(&self) {
+        *crate::shared::sync::lock(&self.subtitle_events) = None;
+    }
+
+    fn subtitle_event_sender(
+        &self,
+        expected: &str,
+        account: &str,
+    ) -> Option<UnboundedSender<SubtitleJob>> {
+        let sink = crate::shared::sync::lock(&self.subtitle_events);
+        let sink = sink.as_ref()?;
+        (sink.session_id == expected && sink.account == account).then(|| sink.events.clone())
+    }
+
+    fn subtitle_report_enqueued(&self, expected: &str, account: &str, folders: &[String]) {
+        let Some(events) = self.subtitle_event_sender(expected, account) else {
+            return;
+        };
+        let Ok(jobs) = self.store.subtitle_jobs(account, folders) else {
+            return;
+        };
+        for job in jobs {
+            let _ = events.send(job);
+        }
+    }
+
+    async fn subtitle_report_enqueued_async(
+        &self,
+        expected: &str,
+        account: &str,
+        folders: &[String],
+    ) {
+        let Some(events) = self.subtitle_event_sender(expected, account) else {
+            return;
+        };
+        let store = Arc::clone(&self.store);
+        let account_for_read = account.to_owned();
+        let folders = folders.to_vec();
+        let Ok(jobs) = crate::shared::store_call::store_call(move || {
+            store.subtitle_jobs(&account_for_read, &folders)
+        })
+        .await
+        else {
+            return;
+        };
+        if self.subtitle_event_sender(expected, account).is_none() {
+            return;
+        }
+        for job in jobs
+            .into_iter()
+            .filter(|job| job.state == SubtitleJobState::Pending)
+        {
+            let _ = events.send(job);
+        }
     }
 }

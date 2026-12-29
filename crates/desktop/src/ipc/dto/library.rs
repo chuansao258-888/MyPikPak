@@ -655,7 +655,7 @@ pub struct LibrarySubtitleStatusInput {
 }
 
 /// SCRX R14: the work page's subtitle row reads this per folder.
-#[derive(Serialize, Type)]
+#[derive(Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySubtitleStatusDto {
     pub folder_id: String,
@@ -674,6 +674,56 @@ impl From<mypikpak_core::library::ports::SubtitleJob> for LibrarySubtitleStatusD
             lang: job.lang,
             error: job.error_code,
         }
+    }
+}
+
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibrarySubtitleChangedDto {
+    pub session_id: String,
+    pub status: LibrarySubtitleStatusDto,
+}
+
+impl LibrarySubtitleChangedDto {
+    pub fn from_job(session_id: String, job: mypikpak_core::library::ports::SubtitleJob) -> Self {
+        Self {
+            session_id,
+            status: job.into(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod subtitle_changed_tests {
+    use super::LibrarySubtitleChangedDto;
+    use mypikpak_core::library::ports::{SubtitleJob, SubtitleJobState};
+
+    #[test]
+    fn lc96_dto_of_the_subtitle_event() {
+        let dto = LibrarySubtitleChangedDto::from_job(
+            "session".into(),
+            SubtitleJob {
+                folder_id: "work".into(),
+                state: SubtitleJobState::Running,
+                source: Some("xunlei".into()),
+                lang: Some("zh-Hans".into()),
+                attempts: 1,
+                error_code: None,
+            },
+        );
+        assert_eq!(
+            serde_json::to_value(dto).unwrap(),
+            serde_json::json!({
+                "sessionId": "session",
+                "status": {
+                    "folderId": "work",
+                    "state": "running",
+                    "source": "xunlei",
+                    "lang": "zh-Hans",
+                    "error": null
+                }
+            })
+        );
     }
 }
 

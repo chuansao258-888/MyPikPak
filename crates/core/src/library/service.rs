@@ -14,6 +14,7 @@ pub struct LibraryService {
     pub(super) store: Arc<dyn LibraryStore>,
     /// SCRX R2: wakes the background subtitle worker on new work.
     pub(super) subtitle_wake: Arc<tokio::sync::Notify>,
+    pub(super) subtitle_events: std::sync::Mutex<Option<super::subtitle::SubtitleEventSink>>,
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
     pub(super) photo_jobs: OnceLock<Arc<super::photos::PhotoJobs>>,
     pub(super) organize_state: super::organize::OrganizeState,
@@ -29,6 +30,7 @@ impl LibraryService {
             writes: Arc::new(tokio::sync::Mutex::new(())),
             import_lock: Default::default(),
             subtitle_wake: Default::default(),
+            subtitle_events: Default::default(),
             tasks: crate::shared::tasks::TaskRegistry::default(),
             photo_jobs: OnceLock::new(),
             organize_state: Default::default(),

@@ -569,7 +569,7 @@ pub fn setup<R: Runtime>(
                 // the old one and starts a fresh one.
                 handle
                     .state::<AppState>()
-                    .reconcile_subtitle_worker(active, account);
+                    .reconcile_subtitle_worker(&handle, active, account);
                 // TRF-U06 (UPL-PR-2): the upload completion slot follows the
                 // session selection; a cleared session empties it.
                 handle

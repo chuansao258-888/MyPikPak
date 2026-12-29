@@ -309,7 +309,7 @@ impl LibraryStore for super::SqliteTransferStore {
         folder: &str,
         error_code: &str,
         now: i64,
-    ) -> Result<(), DomainError> {
+    ) -> Result<Vec<mypikpak_core::library::ports::SubtitleJob>, DomainError> {
         subtitle_jobs::fail_quota(self, account, folder, error_code, now)
     }
     fn subtitle_jobs(

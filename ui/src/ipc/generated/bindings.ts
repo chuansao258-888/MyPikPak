@@ -2612,6 +2612,18 @@ export type LibrarySiteStateDto = {
 	needed: boolean,
 };
 
+export type LibrarySubtitleChangedDto = LibrarySubtitleChangedDto_Serialize | LibrarySubtitleChangedDto_Deserialize;
+
+export type LibrarySubtitleChangedDto_Deserialize = {
+	sessionId: string,
+	status: LibrarySubtitleStatusDto_Deserialize,
+};
+
+export type LibrarySubtitleChangedDto_Serialize = {
+	sessionId: string,
+	status: LibrarySubtitleStatusDto_Serialize,
+};
+
 export type LibrarySubtitleEnqueueInput = {
 	expectedSessionId: string,
 	folderIds: string[],
@@ -2619,11 +2631,6 @@ export type LibrarySubtitleEnqueueInput = {
 
 /**  SCRX R14: the work page's subtitle row reads this per folder. */
 export type LibrarySubtitleStatusDto = LibrarySubtitleStatusDto_Serialize | LibrarySubtitleStatusDto_Deserialize;
-
-export type LibrarySubtitleChangedDto = {
-	sessionId: string,
-	status: LibrarySubtitleStatusDto,
-};
 
 /**  SCRX R14: the work page's subtitle row reads this per folder. */
 export type LibrarySubtitleStatusDto_Deserialize = {

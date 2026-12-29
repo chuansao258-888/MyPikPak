@@ -300,7 +300,7 @@ mod tests {
             _: &str,
             _: &str,
             _: i64,
-        ) -> Result<(), DomainError> {
+        ) -> Result<Vec<SubtitleJob>, DomainError> {
             unimplemented!()
         }
         fn subtitle_jobs(&self, _: &str, _: &[String]) -> Result<Vec<SubtitleJob>, DomainError> {

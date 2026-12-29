@@ -10,7 +10,7 @@ use super::sources::{PickedSubtitle, SubtitleQuery, SubtitleSourcePort};
 use crate::library::write::upload_one::upload_one;
 use mypikpak_domain::error::DomainError;
 use std::sync::Arc;
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, mpsc::UnboundedSender, watch};
 
 const SUBTITLE_EXTENSIONS: [&str; 4] = ["srt", "ass", "ssa", "vtt"];
 
@@ -37,6 +37,7 @@ pub struct SubtitleWorker {
     /// LIB-B38: the library write lock is taken per job, so an organize group
     /// holds it only while that group moves.
     writes: Arc<tokio::sync::Mutex<()>>,
+    events: UnboundedSender<SubtitleJob>,
 }
 
 impl SubtitleWorker {
@@ -49,6 +50,7 @@ impl SubtitleWorker {
         account: String,
         writes: Arc<tokio::sync::Mutex<()>>,
     ) -> Self {
+        let (events, _) = tokio::sync::mpsc::unbounded_channel();
         Self {
             store,
             sources,
@@ -57,7 +59,13 @@ impl SubtitleWorker {
             session,
             account,
             writes,
+            events,
         }
+    }
+
+    pub fn with_events(mut self, events: UnboundedSender<SubtitleJob>) -> Self {
+        self.events = events;
+        self
     }
 
     /// SCRX R2: crash recovery + drain the whole queue. Returns when idle.
@@ -82,6 +90,7 @@ impl SubtitleWorker {
         else {
             return Ok(false);
         };
+        self.emit(job.clone());
         let metadata = match self.store.work_metadata(&self.account, &job.folder_id) {
             Ok(metadata) => metadata,
             Err(DomainError::DriveNotFound) => {
@@ -251,10 +260,12 @@ impl SubtitleWorker {
         let folder = job.folder_id.clone();
         let code = crate::transfers::stable_code(error).to_owned();
         let now = store.now_ms();
-        crate::shared::store_call::store_call(move || {
+        let failed = crate::shared::store_call::store_call(move || {
             store.subtitle_fail_quota(&account, &folder, &code, now)
         })
-        .await
+        .await?;
+        failed.into_iter().for_each(|job| self.emit(job));
+        Ok(())
     }
 
     async fn fail(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError> {
@@ -303,6 +314,7 @@ impl SubtitleWorker {
         let store = Arc::clone(&self.store);
         let account = self.account.clone();
         let folder = folder.to_owned();
+        let folder_for_write = folder.clone();
         let source = source.map(str::to_owned);
         let lang = lang.map(str::to_owned);
         let error_code = error_code.map(str::to_owned);
@@ -310,7 +322,7 @@ impl SubtitleWorker {
         crate::shared::store_call::store_call(move || {
             store.subtitle_set(
                 &account,
-                &folder,
+                &folder_for_write,
                 &SubtitleJobUpdate {
                     state,
                     source: source.as_deref(),
@@ -321,7 +333,26 @@ impl SubtitleWorker {
                 now,
             )
         })
-        .await
+        .await?;
+        let Some(stored) = self.stored(&folder).await? else {
+            return Ok(());
+        };
+        self.emit(stored);
+        Ok(())
+    }
+
+    async fn stored(&self, folder: &str) -> Result<Option<SubtitleJob>, DomainError> {
+        let store = Arc::clone(&self.store);
+        let account = self.account.clone();
+        let folders = vec![folder.to_owned()];
+        let jobs =
+            crate::shared::store_call::store_call(move || store.subtitle_jobs(&account, &folders))
+                .await?;
+        Ok(jobs.into_iter().next())
+    }
+
+    fn emit(&self, job: SubtitleJob) {
+        let _ = self.events.send(job);
     }
 
     /// Desktop entry point: recover, drain, then wait for new work or cancel.
