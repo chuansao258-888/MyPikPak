@@ -25,7 +25,7 @@ import { useThumbnails } from "../../components/useThumbnails";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { formatByteSize } from "../../domain/format";
 import type { DuplicateCategory, DuplicateEntry, DuplicateGroup, DuplicateScope, DuplicatesPort, KeepStrategy } from "../../domain/duplicates";
-import { selectKeepEntries } from "../../domain/keepPolicy";
+import { resolveGroupChoice, toggleCopy, toggleGroupBox, type GroupChoiceState } from "../../domain/keepPolicy";
 import { useDuplicates } from "./hooks/useDuplicates";
 import { useDuplicateCleanup } from "./hooks/useDuplicateCleanup";
 import { GroupCard } from "./components/GroupCard";
@@ -79,31 +79,20 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
 
   const keepPlanByGroup = useMemo(() => new Map(groups.map((group) => {
     const key = duplicateGroupKey(group);
-    const manual = manualKeep[key];
-    const policy = selectKeepEntries(group.entries, strategy, preferredFolder?.id);
-    const validManual = manual?.filter((id) => group.entries.some((entry) => entry.id === id)) ?? [];
-    const keepIds = validManual.length > 0 ? validManual : policy.keepIds;
-    return [key, { keepIds, needsManualChoice: policy.needsManualChoice }] as const;
-  })), [groups, manualKeep, preferredFolder?.id, strategy]);
+    const state: GroupChoiceState = { manualKeep: manualKeep[key], leftOut: skippedGroups.has(key) };
+    return [key, resolveGroupChoice(group.entries, state, strategy, preferredFolder?.id)] as const;
+  })), [groups, manualKeep, preferredFolder?.id, skippedGroups, strategy]);
 
-  const keepByGroup = useMemo(
-    () => new Map([...keepPlanByGroup].map(([key, plan]) => [key, plan.keepIds] as const)),
-    [keepPlanByGroup],
-  );
-  const keepIds = useMemo(() => new Set([...keepByGroup.values()].flat()), [keepByGroup]);
+  const keepIds = useMemo(() => new Set([...keepPlanByGroup.values()].flatMap((plan) => plan.keepIds)), [keepPlanByGroup]);
 
   const deleteIds = useMemo(() => {
     const ids: string[] = [];
     for (const group of groups) {
       const key = duplicateGroupKey(group);
-      if (skippedGroups.has(key)) continue;
-      const keep = keepPlanByGroup.get(key)?.keepIds ?? [];
-      if (!keep.length) continue;
-      const keepSet = new Set(keep);
-      for (const entry of group.entries) if (!keepSet.has(entry.id)) ids.push(entry.id);
+      ids.push(...(keepPlanByGroup.get(key)?.deleteIds ?? []));
     }
     return ids;
-  }, [groups, keepPlanByGroup, skippedGroups]);
+  }, [groups, keepPlanByGroup]);
 
   const deleteIdSet = useMemo(() => new Set(deleteIds), [deleteIds]);
   const deleteBytes = useMemo(
@@ -130,30 +119,35 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   );
   useEffect(() => { if (active) thumbnails.onVisibleEntriesChange(visibleEntries); }, [active, thumbnails.onVisibleEntriesChange, visibleEntries]);
 
-  const handleToggleKeep = (group: DuplicateGroup, entryId: string) => {
-    const key = duplicateGroupKey(group);
-    const currentKeep = keepPlanByGroup.get(key)?.keepIds ?? [];
-    const protectedIds = group.entries.filter((entry) => entry.starred || entry.inCollections > 0).map((entry) => entry.id);
-    const isCurrentlyKept = currentKeep.includes(entryId);
-    if (isCurrentlyKept) {
-      if (currentKeep.length <= 1) return;
-      setManualKeep((prev) => ({ ...prev, [key]: currentKeep.filter((id) => id !== entryId) }));
-      return;
-    }
-    if (group.entries.length === 2) {
-      setManualKeep((prev) => ({ ...prev, [key]: [...new Set([...protectedIds, entryId])] }));
-    } else {
-      setManualKeep((prev) => ({ ...prev, [key]: [...new Set([...currentKeep, entryId])] }));
-    }
+  const groupChoiceState = (key: string): GroupChoiceState => ({
+    manualKeep: manualKeep[key],
+    leftOut: skippedGroups.has(key),
+  });
+  const applyGroupChoice = (key: string, next: GroupChoiceState) => {
+    setManualKeep((prev) => {
+      const updated = { ...prev };
+      if (next.manualKeep?.length) updated[key] = [...next.manualKeep];
+      else delete updated[key];
+      return updated;
+    });
+    setSkippedGroups((current) => {
+      const updated = new Set(current);
+      if (next.leftOut) updated.add(key);
+      else updated.delete(key);
+      return updated;
+    });
   };
 
-  const handleToggleGroup = (key: string, include: boolean) => {
-    setSkippedGroups((current) => {
-      const next = new Set(current);
-      if (include) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const handleToggleKeep = (group: DuplicateGroup, entryId: string) => {
+    const key = duplicateGroupKey(group);
+    const next = toggleCopy(group.entries, groupChoiceState(key), entryId, strategy, preferredFolder?.id);
+    applyGroupChoice(key, next);
+  };
+
+  const handleToggleGroup = (group: DuplicateGroup, checked: boolean) => {
+    const key = duplicateGroupKey(group);
+    const next = toggleGroupBox(group.entries, groupChoiceState(key), checked);
+    applyGroupChoice(key, next);
   };
 
   const groupKeys = useMemo(() => groups.map(duplicateGroupKey), [groups]);
@@ -304,20 +298,19 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
           {visibleGroups.map((group) => {
             const key = duplicateGroupKey(group);
             const plan = keepPlanByGroup.get(key);
-            const choices = plan?.keepIds ?? [];
-            const choiceSet = new Set(choices);
-            const groupDeleteEntries = group.entries.filter((entry) => !choiceSet.has(entry.id));
+            const deleteSet = new Set(plan?.deleteIds ?? []);
+            const groupDeleteEntries = group.entries.filter((entry) => deleteSet.has(entry.id));
             return (
               <GroupCard
                 key={key}
                 group={group}
                 included={!skippedGroups.has(key)}
-                keepId={choices[0] ?? ""}
-                keepIds={choiceSet}
+                deleteIds={deleteSet}
+                boxState={plan?.boxState ?? "unchecked"}
                 thumbnailUrl={coverUrl(group.entries[0]?.id ?? "")}
                 pending={cleanup.pending}
-                onToggleInclude={(checked) => handleToggleGroup(key, checked)}
-                onKeep={(id) => handleToggleKeep(group, id)}
+                onToggleInclude={(checked) => handleToggleGroup(group, checked)}
+                onToggleCopy={(id) => handleToggleKeep(group, id)}
                 onCleanGroup={() => {
                   setPendingSingleGroup({
                     ids: groupDeleteEntries.map((entry) => entry.id),

@@ -62,11 +62,37 @@ describe("duplicate finder UI", () => {
   });
   it("dup_05_empty_state", async () => { renderView(port({ find: vi.fn(async () => result([])) })); expect(await screen.findByText("没有找到重复文件")).toBeVisible(); });
   it("dup_06_manual_choice_survives_strategy_change", async () => {
-    renderView(port({ find: vi.fn(async () => result([group([entry("a"), entry("b")])])) })); const rows = await screen.findAllByRole("button", { name: "保留这一份" });
-    fireEvent.click(rows[1]!);
+    renderView(port({ find: vi.fn(async () => result([group([entry("a"), entry("b")])])) }));
+    const boxes = await screen.findAllByRole("checkbox", { name: /^移到回收站：/ });
+    fireEvent.click(boxes[0]!);
     fireEvent.click(screen.getByRole("combobox", { name: "保留策略" }));
     fireEvent.click(await screen.findByRole("option", { name: "最近上传" }));
-    expect(rows[1]).toHaveAttribute("aria-pressed", "true"); expect(screen.getByText(/已标记 1 个/)).toBeVisible();
+    expect(boxes[0]).toBeChecked();
+    expect(boxes[1]).not.toBeChecked();
+    expect(screen.getByText(/已标记 1 个/)).toBeVisible();
+  });
+  it("dup_10_view_group_box_and_left_out_rows", async () => {
+    const entries = [entry("a"), entry("b"), entry("c"), entry("d")];
+    renderView(port({ find: vi.fn(async () => result([group(entries)])) }));
+    const groupBox = await screen.findByRole("checkbox", { name: "参与清理" });
+    const rows = screen.getAllByRole("checkbox", { name: /^移到回收站：/ });
+    const cleanGroup = screen.getByRole("button", { name: "仅清理此组" });
+
+    expect(groupBox).toBeChecked();
+    expect(rows.map((box) => (box as HTMLInputElement).checked)).toEqual([false, true, true, true]);
+    expect(cleanGroup).toBeEnabled();
+
+    fireEvent.click(rows[1]!);
+    expect(groupBox).toBePartiallyChecked();
+    expect((groupBox as HTMLInputElement).indeterminate).toBe(true);
+
+    fireEvent.click(groupBox);
+    await waitFor(() => expect(groupBox).toBeChecked());
+    fireEvent.click(groupBox);
+    await waitFor(() => expect(groupBox).not.toBeChecked());
+    expect(rows.every((box) => !(box as HTMLInputElement).checked)).toBe(true);
+    expect(screen.getAllByText("保留")).toHaveLength(4);
+    expect(cleanGroup).toBeDisabled();
   });
   it("dup_07_reverify_drops_changed_items", async () => {
     const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({ entryId, exists: true, trashed: false, unverified: false, contentHash: entryId === "remove" ? "changed" : "hash", sizeBytes: 2_000_000 }))) });

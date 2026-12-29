@@ -5,6 +5,8 @@
   min-width: 0;
   box-sizing: border-box;
   color: var(--color-ink-primary);
+  container-name: duplicates-page;
+  container-type: inline-size;
 }
 
 /* Room for the bar with 移到回收站 under the last group. Without groups there is no bar, and the
@@ -204,7 +206,7 @@
 
 .mp-duplicate-row {
   display: grid;
-  grid-template-columns: 88px minmax(160px, 1.5fr) minmax(120px, 1.2fr) 96px auto;
+  grid-template-columns: 28px 80px minmax(160px, 1.5fr) minmax(120px, 1.2fr) 96px auto;
   align-items: center;
   gap: var(--space-12);
   min-height: 46px;
@@ -222,26 +224,33 @@
   background: var(--surface-card-hover-bg);
 }
 
-.mp-duplicate-keep {
+.mp-duplicate-check {
+  display: flex;
+  align-items: center;
+}
+
+.mp-duplicate-status {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+  justify-self: start;
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-meta);
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: default;
 }
 
-.mp-duplicate-keep.is-keep {
+.mp-duplicate-status.is-keep {
+  background: var(--color-success-tint);
   color: var(--color-success);
 }
 
-.mp-duplicate-keep.is-trash {
+.mp-duplicate-status.is-trash {
+  background: var(--color-danger-tint);
   color: var(--color-danger-text);
-}
-
-.mp-duplicate-keep:disabled {
-  cursor: default;
 }
 
 .mp-duplicate-name-cell {
@@ -334,22 +343,28 @@
   .mp-duplicates-page:has(.mp-duplicates-list) {
     padding-bottom: var(--space-120);
   }
+}
+
+@container duplicates-page (max-width: 900px) {
   .mp-duplicate-row {
-    grid-template-columns: 88px minmax(0, 1fr) auto;
+    grid-template-columns: 28px 80px minmax(0, 1fr) auto;
     row-gap: var(--space-2);
   }
-  .mp-duplicate-keep {
+  .mp-duplicate-check {
     grid-column: 1;
     grid-row: 1 / span 2;
+  }
+  .mp-duplicate-status {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     align-self: center;
-    justify-self: start;
   }
   .mp-duplicate-name-cell {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
   }
   .mp-duplicate-meta {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 2;
     display: flex;
     align-items: center;
@@ -372,7 +387,7 @@
   }
   .mp-duplicate-open,
   .mp-duplicate-open-placeholder {
-    grid-column: 3;
+    grid-column: 4;
     grid-row: 1 / span 2;
     align-self: center;
     justify-self: end;

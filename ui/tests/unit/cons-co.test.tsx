@@ -59,7 +59,7 @@ it("CON-A-2 duplicates page and collection action share the 移到回收站 verb
   expect(zhCN.collections.moveToTrashAction).toBe("移到回收站");
   expect(zhCN.duplicates.moveToTrash).toBe("移到回收站");
   expect(zhCN.duplicates.cleanupTitle(1)).toBe("将 1 个重复文件移到回收站？");
-  expect(zhCN.duplicates.trashBadge).toBe("移到回收站");
+  expect(zhCN.duplicates.trashLabel).toBe("移到回收站");
   expect(zhCN.duplicates.trashingProgress(1, 2)).toContain("移到回收站");
   expect(zhCN.duplicates.cleanupNotice(1, 0, 0)).toContain("已移到回收站");
   const trash = vi.fn().mockResolvedValue([]);

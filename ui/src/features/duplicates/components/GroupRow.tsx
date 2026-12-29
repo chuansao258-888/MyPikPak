@@ -1,4 +1,4 @@
-import { ActionButton, Icon, IconButton } from "../../../components";
+import { Checkbox, Icon, IconButton } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { formatDetailTime } from "../../../domain/format";
 import type { DuplicateEntry } from "../../../domain/duplicates";
@@ -8,28 +8,31 @@ const t = zhCN.duplicates;
 
 export function GroupRow({
   entry,
-  keep,
-  canToggleOff,
-  onKeep,
+  checked,
+  pending,
+  onToggle,
   onOpenFolder,
 }: {
   entry: DuplicateEntry;
-  keep: boolean;
-  canToggleOff: boolean;
-  onKeep: () => void;
+  checked: boolean;
+  pending?: boolean;
+  onToggle: () => void;
   onOpenFolder?: (entry: DuplicateEntry) => void;
 }) {
   return (
-    <div className={`mp-duplicate-row${keep ? " is-keep" : " is-trash"}`}>
-      <ActionButton intent="link"
-        className={`mp-duplicate-keep${keep ? " is-keep" : " is-trash"}`}
-        aria-label={t.keepThisOne}
-        aria-pressed={keep}
-        disabled={keep && !canToggleOff}
-        onClick={onKeep}
-      >
-        {keep ? t.keepBadge : t.trashBadge}
-      </ActionButton>
+    <div className={`mp-duplicate-row${checked ? " is-trash" : " is-keep"}`}>
+      <div className="mp-duplicate-check">
+        <Checkbox
+          checked={checked}
+          onChange={onToggle}
+          disabled={pending}
+          label={t.moveToTrashFileLabel(entry.name)}
+          hideLabel
+        />
+      </div>
+      <span className={`mp-duplicate-status${checked ? " is-trash" : " is-keep"}`}>
+        {checked ? t.trashLabel : t.keepLabel}
+      </span>
       <div className="mp-duplicate-name-cell">
         <Truncate as="span" className="mp-duplicate-name" text={entry.name} />
         {entry.starred || entry.inCollections > 0 ? (

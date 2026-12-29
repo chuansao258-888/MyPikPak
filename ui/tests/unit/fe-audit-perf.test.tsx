@@ -194,7 +194,7 @@ describe("FE-PERF-05 duplicates rendering", () => {
     thumbnailMocks.onVisibleEntriesChange.mockClear();
 
     await act(async () => {
-      fireEvent.click(screen.getAllByRole("button", { name: "保留这一份" })[1]!);
+      fireEvent.click(screen.getAllByRole("checkbox", { name: /^移到回收站：/ })[0]!);
     });
     expect(thumbnailMocks.onVisibleEntriesChange).not.toHaveBeenCalled();
   });
