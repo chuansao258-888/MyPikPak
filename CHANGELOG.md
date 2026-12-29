@@ -35,6 +35,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - A look-up that was written no longer reports "Operation failed, please try again".
 - A picture no longer flashes when the original has loaded.
 - The window no longer freezes while it searches for duplicates, and the search can be stopped at any time.
+- When files and folders are uploaded together, the notice counts the folders too.
 - With a transparent look, "View folder" and "Undo" in the notice at the bottom stay blue instead of taking the colour of the text.
 - The sidebar and the top bar no longer have a harsh white line at their edge over a dark wallpaper with a transparent look.
 - The first press on the floating ball, 设置, 上传 or 加入片单 opens its window at once instead of after a pause with a flash. The library no longer starts with an empty page the first time.

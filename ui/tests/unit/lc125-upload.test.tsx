@@ -309,6 +309,39 @@ describe("LC-125 R1 upload steps aside", () => {
     expect(enqueueUpload.mock.calls[1]?.[0].sourceGrantIds).toEqual(["g2"]);
   });
 
+  it("counts_the_folders_next_to_the_files_in_the_notice", async () => {
+    const enqueueUpload = vi.fn().mockResolvedValue({
+      requestId: "r1",
+      acceptedCount: 1,
+      rejectedCount: 0,
+      expandedFileCount: 521,
+      emptyDirectoryCount: 0,
+      items: [],
+      folders: [{
+        jobId: "j1", position: 1, name: "套图", targetFolderId: null, targetLabel: "云盘", state: "running", reason: null,
+        filesTotal: 520, bytesTotal: 2048, filesDone: 0, bytesDone: 0, filesFailed: 0, filesSkipped: 0,
+        sending: false, speedBps: 0, createdAtMs: 1, completedAtMs: null,
+      }],
+    });
+    const publishFeedback = vi.fn().mockReturnValue(1);
+    const uploadPort: UploadPort = { pickUploadSources: vi.fn(), enqueueUpload } as unknown as UploadPort;
+    let api!: ReturnType<typeof useUploadFlow>;
+    render(
+      <FeedbackProvider>
+        <Harness uploadPort={uploadPort} drivePort={makeDrivePort()} publishFeedback={publishFeedback} onApi={(next) => { api = next; }} />
+      </FeedbackProvider>,
+    );
+    act(() => {
+      api.setUploadDraft({
+        sessionId: "s1",
+        target: { id: null, name: zhCN.uploads.root },
+        candidates: [candidate("g1", "报告.bin"), { ...candidate("g2", "套图"), kind: "directory", fileCount: 520 }],
+      });
+    });
+    fireEvent.click(document.querySelector<HTMLButtonElement>("[data-dialog-confirm]")!);
+    await waitFor(() => expect(publishFeedback.mock.calls.map(([message]) => message)).toContain(zhCN.uploads.acceptedAnnouncement(2)));
+  });
+
   it("lc125_upload_page_changed_meanwhile", async () => {
     const enqueueDef = deferred<UploadAdmission>();
     const enqueueUpload = vi.fn().mockReturnValue(enqueueDef.promise);

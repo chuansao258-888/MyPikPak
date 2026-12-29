@@ -335,7 +335,7 @@ export function useUploadFlow({
         .map((item) => parseUploadFolderJob(item))
         .filter((job): job is UploadFolderJob => job !== null);
       if (folders.length > 0) onFoldersEnqueued?.(folders);
-      const acceptedTotal = result.acceptedCount > 0 ? result.acceptedCount : folders.length;
+      const acceptedTotal = result.acceptedCount + folders.length;
       if (acceptedTotal > 0 && result.rejectedCount === 0) {
         runningRecordsRef.current.delete(record.key);
         const message = zhCN.uploads.acceptedAnnouncement(acceptedTotal);
