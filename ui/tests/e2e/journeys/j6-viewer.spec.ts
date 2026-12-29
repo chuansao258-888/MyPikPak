@@ -72,35 +72,37 @@ for (const vp of VIEWPORTS) {
     await expect(page.getByText("1 / 16")).toBeVisible();
   });
 
-  test(`VWR-B04: image cross-fade lasts 120 ms (${vp.width}x${vp.height})`, async ({ page }) => {
+  test(`VWR-B04b: the original enters in 120 ms over the small picture, the stage never shines through (${vp.width}x${vp.height})`, async ({ page }) => {
     await page.setViewportSize(vp);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // The entrance class lives only while the preview fades out (120 ms), so the styles are
-    // read in the page at the moment each image is inserted, not by a later round trip.
+    // Every frame counts, so the page itself records them: one of the two pictures is opaque in each.
     await page.addInitScript(() => {
-      const seen: Record<string, Record<string, string>> = {};
-      (window as unknown as { viewerImages: typeof seen }).viewerImages = seen;
-      new MutationObserver(() => {
-        for (const image of document.querySelectorAll("img.mp-viewer-image")) {
-          const kind = image.classList.contains("mp-viewer-image--preview") ? "preview" : "original";
-          const style = getComputedStyle(image);
-          seen[kind] ??= {
-            transitionProperty: style.transitionProperty, transitionDuration: style.transitionDuration,
-            animationName: style.animationName, animationDuration: style.animationDuration,
-          };
+      const record = { covered: [] as boolean[], entranceName: "", entranceDuration: "" };
+      (window as unknown as { viewerFrames: typeof record }).viewerFrames = record;
+      const frame = () => {
+        const images = [...document.querySelectorAll<HTMLImageElement>("img.mp-viewer-image")];
+        if (images.length > 0 || record.covered.length > 0) {
+          record.covered.push(images.some((image) => image.complete && getComputedStyle(image).opacity === "1"));
         }
-      }).observe(document, { childList: true, subtree: true });
+        const entering = document.querySelector("img.mp-viewer-image--entering");
+        if (entering) {
+          record.entranceName = getComputedStyle(entering).animationName;
+          record.entranceDuration = getComputedStyle(entering).animationDuration;
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
     });
     await page.goto("/?scenario=viewer-image-ok&imageDelayMs=350&chrome=hidden&delayMs=0");
     await expect(page.locator("img.mp-viewer-image:not(.mp-viewer-image--preview)")).toBeAttached();
-    const images = await page.evaluate(() =>
-      (window as unknown as { viewerImages: Record<string, Record<string, string>> }).viewerImages);
-    expect(images.preview?.transitionProperty).toBe("opacity");
-    expect(images.preview?.transitionDuration).toBe("0.12s");
-    expect(images.original?.animationName).toBe("mp-viewer-image-fade-in");
-    expect(images.original?.animationDuration).toBe("0.12s");
-    // The preview is gone once the cross-fade is over.
+    // The small picture is gone once the entrance is over.
     await expect(page.locator("img.mp-viewer-image--preview")).toHaveCount(0);
+    const frames = await page.evaluate(() =>
+      (window as unknown as { viewerFrames: { covered: boolean[]; entranceName: string; entranceDuration: string } }).viewerFrames);
+    expect(frames.entranceName).toBe("mp-viewer-image-fade-in");
+    expect(frames.entranceDuration).toBe("0.12s");
+    expect(frames.covered.length).toBeGreaterThan(5);
+    expect(frames.covered.slice(frames.covered.indexOf(true))).not.toContain(false);
   });
 
   test(`VWR-B05: unsupported format shows card with 下载 but not 用默认应用打开 (${vp.width}x${vp.height})`, async ({ page }) => {

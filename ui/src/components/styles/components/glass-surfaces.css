@@ -9,10 +9,11 @@
   backdrop-filter: var(--surface-elevated-filter);
 }
 
-/* features/duplicates/duplicates.css (.mp-duplicate-card) */
-.mp-duplicate-card {
-  -webkit-backdrop-filter: var(--surface-backdrop-filter);
-  backdrop-filter: var(--surface-backdrop-filter);
+/* LC-111: a scroller is masked once it has moved, and Chromium then blurs nothing behind a glass
+   inside it. So nothing in a scroller has a blur, or its look changes with the first pixel. */
+:is(.mp-content-scroll, .mp-library-panel, .mp-collections-scroll) .mp-icon-button:is(.mp-icon-button--glass, .mp-glass) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* features/collections/collections-works.css (.mp-content-panel) */

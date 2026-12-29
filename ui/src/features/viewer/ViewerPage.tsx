@@ -43,6 +43,7 @@ export function ViewerPage({
     loadErrorCode,
     image,
     thumbPreviewUrl,
+    dropThumbPreview,
     boundary,
     recovered,
     keepLongEdge,
@@ -65,6 +66,8 @@ export function ViewerPage({
   const [dragging, setDragging] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [chromeHidden, setChromeHidden] = useState(false);
+  /** VWR-B04b: the original that has loaded in the page and may cover the small picture. */
+  const [loadedImageUrl, setLoadedImageUrl] = useState<string | null>(null);
   const [thumbnailSize, setThumbnailSize] = useState<{ url: string; width: number; height: number } | null>(null);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const moreBtnRef = useRef<HTMLButtonElement>(null);
@@ -271,12 +274,11 @@ export function ViewerPage({
         ...(reducedMotion ? { animation: "none" } : {}),
       }
     : undefined;
-  const previewStyle: CSSProperties | undefined = placeholderSize || reducedMotion
-    ? {
-        ...(placeholderSize ? { width: placeholderSize.width, height: placeholderSize.height } : {}),
-        ...(reducedMotion ? { transition: "none" } : {}),
-      }
+  const previewStyle: CSSProperties | undefined = placeholderSize
+    ? { width: placeholderSize.width, height: placeholderSize.height }
     : undefined;
+  // VWR-B04b: the small picture stays opaque under the original, so the dark stage never shines through.
+  const entranceClass = !thumbPreviewUrl ? "" : loadedImageUrl === image?.blobUrl ? " mp-viewer-image--entering" : " mp-viewer-image--waiting";
 
   return (
     <main className="mp-viewer-root mp-image-viewer-root" aria-label={zhCN.viewer.regionLabel} onPointerMove={revealChrome}>
@@ -323,13 +325,14 @@ export function ViewerPage({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onAnimationEnd={(event) => { if (event.animationName === "mp-viewer-image-fade-in") dropThumbPreview(); }}
         >
           {thumbPreviewUrl ? (
             <Thumb
               src={thumbPreviewUrl}
               alt={hasReadyImage ? "" : displayName}
               ariaHidden={hasReadyImage}
-              imgClassName={`mp-viewer-image mp-viewer-image--preview${hasReadyImage ? " mp-viewer-image--preview-fading" : ""}`}
+              imgClassName="mp-viewer-image mp-viewer-image--preview"
               draggable={false}
               fade={false}
               loading="eager"
@@ -341,11 +344,16 @@ export function ViewerPage({
             <Thumb
               src={image.blobUrl}
               alt={displayName}
-              imgClassName={`mp-viewer-image${thumbPreviewUrl ? " mp-viewer-image--entering" : ""}`}
+              imgClassName={`mp-viewer-image${entranceClass}`}
               style={{ ...imageStyle, opacity: undefined }}
               draggable={false}
               fade={false}
               loading="eager"
+              decoding="sync"
+              onLoad={() => {
+                setLoadedImageUrl(image.blobUrl);
+                if (reducedMotion) dropThumbPreview();
+              }}
             />
           ) : null}
         </div>

@@ -513,7 +513,7 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     expect(port.readImage).toHaveBeenCalledTimes(2);
   });
 
-  it("PERF-F08 / I1-a: shows large thumbnail in fitted box while full image loads, then 120ms cross-fade", async () => {
+  it("PERF-F08 / I1-a: shows large thumbnail in fitted box while full image loads, and keeps it until the original covers it (VWR-B04b)", async () => {
     let resolveFull!: (v: { blobUrl: string; width: number; height: number }) => void;
     const readThumbnail = vi.fn<PlaybackPort["readThumbnail"]>(async ({ entryId }) => ({
       blobUrl: `blob:preview-${entryId}`,
@@ -538,13 +538,24 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
 
     resolveFull({ blobUrl: "blob:full-e-2", width: 2000, height: 1500 });
     await waitFor(() => expect(screen.getByText("2000 × 1500")).toBeInTheDocument());
-    expect(document.querySelector("img.mp-viewer-image--preview-fading")).not.toBeNull();
-    expect(document.querySelector("img.mp-viewer-image--entering")?.getAttribute("src")).toBe("blob:full-e-2");
+    // Not loaded in the page yet: the original waits and the small picture is untouched.
+    const original = document.querySelector<HTMLImageElement>("img.mp-viewer-image--waiting")!;
+    expect(original.getAttribute("src")).toBe("blob:full-e-2");
+    expect(document.querySelector("img.mp-viewer-image--entering")).toBeNull();
+    expect(document.querySelector("img.mp-viewer-image--preview")).not.toBeNull();
 
-    await waitFor(() => {
-      expect(document.querySelector("img.mp-viewer-image--preview")).toBeNull();
-      expect(releasedUrls).toContain("blob:preview-e-2");
-    });
+    // Loaded: it enters over the small picture, which stays until the entrance has ended.
+    fireEvent.load(original);
+    expect(document.querySelector("img.mp-viewer-image--entering")).toBe(original);
+    expect(document.querySelector("img.mp-viewer-image--preview")).not.toBeNull();
+    expect(releasedUrls).not.toContain("blob:preview-e-2");
+
+    // jsdom has no AnimationEvent, and React then listens for the prefixed name.
+    const ended = new Event("AnimationEvent" in window ? "animationend" : "webkitAnimationEnd", { bubbles: true });
+    Object.defineProperty(ended, "animationName", { value: "mp-viewer-image-fade-in" });
+    fireEvent(original, ended);
+    expect(document.querySelector("img.mp-viewer-image--preview")).toBeNull();
+    expect(releasedUrls).toContain("blob:preview-e-2");
   });
 
   it("I1-a: skips cross-fade under prefers-reduced-motion: reduce", async () => {
@@ -576,6 +587,8 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
 
       resolveFull({ blobUrl: "blob:full-e-2", width: 2000, height: 1500 });
       await waitFor(() => expect(screen.getByText("2000 × 1500")).toBeInTheDocument());
+      expect(document.querySelector("img.mp-viewer-image--preview")).not.toBeNull();
+      fireEvent.load(document.querySelector("img.mp-viewer-image--waiting")!);
       expect(document.querySelector("img.mp-viewer-image--preview")).toBeNull();
       expect(document.querySelector("img.mp-viewer-image--entering")).toBeNull();
       expect(releasedUrls).toContain("blob:preview-e-2");

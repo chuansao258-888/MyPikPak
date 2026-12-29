@@ -30,7 +30,6 @@ export interface UseViewerSessionOptions {
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
 }
 
-const CROSS_FADE_MS = 120;
 
 interface PrefetchInFlight {
   promise: Promise<PlaybackImageResult>;
@@ -78,7 +77,6 @@ export function useViewerSession({
   const staleResyncAttemptedRef = useRef(false);
   const currentImageUrlRef = useRef<string | null>(null);
   const thumbPreviewUrlRef = useRef<string | null>(null);
-  const thumbFadeTimerRef = useRef<number | null>(null);
   const fittedImageUrlRef = useRef<string | null>(null);
   const openedRef = useRef(opened);
   openedRef.current = opened;
@@ -118,10 +116,6 @@ export function useViewerSession({
   }, []);
 
   const revokeThumbPreview = useCallback(() => {
-    if (thumbFadeTimerRef.current !== null) {
-      window.clearTimeout(thumbFadeTimerRef.current);
-      thumbFadeTimerRef.current = null;
-    }
     const url = thumbPreviewUrlRef.current;
     if (url) {
       thumbPreviewUrlRef.current = null;
@@ -245,20 +239,6 @@ export function useViewerSession({
         setImage(result);
         setLoadStatus("ready");
         if (markRecovery) setRecovered(true);
-        if (thumbPreviewUrlRef.current) {
-          const reducedMotion =
-            typeof window !== "undefined" &&
-            typeof window.matchMedia === "function" &&
-            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          if (reducedMotion) {
-            revokeThumbPreview();
-          } else {
-            thumbFadeTimerRef.current = window.setTimeout(() => {
-              thumbFadeTimerRef.current = null;
-              revokeThumbPreview();
-            }, CROSS_FADE_MS);
-          }
-        }
       } catch (err) {
         const isCurrent = mountedRef.current && activeSessionIdRef.current === reqSessionId &&
           isSamePlaybackKey(activeKeyRef.current, key) && imageSeqRef.current === seq;
@@ -390,6 +370,8 @@ export function useViewerSession({
     loadErrorCode,
     image,
     thumbPreviewUrl,
+    /** VWR-B04b: the page calls it once the original covers the small picture. */
+    dropThumbPreview: revokeThumbPreview,
     boundary,
     recovered,
     keepLongEdge,

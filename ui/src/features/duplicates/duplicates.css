@@ -96,7 +96,8 @@
   width: 100%;
 }
 
-/* W4 (UIF-R31): the backdrop-filter pair lives in components/styles/components/glass-surfaces.css. */
+/* LC-111: no blur of its own. The scroller is masked once it has moved, and Chromium then blurs
+   nothing behind a glass inside it, so the cards changed their look with the first pixel. */
 .mp-duplicate-card {
   box-sizing: border-box;
   border: var(--surface-border-width) solid var(--surface-border-color);

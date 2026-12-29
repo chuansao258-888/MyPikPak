@@ -156,12 +156,10 @@
   max-height: 100%;
   object-fit: contain;
   transform: translate(-50%, -50%);
-  opacity: 1;
-  /* VWR-B04 requires an exact 120 ms cross-fade and image entrance. */
-  transition: opacity var(--motion-duration-fade-in) var(--motion-ease-standard);
 }
 
-.mp-viewer-image--preview-fading {
+/* VWR-B04b: the original enters in 120 ms over the opaque small picture, and only once it has loaded. */
+.mp-viewer-image--waiting {
   opacity: 0;
 }
 
