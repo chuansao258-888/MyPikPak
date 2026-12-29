@@ -205,6 +205,7 @@ impl Runner<'_> {
                 .to_owned()
         };
         m.landscape.clone_from(&m.fanart);
+        self.add_missing_actor_photos(&mut m).await?;
         let mut actors = None;
         let mut thumbs = BTreeMap::new();
         for (actor, url) in std::mem::take(&mut m.actor_thumbs) {

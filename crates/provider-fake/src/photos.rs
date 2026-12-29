@@ -82,8 +82,8 @@ impl PhotoSources for FakePhotoSources {
         })
     }
 
-    fn dmm_photos<'a>(&'a self, _: &'a str) -> LibraryFuture<'a, Vec<PhotoActor>> {
-        Box::pin(async { Ok(Vec::new()) })
+    fn dmm_photo_of<'a>(&'a self, _: &'a str) -> LibraryFuture<'a, Option<PhotoActor>> {
+        Box::pin(async { Ok(None) })
     }
 
     // reuse-ignore: APH fake photo fetch for the dev harness

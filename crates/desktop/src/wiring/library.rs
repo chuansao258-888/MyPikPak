@@ -1086,6 +1086,31 @@ mod tests {
     }
 
     fn answer_of_the_sites(request: &HttpRequest) -> HttpResponse {
+        if request.url == "https://api.video.dmm.co.jp/graphql" {
+            let input = request.json.as_ref().unwrap();
+            let data = if input.pointer("/variables/queryWord").is_some() {
+                serde_json::json!({
+                    "data": {
+                        "legacySearchPPV": {
+                            "result": {"contents": [{"id": "work00001"}]}
+                        }
+                    }
+                })
+            } else {
+                serde_json::json!({
+                    "data": {
+                        "a0": {
+                            "id": "work00001",
+                            "actresses": [{
+                                "name": "OtherActorName",
+                                "imageUrl": "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/other.jpg"
+                            }]
+                        }
+                    }
+                })
+            };
+            return page(200, &data.to_string(), None);
+        }
         if request.url.starts_with("https://javdb.com/search") {
             return page(
                 200,
@@ -1110,10 +1135,10 @@ mod tests {
         page(503, "UniqueActorName UNIQ-001", None)
     }
 
-    /// F-08 / APH-R8: one run over every way a request of it is logged.
+    /// F-08 / APH-R8 / LC-98 R3: every request of a run stays out of its log lines.
     #[cfg(any(debug_assertions, feature = "dev-fake"))]
     #[test]
-    fn aph_r8_a_photo_run_logs_no_name_code_or_address() {
+    fn lc98_no_name_in_the_log() {
         #[cfg(any(debug_assertions, feature = "dev-fake"))]
         use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
 
@@ -1172,15 +1197,17 @@ mod tests {
         assert_eq!((last.state, last.total), (ActorPhotoRunState::Done, 1));
         assert_eq!(http.sent_to("javdb.com"), 2);
         assert_eq!(http.sent_to("c0.jdbstatic.com"), 1);
-        assert_eq!(http.sent_to("api.video.dmm.co.jp"), 1);
+        assert_eq!(http.sent_to("api.video.dmm.co.jp"), 2);
         let requests = lines.iter().filter(|(_, _, line)| line.contains("status="));
-        assert_eq!(requests.count(), 4, "every request is logged: {lines:?}");
+        assert_eq!(requests.count(), 5, "every request is logged: {lines:?}");
         for secret in [
             "uniqueactorname",
             "uniq-001",
             "uniq00001",
+            "work00001",
             "uqwrk1",
             "uqact1",
+            "other.jpg",
             "https://",
             "jdbstatic",
             "avatars",

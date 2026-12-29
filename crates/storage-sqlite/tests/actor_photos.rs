@@ -40,6 +40,8 @@ fn aph_r3_missing_predicate_matrix_and_save_rules() {
     store
         .save_actor_photo("a", "has_ok", "ok", 50, 1, Some(&[1, 2, 3]))
         .unwrap();
+    assert!(!store.has_actor_photo("a", "fresh").unwrap());
+    assert!(store.has_actor_photo("a", "has_ok").unwrap());
     // A late `none` never replaces an `ok` row.
     store
         .save_actor_photo("a", "has_ok", "none", 500, 1, None)

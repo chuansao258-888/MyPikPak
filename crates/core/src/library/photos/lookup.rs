@@ -1,12 +1,13 @@
-//! APH-R4: the photo of one actor, code by code, from DMM first for censored works, then JavDB.
+//! LC-98 R1: the photo of one actor from DMM by name, then JavDB by code.
 
 use super::{
     ActorPhotoRunState,
     job::{PhotoRun, stopped},
+    name_matches,
     sources::{Source, SourceState},
 };
 use crate::library::{
-    CodeKind, fold_facet_query,
+    CodeKind,
     ports::{LibraryFuture, PhotoActor},
 };
 use mypikpak_domain::error::DomainError;
@@ -23,7 +24,7 @@ pub(super) enum Answer<T> {
     Unknown,
 }
 
-/// The actors one source names for one code.
+/// The actors one source names in one answer.
 #[derive(Clone, Default)]
 struct Named {
     actors: Vec<PhotoActor>,
@@ -40,27 +41,6 @@ impl Named {
     }
 }
 
-fn folded_variants(name: &str) -> Vec<String> {
-    let mut out = vec![fold_facet_query(name)];
-    if let Some(cut) = name.find(['（', '(']) {
-        let prefix = name[..cut].trim();
-        if !prefix.is_empty() {
-            let folded = fold_facet_query(prefix);
-            if !out.contains(&folded) {
-                out.push(folded);
-            }
-        }
-    }
-    out
-}
-
-fn name_matches(actor: &str, source: &str) -> bool {
-    let left = folded_variants(actor);
-    let right = folded_variants(source);
-    left.iter()
-        .any(|one| right.iter().any(|other| one == other))
-}
-
 fn matching_actor<'a>(actor: &str, actors: &'a [PhotoActor]) -> Option<&'a PhotoActor> {
     actors
         .iter()
@@ -69,8 +49,8 @@ fn matching_actor<'a>(actor: &str, actors: &'a [PhotoActor]) -> Option<&'a Photo
 
 type Step<T> = Result<T, ActorPhotoRunState>;
 
-/// The requests of one run. Each source is asked once per code, and a picture
-/// address that brought no picture is not asked again; `Err` ends the run.
+/// The requests of one run: DMM once per performer, JavDB once per code, and
+/// a picture address without a picture is not asked again; `Err` ends the run.
 pub(super) struct Lookup<'a> {
     run: &'a PhotoRun,
     cancel: watch::Receiver<bool>,
@@ -103,7 +83,11 @@ impl<'a> Lookup<'a> {
         actor: &str,
         codes: &[(String, CodeKind)],
     ) -> Step<Answer<Vec<u8>>> {
-        let mut answer = Answer::Nothing;
+        let dmm = self.dmm_actor(actor).await?.photo_of(actor);
+        let mut answer = self.picture(Source::DmmPictures, dmm).await?;
+        if matches!(answer, Answer::Found(_)) {
+            return Ok(answer);
+        }
         for (code, kind) in codes {
             match self.code(actor, code, *kind).await? {
                 Answer::Found(photo) => return Ok(Answer::Found(photo)),
@@ -114,26 +98,11 @@ impl<'a> Lookup<'a> {
         Ok(answer)
     }
 
-    // reuse-ignore: asks the sources for one code (APH-R4); WorkPhotos is the answer type of its port
-    /// One code: a censored work asks DMM first, then JavDB if needed.
+    // reuse-ignore: asks JavDB for one code (LC-98 R1); WorkPhotos is the answer type of its port
+    /// One code after the performer's DMM answer did not bring a photo.
     async fn code(&mut self, actor: &str, code: &str, kind: CodeKind) -> Step<Answer<Vec<u8>>> {
-        let dmm = if kind == CodeKind::Censored {
-            let photo = self.dmm_actors(code).await?.photo_of(actor);
-            let answer = self.picture(Source::DmmPictures, photo).await?;
-            if matches!(answer, Answer::Found(_)) {
-                return Ok(answer);
-            }
-            answer
-        } else {
-            Answer::Nothing
-        };
         let photo = self.javdb_actors(code, kind).await?.photo_of(actor);
-        let javdb = self.picture(Source::JavDbPictures, photo).await?;
-        Ok(match (dmm, javdb) {
-            (_, Answer::Found(photo)) => Answer::Found(photo),
-            (Answer::Unknown, _) | (_, Answer::Unknown) => Answer::Unknown,
-            _ => Answer::Nothing,
-        })
+        self.picture(Source::JavDbPictures, photo).await
     }
 
     // reuse-ignore: asks JavDB through PhotoSources once per code; WorkPhotos is the answer type of that port
@@ -160,16 +129,32 @@ impl<'a> Lookup<'a> {
         self.go_on(named)
     }
 
-    async fn dmm_actors(&mut self, code: &str) -> Step<Named> {
-        if let Some(known) = self.dmm.get(code) {
+    async fn dmm_actor(&mut self, actor: &str) -> Step<Named> {
+        if let Some(known) = self.dmm.get(actor) {
             return Ok(known.clone());
         }
         if self.sources.dmm_down() {
             return Ok(Named::default());
         }
-        let answer = self.ask(self.run.sources.dmm_photos(code)).await?;
-        let named = self.named(Source::Dmm, answer);
-        self.dmm.insert(code.to_owned(), named.clone());
+        let answer = self.ask(self.run.sources.dmm_photo_of(actor)).await?;
+        let named = match answer {
+            Ok(photo) => {
+                self.sources.answered(Source::Dmm);
+                Named {
+                    actors: photo.into_iter().collect(),
+                    answered: true,
+                }
+            }
+            Err(DomainError::InvalidInput) => Named {
+                actors: Vec::new(),
+                answered: true,
+            },
+            Err(error) => {
+                self.sources.failed(Source::Dmm, error);
+                Named::default()
+            }
+        };
+        self.dmm.insert(actor.to_owned(), named.clone());
         self.go_on(named)
     }
 
@@ -246,7 +231,7 @@ impl<'a> Lookup<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::library::photos::name_matches;
 
     #[test]
     fn aph_r4_names_match_folded_or_parenthesis_prefix_either_side() {

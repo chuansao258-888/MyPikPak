@@ -118,17 +118,18 @@ pub struct WorkPhotos {
 /// APH-R4/R5: public-site actor photo lookup and fetch. Core gains no scrape
 /// dependency; the host wires the scrape implementation.
 ///
-/// `InvalidInput` for a code: the source has no search for such a code and was
-/// not asked, which counts as "has no photo".
+/// `InvalidInput` for a name: the source cannot search that name and was not
+/// asked, which counts as "has no photo".
 pub trait PhotoSources: Send + Sync {
     fn work_photos<'a>(
         &'a self,
         code: &'a str,
         kind: Option<CodeKind>,
     ) -> LibraryFuture<'a, WorkPhotos>;
-    /// LC-89: DMM is asked first for censored works, once per code.
-    // reuse-ignore: the DMM request of the port; Lookup::code is its caller and asks both sources
-    fn dmm_photos<'a>(&'a self, code: &'a str) -> LibraryFuture<'a, Vec<PhotoActor>>;
+    /// LC-98 R1: DMM is asked first by performer name, once per performer and
+    /// for every kind of number.
+    // reuse-ignore: the DMM request of the port; Lookup::dmm_actor asks once per performer
+    fn dmm_photo_of<'a>(&'a self, name: &'a str) -> LibraryFuture<'a, Option<PhotoActor>>;
     // reuse-ignore: APH-R5 photo-byte port; unrelated to the server subtitle link reader's fetch
     fn fetch<'a>(&'a self, photo: &'a str) -> LibraryFuture<'a, Vec<u8>>;
 }
@@ -365,6 +366,10 @@ pub trait LibraryStore: Send + Sync {
     /// APH-R3: bytes of one stored `ok` photo.
     fn actor_photo(&self, account: &str, folded_name: &str)
     -> Result<Option<Vec<u8>>, DomainError>;
+    /// LC-98 R2: whether this performer already has a stored `ok` photo.
+    fn has_actor_photo(&self, _account: &str, _folded_name: &str) -> Result<bool, DomainError> {
+        Ok(false)
+    }
     // reuse-ignore: the store row with the picture bytes; actor_photo_urls is the service call without them
     /// APH-R1: stored `ok` photos for visible entity ids (with `photoAt`).
     fn actor_photos(

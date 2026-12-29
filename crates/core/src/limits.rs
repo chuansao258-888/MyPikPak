@@ -193,6 +193,12 @@ pub const LIBRARY_VIDEO_SHARE_PERCENT: i64 = 10;
 pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500;
 pub const SCRAPE_JAVDB_THROTTLE_SPACING_MS: u64 = 5_000;
 pub const SCRAPE_JAVLIBRARY_THROTTLE_SPACING_MS: u64 = 5_000;
+/// LC-98 R2: at most this many unphotographed performers are asked per write.
+pub const SCRAPE_ACTOR_PHOTO_NAMES_PER_WORK: usize = 3;
+/// LC-98 R2: all name lookups of one write share this budget.
+pub const SCRAPE_ACTOR_PHOTO_BUDGET_MS: u64 = 10_000;
+/// LC-98 R1: the longest trimmed performer name sent to DMM.
+pub const SCRAPE_ACTOR_PHOTO_SEARCH_MAX_CHARS: usize = 40;
 /// FB-05: hard wall-clock cap for scraping one library item.
 #[allow(dead_code)]
 pub const SCRAPE_ITEM_BUDGET_MS: u64 = 15_000;

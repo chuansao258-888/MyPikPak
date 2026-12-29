@@ -60,6 +60,10 @@ WHERE excluded.checked_at>=library_actor_photos.checked_at
 const ACTOR_PHOTO_SQL: &str = "SELECT image FROM library_actor_photos
 WHERE account_scope=?1 AND folded_name=?2 AND state='ok'";
 
+// LC-98 R2: the primary key answers whether an image exists without reading it.
+const HAS_ACTOR_PHOTO_SQL: &str = "SELECT EXISTS(SELECT 1 FROM library_actor_photos
+WHERE account_scope=?1 AND folded_name=?2 AND state='ok')";
+
 const ACTOR_PHOTOS_SQL: &str = "SELECT e.entity_id,p.checked_at,p.image
 FROM library_entities AS e
 JOIN library_actor_photos AS p
@@ -202,6 +206,18 @@ pub(super) fn actor_photo(
     store.call_search_read(move |conn| {
         conn.query_row(ACTOR_PHOTO_SQL, keys, |row| row.get(0))
             .optional()
+            .map_err(db)
+    })
+}
+
+pub(super) fn has_actor_photo(
+    store: &SqliteTransferStore,
+    account: &str,
+    folded_name: &str,
+) -> Result<bool, DomainError> {
+    let keys = [account.to_owned(), folded_name.to_owned()];
+    store.call_search_read(move |conn| {
+        conn.query_row(HAS_ACTOR_PHOTO_SQL, keys, |row| row.get(0))
             .map_err(db)
     })
 }
@@ -381,14 +397,23 @@ mod plan_tests {
     #[test]
     fn aph_r3_save_and_read_use_photo_primary_key() {
         let conn = fixture();
-        let plan = plan(
+        let actor_plan = plan(
             &conn,
             ACTOR_PHOTO_SQL,
             &[Value::Text("a".into()), Value::Text("a".into())],
         );
         assert!(
-            plan.contains("PRIMARY KEY"),
-            "actor_photo lookup uses photo primary key: {plan}"
+            actor_plan.contains("PRIMARY KEY"),
+            "actor_photo lookup uses photo primary key: {actor_plan}"
+        );
+        let has_plan = plan(
+            &conn,
+            HAS_ACTOR_PHOTO_SQL,
+            &[Value::Text("a".into()), Value::Text("a".into())],
+        );
+        assert!(
+            has_plan.contains("PRIMARY KEY"),
+            "LC-98 local-photo question uses the photo primary key: {has_plan}"
         );
     }
 
@@ -481,6 +506,15 @@ mod plan_tests {
         assert!(
             photo_plan.contains("PRIMARY KEY"),
             "one photo answer primary key: {photo_plan}"
+        );
+        let has_photo_plan = plan(
+            conn,
+            HAS_ACTOR_PHOTO_SQL,
+            &[Value::Text("a".into()), Value::Text("actor1".into())],
+        );
+        assert!(
+            has_photo_plan.contains("PRIMARY KEY"),
+            "one local-photo question primary key: {has_photo_plan}"
         );
         let work_plan = plan(
             conn,

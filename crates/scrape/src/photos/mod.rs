@@ -1,7 +1,7 @@
-//! APH-R4/R5: public-site actor photo lookup and fetch.
+//! APH-R4/R5 / LC-98 R1: public-site actor photo lookup and fetch.
 //!
 //! Core sees only the `PhotoSources` port; JavDB addresses never enter
-//! `NfoMetadata.actor_thumbs`, `merge.rs`, the write path or the NFO writer.
+//! `NfoMetadata.actor_thumbs` or the NFO writer. DMM name lookups can.
 
 pub mod gate;
 
@@ -11,7 +11,7 @@ use mypikpak_core::library::ports::{
     HttpRequest, HttpResponse, LibraryFuture, PhotoActor, PhotoSources, ScrapeHttp, Site,
     WorkPhotos,
 };
-use mypikpak_core::library::{CodeKind, cover::cid::query_word};
+use mypikpak_core::library::{CodeKind, SCRAPE_ACTOR_PHOTO_SEARCH_MAX_CHARS, photos::name_matches};
 use mypikpak_domain::{error::DomainError, limits::ACTOR_PHOTO_MAX_BODY_BYTES};
 
 use crate::dmm::{self, graphql};
@@ -29,30 +29,36 @@ impl ScrapePhotoSources {
     }
 }
 
-async fn dmm_photos(http: &dyn ScrapeHttp, code: &str) -> Result<Vec<PhotoActor>, DomainError> {
-    let word = query_word(code).ok_or(DomainError::InvalidInput)?;
-    let search = dmm::post_once(http, graphql::search(&word)).await?;
-    let mut ids = graphql::ids(&search)?;
+fn search_name(name: &str) -> Result<&str, DomainError> {
+    let name = name.trim();
+    let word = name
+        .find(['（', '('])
+        .map_or(name, |cut| &name[..cut])
+        .trim();
+    if word.is_empty()
+        || word.chars().count() > SCRAPE_ACTOR_PHOTO_SEARCH_MAX_CHARS
+        || word.chars().any(char::is_control)
+    {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(word)
+}
+
+async fn dmm_photo_of(
+    http: &dyn ScrapeHttp,
+    name: &str,
+) -> Result<Option<PhotoActor>, DomainError> {
+    let word = search_name(name)?;
+    let search = dmm::post_once(http, graphql::search(word)).await?;
+    let ids = graphql::ids(&search)?;
     if ids.is_empty() {
-        ids.push(word.clone());
+        return Ok(None);
     }
-    let mut actors = Vec::new();
-    for id in ids.into_iter().filter(|id| id.ends_with(&word)) {
-        let data = dmm::post_once(http, graphql::detail(&id)).await?;
-        let Some(hit) = graphql::parse(&data, code)? else {
-            continue;
-        };
-        if hit.candidate_id != id {
-            continue;
-        }
-        for (name, photo) in hit.metadata.actor_thumbs {
-            if gate::photo_request(&photo).is_some() {
-                actors.push(PhotoActor { name, photo });
-            }
-        }
-        break;
-    }
-    Ok(actors)
+    let data = dmm::post_once(http, graphql::performers_of(&ids)).await?;
+    let actors = graphql::performers(&data, ids.len())?;
+    Ok(actors.into_iter().find(|actor| {
+        name_matches(name, &actor.name) && gate::photo_request(&actor.photo) == Some(Site::Dmm)
+    }))
 }
 
 impl PhotoSources for ScrapePhotoSources {
@@ -80,8 +86,8 @@ impl PhotoSources for ScrapePhotoSources {
         })
     }
 
-    fn dmm_photos<'a>(&'a self, code: &'a str) -> LibraryFuture<'a, Vec<PhotoActor>> {
-        Box::pin(async move { dmm_photos(self.http.as_ref(), code).await })
+    fn dmm_photo_of<'a>(&'a self, name: &'a str) -> LibraryFuture<'a, Option<PhotoActor>> {
+        Box::pin(async move { dmm_photo_of(self.http.as_ref(), name).await })
     }
 
     // reuse-ignore: APH-R5 PhotoSources::fetch implementation; unrelated to the server subtitle link reader
@@ -305,11 +311,149 @@ mod tests {
             .into_bytes()
     }
 
-    fn dmm_detail_body(id: &str, code: &str, actor: &str, photo: &str) -> Vec<u8> {
-        format!(
-            r#"{{"data":{{"ppvContent":{{"id":"{id}","title":"Neutral title","makerContentId":"{code}","duration":60,"makerReleasedAt":"2026-01-01","deliveryStartDate":"2026-01-01","packageImage":{{"largeUrl":""}},"maker":{{}},"label":{{}},"series":{{}},"directors":[],"actresses":[{{"id":"1","name":"{actor}","imageUrl":"{photo}"}}],"genres":[]}}}}}}"#
-        )
-        .into_bytes()
+    fn dmm_performers_body(works: &[(&str, &[(&str, &str)])]) -> Vec<u8> {
+        let mut answers = serde_json::Map::new();
+        for (i, (id, actors)) in works.iter().enumerate() {
+            let actresses: Vec<_> = actors
+                .iter()
+                .map(|(name, photo)| serde_json::json!({"name": name, "imageUrl": photo}))
+                .collect();
+            answers.insert(
+                format!("a{i}"),
+                serde_json::json!({"id": id, "actresses": actresses}),
+            );
+        }
+        serde_json::json!({"data": answers})
+            .to_string()
+            .into_bytes()
+    }
+
+    fn dmm_empty_search_body() -> Vec<u8> {
+        br#"{"data":{"legacySearchPPV":{"result":{"contents":[]}}}}"#.to_vec()
+    }
+
+    #[tokio::test]
+    async fn lc98_dmm_finds_a_photo_by_the_name() {
+        let http = Stub::new(vec![
+            (
+                200,
+                br#"{"data":{"legacySearchPPV":{"result":{"contents":[{"id":"work00001"},{"id":"work00002"}]}}}}"#
+                    .to_vec(),
+            ),
+            (
+                200,
+                dmm_performers_body(&[
+                    (
+                        "work00001",
+                        &[
+                            ("葵つかさ", "https://evil.example/avatar.jpg"),
+                            (
+                                "Other Actor",
+                                "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/other.jpg",
+                            ),
+                        ],
+                    ),
+                    (
+                        "work00002",
+                        &[(
+                            "葵つかさ",
+                            "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/aoi.jpg",
+                        )],
+                    ),
+                ]),
+            ),
+        ]);
+        let found = sources(http.clone())
+            .dmm_photo_of("葵つかさ")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.name, "葵つかさ");
+        assert_eq!(
+            found.photo,
+            "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/aoi.jpg"
+        );
+        let requests = http.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(requests.iter().all(|r| r.site == Site::Dmm && !r.retry));
+        assert_eq!(
+            requests[0].json.as_ref().unwrap()["variables"]["queryWord"],
+            "葵つかさ"
+        );
+        let cast = requests[1].json.as_ref().unwrap();
+        assert!(
+            cast["query"]
+                .as_str()
+                .unwrap()
+                .contains("a0: ppvContent(id: $i0) { id actresses { name imageUrl } }"),
+            "{cast}"
+        );
+        assert_eq!(cast["variables"]["i0"], "work00001");
+        assert_eq!(cast["variables"]["i1"], "work00002");
+    }
+
+    #[tokio::test]
+    async fn lc98_a_work_that_only_mentions_the_name_gives_no_photo() {
+        let http = Stub::new(vec![
+            (200, dmm_search_body("work00001")),
+            (
+                200,
+                dmm_performers_body(&[(
+                    "work00001",
+                    &[(
+                        "Other Actor",
+                        "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/other.jpg",
+                    )],
+                )]),
+            ),
+        ]);
+        assert_eq!(
+            sources(http.clone())
+                .dmm_photo_of("Only Mentioned")
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(http.requests.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn lc98_name_with_brackets_is_searched_without_them() {
+        for (name, expected) in [("葵つかさ（葵）", "葵つかさ"), (" Actor (Alias) ", "Actor")]
+        {
+            let http = Stub::new(vec![(200, dmm_empty_search_body())]);
+            assert_eq!(
+                sources(http.clone()).dmm_photo_of(name).await.unwrap(),
+                None
+            );
+            let requests = http.requests.lock().unwrap();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(
+                requests[0].json.as_ref().unwrap()["variables"]["queryWord"],
+                expected
+            );
+        }
+        let longest = "あ".repeat(SCRAPE_ACTOR_PHOTO_SEARCH_MAX_CHARS);
+        let http = Stub::new(vec![(200, dmm_empty_search_body())]);
+        assert_eq!(sources(http).dmm_photo_of(&longest).await.unwrap(), None);
+        for invalid in [
+            String::new(),
+            "   ".into(),
+            "（葵）".into(),
+            "bad\nname".into(),
+            "a".repeat(SCRAPE_ACTOR_PHOTO_SEARCH_MAX_CHARS + 1),
+        ] {
+            let http = Stub::new(Vec::new());
+            assert_eq!(
+                sources(http.clone())
+                    .dmm_photo_of(&invalid)
+                    .await
+                    .unwrap_err(),
+                DomainError::InvalidInput,
+                "{invalid:?}"
+            );
+            assert!(http.requests.lock().unwrap().is_empty());
+        }
     }
 
     #[tokio::test]
@@ -378,21 +522,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn aph_r4_a_code_without_a_search_is_invalid_input_and_sends_nothing() {
-        let http = Stub::new(Vec::new());
-        let photos = sources(http.clone());
-        assert_eq!(
-            photos.work_photos("FC2 PPV 123", None).await.unwrap_err(),
-            DomainError::InvalidInput
-        );
-        assert_eq!(
-            photos.dmm_photos("FC2 PPV 123").await.unwrap_err(),
-            DomainError::InvalidInput
-        );
-        assert!(http.requests.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
     async fn aph_r6_closed_door_asks_nothing_and_dmm_serves_the_rest() {
         let door = Arc::new(JavDbDoor::new(Arc::new(FixedClock)));
         door.close();
@@ -401,12 +530,13 @@ mod tests {
             (200, dmm_search_body(id)),
             (
                 200,
-                dmm_detail_body(
+                dmm_performers_body(&[(
                     id,
-                    "TEST-001",
-                    "Test Actor",
-                    "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/test_actor.jpg",
-                ),
+                    &[(
+                        "Test Actor",
+                        "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/test_actor.jpg",
+                    )],
+                )]),
             ),
         ]);
         let photos = ScrapePhotoSources::new(http.clone(), door);
@@ -420,9 +550,8 @@ mod tests {
             http.requests.lock().unwrap().is_empty(),
             "a closed door must not send any JavDB request"
         );
-        let actors = photos.dmm_photos("TEST-001").await.unwrap();
-        assert_eq!(actors.len(), 1);
-        assert_eq!(actors[0].name, "Test Actor");
+        let actor = photos.dmm_photo_of("Test Actor").await.unwrap().unwrap();
+        assert_eq!(actor.name, "Test Actor");
         let requests = http.requests.lock().unwrap();
         assert_eq!(requests.len(), 2);
         assert!(requests.iter().all(|r| r.site == Site::Dmm));

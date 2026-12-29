@@ -1,4 +1,5 @@
 mod discard;
+mod photos;
 mod pictures;
 pub mod resume;
 mod steps;

@@ -5,6 +5,8 @@
     clippy::expect_used,
     clippy::panic
 )]
+#[allow(dead_code)]
+mod library_support;
 #[path = "../../core/tests/session_common/mod.rs"]
 #[allow(dead_code, unused_imports)]
 mod session_common;
@@ -17,12 +19,19 @@ use mypikpak_core::{
     },
     session::SessionService,
 };
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{
+    error::DomainError,
+    library::{
+        CoverSource, NfoMetadata, ScrapeCandidate, ScrapeOutcome, ScrapeSourceKind, WriteOp,
+        WriteOpPayload, WriteOpStep,
+    },
+};
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use session_common::{Fixture, login, logout_session};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::Ordering::SeqCst},
+    time::Duration,
 };
 use tokio::sync::{mpsc::UnboundedReceiver, oneshot};
 
@@ -33,8 +42,9 @@ struct FakeState {
     work_calls: Vec<String>,
     dmm_calls: Vec<String>,
     fetch_calls: Vec<String>,
+    calls: Vec<String>,
     answers: HashMap<String, WorkPhotos>,
-    dmm_answers: HashMap<String, Vec<PhotoActor>>,
+    dmm_answers: HashMap<String, PhotoActor>,
     fail_codes: HashMap<String, DomainError>,
     fail_dmm: HashMap<String, DomainError>,
     fail_fetches: HashMap<String, DomainError>,
@@ -85,12 +95,12 @@ impl FakeSources {
             .insert(code.into(), error);
     }
 
-    fn dmm_answer(&self, code: &str, actors: Vec<PhotoActor>) {
+    fn dmm_answer(&self, name: &str, actor: PhotoActor) {
         self.state
             .lock()
             .unwrap()
             .dmm_answers
-            .insert(code.into(), actors);
+            .insert(name.into(), actor);
     }
 
     fn close_code(&self, code: &str) {
@@ -157,6 +167,10 @@ impl FakeSources {
     fn dmm_calls(&self) -> Vec<String> {
         self.state.lock().unwrap().dmm_calls.clone()
     }
+
+    fn calls(&self) -> Vec<String> {
+        self.state.lock().unwrap().calls.clone()
+    }
 }
 
 impl PhotoSources for FakeSources {
@@ -168,6 +182,7 @@ impl PhotoSources for FakeSources {
         let (result, gate) = {
             let mut state = self.state.lock().unwrap();
             state.work_calls.push(code.to_owned());
+            state.calls.push(format!("javdb:{code}"));
             let gate = state.work_gates.remove(code);
             let result = if let Some(error) = state.fail_codes.get(code).copied() {
                 Err(error)
@@ -191,15 +206,17 @@ impl PhotoSources for FakeSources {
         })
     }
 
-    fn dmm_photos<'a>(&'a self, code: &'a str) -> LibraryFuture<'a, Vec<PhotoActor>> {
+    fn dmm_photo_of<'a>(&'a self, name: &'a str) -> LibraryFuture<'a, Option<PhotoActor>> {
         let (result, gate) = {
             let mut state = self.state.lock().unwrap();
-            state.dmm_calls.push(code.to_owned());
-            let gate = state.dmm_gates.remove(code);
-            let result = state.fail_dmm.get(code).copied().map_or_else(
-                || Ok(state.dmm_answers.get(code).cloned().unwrap_or_default()),
-                Err,
-            );
+            state.dmm_calls.push(name.to_owned());
+            state.calls.push(format!("dmm:{name}"));
+            let gate = state.dmm_gates.remove(name);
+            let result = state
+                .fail_dmm
+                .get(name)
+                .copied()
+                .map_or_else(|| Ok(state.dmm_answers.get(name).cloned()), Err);
             (result, gate)
         };
         Box::pin(async move {
@@ -515,8 +532,8 @@ async fn aph_r7_three_network_failures_end_the_run_failed() {
     env.sources
         .fail_code("SSIS-003", DomainError::NetworkFailed);
     // N1: JavDB alone is not the last page source; DMM is down as well.
-    for code in ["SSIS-001", "SSIS-002", "SSIS-003"] {
-        env.sources.fail_dmm(code, DomainError::NetworkFailed);
+    for name in ["A", "B", "C"] {
+        env.sources.fail_dmm(name, DomainError::NetworkFailed);
     }
     let (_job_id, total, events) = run_to_end(&env, "failures").await;
     assert_eq!(total, 3);
@@ -680,24 +697,26 @@ async fn aph_r4_dmm_serves_an_actor_missing_from_javdb_and_is_asked_once() {
         false,
     );
     env.sources.dmm_answer(
-        "SSIS-001",
-        vec![
-            PhotoActor {
-                name: "葵つかさ".into(),
-                photo: "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/aoi.jpg".into(),
-            },
-            PhotoActor {
-                name: "乙白さやか".into(),
-                photo: "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/oto.jpg".into(),
-            },
-        ],
+        "葵つかさ",
+        PhotoActor {
+            name: "葵つかさ".into(),
+            photo: "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/aoi.jpg".into(),
+        },
+    );
+    env.sources.dmm_answer(
+        "乙白さやか",
+        PhotoActor {
+            name: "乙白さやか".into(),
+            photo: "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/oto.jpg".into(),
+        },
     );
     let (_job_id, total, events) = run_to_end(&env, "dmm").await;
     assert_eq!(total, 2);
     let last = events.last().unwrap();
     assert_eq!(last.state, ActorPhotoRunState::Done);
     assert_eq!(last.found, 2);
-    assert_eq!(env.sources.dmm_calls(), ["SSIS-001"]);
+    assert_eq!(env.sources.dmm_calls(), ["葵つかさ", "乙白さやか"]);
+    assert!(env.sources.work_calls().is_empty());
     assert_eq!(env.sources.fetch_calls().len(), 2);
     for folded in ["葵つかさ", "乙白さやか"] {
         assert_eq!(
@@ -789,9 +808,10 @@ fn five_actors_sql() -> String {
 #[tokio::test]
 async fn aph_r7_closed_door_and_dmm_down_end_the_run_failed_after_three_requests() {
     let env = make_env(&five_actors_sql()).await;
-    for code in FIVE {
+    for (index, code) in FIVE.into_iter().enumerate() {
         env.sources.close_code(code);
-        env.sources.fail_dmm(code, DomainError::NetworkFailed);
+        env.sources
+            .fail_dmm(&format!("Actor {}", index + 1), DomainError::NetworkFailed);
     }
     let (_, total, events) = run_to_end(&env, "n1-closed").await;
     assert_eq!(total, 5);
@@ -816,7 +836,7 @@ async fn aph_r7_a_dead_picture_host_takes_only_its_own_site_out() {
             .fail_fetch(&photo.photo, DomainError::NetworkFailed);
         env.sources.answer(code, vec![photo], false);
     }
-    env.sources.dmm_answer("SSIS-005", vec![dmm_photo(5)]);
+    env.sources.dmm_answer("Actor 5", dmm_photo(5));
     let (_, _, events) = run_to_end(&env, "n1-pictures").await;
     let dead = |url: &&String| url.contains("jdbstatic");
     assert_eq!(
@@ -872,7 +892,8 @@ async fn aph_r7_two_dead_picture_hosts_end_the_run_failed() {
                 .fail_fetch(&photo.photo, DomainError::NetworkFailed);
         }
         env.sources.answer(code, vec![first], false);
-        env.sources.dmm_answer(code, vec![second]);
+        env.sources
+            .dmm_answer(&format!("Actor {}", index + 1), second);
     }
     let (_, _, events) = run_to_end(&env, "n1-both").await;
     assert_eq!(env.sources.fetch_calls().len(), 6);
@@ -890,7 +911,8 @@ async fn aph_r7_a_picture_of_dmm_does_not_hide_the_dead_picture_host_of_javdb() 
     for (index, code) in codes.iter().enumerate() {
         let id = index + 1;
         if id % 2 == 1 {
-            env.sources.dmm_answer(code, vec![dmm_photo(id)]);
+            env.sources
+                .dmm_answer(&format!("Actor {id}"), dmm_photo(id));
         } else {
             let photo = javdb_photo(id);
             env.sources
@@ -916,7 +938,7 @@ async fn aph_r7_javdb_down_counts_like_a_closed_door_and_dmm_goes_on() {
     for code in FIVE {
         env.sources.fail_code(code, DomainError::NetworkFailed);
     }
-    env.sources.dmm_answer("SSIS-005", vec![dmm_photo(5)]);
+    env.sources.dmm_answer("Actor 5", dmm_photo(5));
     let (_, _, events) = run_to_end(&env, "n1-javdb").await;
     let last = events.last().unwrap();
     assert_eq!(last.state, ActorPhotoRunState::Done);
@@ -930,8 +952,9 @@ async fn aph_r7_javdb_down_counts_like_a_closed_door_and_dmm_goes_on() {
 #[tokio::test]
 async fn aph_r7_dmm_down_leaves_javdb_and_writes_no_none_row() {
     let env = make_env(&five_actors_sql()).await;
-    for code in FIVE {
-        env.sources.fail_dmm(code, DomainError::NetworkFailed);
+    for index in 1..=5 {
+        env.sources
+            .fail_dmm(&format!("Actor {index}"), DomainError::NetworkFailed);
     }
     env.sources.answer("SSIS-005", vec![javdb_photo(5)], false);
     let (_, _, events) = run_to_end(&env, "n1-dmm").await;
@@ -956,8 +979,8 @@ async fn lc89_r1_javdb_serves_an_actor_whose_dmm_picture_is_missing_or_refused()
         let env = make_env(&actors_sql(&[&["SSIS-001"], &["SSIS-001"]])).await;
         env.sources
             .answer("SSIS-001", vec![javdb_photo(1), javdb_photo(2)], false);
-        env.sources
-            .dmm_answer("SSIS-001", vec![dmm_photo(1), dmm_photo(2)]);
+        env.sources.dmm_answer("Actor 1", dmm_photo(1));
+        env.sources.dmm_answer("Actor 2", dmm_photo(2));
         for id in [1, 2] {
             env.sources.fail_fetch(&dmm_photo(id).photo, error);
         }
@@ -965,7 +988,7 @@ async fn lc89_r1_javdb_serves_an_actor_whose_dmm_picture_is_missing_or_refused()
         let last = events.last().unwrap();
         assert_eq!(last.state, ActorPhotoRunState::Done, "{error:?}");
         assert_eq!(last.found, 2, "{error:?}");
-        assert_eq!(env.sources.dmm_calls(), ["SSIS-001"], "{error:?}");
+        assert_eq!(env.sources.dmm_calls(), ["Actor 1", "Actor 2"], "{error:?}");
         assert_eq!(env.sources.work_calls(), ["SSIS-001"], "{error:?}");
         for folded in ["actor1", "actor2"] {
             assert_eq!(
@@ -985,7 +1008,7 @@ async fn lc89_r1_dmm_is_asked_first() {
         &["FC2 PPV 123"],
     ]))
     .await;
-    env.sources.dmm_answer("SSIS-001", vec![dmm_photo(1)]);
+    env.sources.dmm_answer("Actor 1", dmm_photo(1));
     for (code, id) in [("SSIS-001", 1), ("SSIS-002", 2), ("FC2 PPV 123", 3)] {
         env.sources.answer(code, vec![javdb_photo(id)], false);
     }
@@ -995,7 +1018,7 @@ async fn lc89_r1_dmm_is_asked_first() {
         calls.sort();
         calls
     };
-    assert_eq!(sorted(env.sources.dmm_calls()), ["SSIS-001", "SSIS-002"]);
+    assert_eq!(env.sources.dmm_calls(), ["Actor 1", "Actor 2", "Actor 3"]);
     assert_eq!(
         sorted(env.sources.work_calls()),
         ["FC2 PPV 123", "SSIS-002"],
@@ -1004,10 +1027,40 @@ async fn lc89_r1_dmm_is_asked_first() {
 }
 
 #[tokio::test]
+async fn lc98_photo_run_asks_dmm_by_name_before_javdb() {
+    let env = make_env(&actors_sql(&[&["SSIS-001"], &["SSIS-002"]])).await;
+    env.sources.dmm_answer("Actor 1", dmm_photo(1));
+    env.sources.answer("SSIS-002", vec![javdb_photo(2)], false);
+    let (_, _, events) = run_to_end(&env, "lc98-order").await;
+    assert_eq!(events.last().unwrap().found, 2);
+    let ordered: Vec<_> = env
+        .sources
+        .calls()
+        .into_iter()
+        .filter(|call| call.starts_with("dmm:") || call.starts_with("javdb:"))
+        .collect();
+    assert_eq!(
+        ordered,
+        ["dmm:Actor 1", "dmm:Actor 2", "javdb:SSIS-002"],
+        "DMM is asked by name for each performer before JavDB by code"
+    );
+}
+
+#[tokio::test]
+async fn lc98_uncensored_work_asks_dmm_by_name_too() {
+    let env = make_env(&actors_sql(&[&["FC2 PPV 123"]])).await;
+    env.sources.dmm_answer("Actor 1", dmm_photo(1));
+    let (_, _, events) = run_to_end(&env, "lc98-uncensored").await;
+    assert_eq!(events.last().unwrap().found, 1);
+    assert_eq!(env.sources.dmm_calls(), ["Actor 1"]);
+    assert!(env.sources.work_calls().is_empty());
+}
+
+#[tokio::test]
 async fn lc89_r2_skipped_performer_stays_missing() {
     let env = make_env(&five_actors_sql()).await;
     env.sources.skip_code("SSIS-001");
-    env.sources.dmm_answer("SSIS-005", vec![dmm_photo(5)]);
+    env.sources.dmm_answer("Actor 5", dmm_photo(5));
     let (_, _, events) = run_to_end(&env, "allowance").await;
     let last = events.last().unwrap();
     assert_eq!((last.state, last.found), (ActorPhotoRunState::Done, 1));
@@ -1030,7 +1083,7 @@ async fn aph_r4_only_missing_pictures_of_both_sources_lead_to_a_none_row() {
     ] {
         let env = make_env(&actors_sql(&[&["SSIS-001"]])).await;
         env.sources.answer("SSIS-001", vec![javdb_photo(1)], false);
-        env.sources.dmm_answer("SSIS-001", vec![dmm_photo(1)]);
+        env.sources.dmm_answer("Actor 1", dmm_photo(1));
         env.sources.fail_fetch(&javdb_photo(1).photo, javdb);
         env.sources.fail_fetch(&dmm_photo(1).photo, dmm);
         let (_, _, events) = run_to_end(&env, "n2-none").await;
@@ -1043,9 +1096,10 @@ async fn aph_r4_only_missing_pictures_of_both_sources_lead_to_a_none_row() {
 #[tokio::test]
 async fn aph_r4_a_dmm_error_does_not_end_the_search_in_the_older_codes() {
     let env = make_env(&actors_sql(&[&["SSIS-009", "SSIS-001"]])).await;
-    env.sources.fail_dmm("SSIS-009", DomainError::NetworkFailed);
+    env.sources.fail_dmm("Actor 1", DomainError::NetworkFailed);
     env.sources.answer("SSIS-001", vec![javdb_photo(1)], false);
     let (_, _, events) = run_to_end(&env, "n7").await;
+    assert_eq!(env.sources.dmm_calls(), ["Actor 1"]);
     assert_eq!(env.sources.work_calls(), ["SSIS-009", "SSIS-001"]);
     assert_eq!(events.last().unwrap().found, 1);
 }
@@ -1104,7 +1158,7 @@ async fn aph_r7_an_early_end_reports_the_total_of_the_start() {
 #[tokio::test(start_paused = true)]
 async fn aph_r7_cancel_during_a_hanging_dmm_request_ends_without_release() {
     let env = make_env(&actors_sql(&[&["SSIS-001"]])).await;
-    let (entered, _never_released) = env.sources.gate_dmm("SSIS-001");
+    let (entered, _never_released) = env.sources.gate_dmm("Actor 1");
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let started = env
         .service
@@ -1117,4 +1171,206 @@ async fn aph_r7_cancel_during_a_hanging_dmm_request_ends_without_release() {
     let last = wait_terminal(&mut rx).await;
     assert_eq!(last.state, ActorPhotoRunState::Stopped);
     assert_eq!(env.missing(), 1);
+}
+
+fn attach_write_photos(h: &library_support::Harness, photos: Arc<FakeSources>) {
+    h.service
+        .attach_photo_jobs(Arc::new(PhotoJobs::new(photos)));
+}
+
+fn retry_photo_op(h: &library_support::Harness, actors: &[&str]) -> WriteOp {
+    let op = WriteOp {
+        op_id: "lc98".into(),
+        folder_id: "w".into(),
+        step: WriteOpStep::Upload,
+        attempt: 0,
+        error_code: None,
+        updated_at: 1,
+        payload: WriteOpPayload {
+            root_id: "w".into(),
+            video_id: None,
+            candidate: ScrapeCandidate {
+                candidate_id: "lc98".into(),
+                source: ScrapeSourceKind::Dmm,
+                cover: CoverSource::NoOfficialCover,
+                metadata: NfoMetadata {
+                    code: "ABC-123".into(),
+                    title: "one".into(),
+                    actors: actors.iter().map(|name| (*name).to_owned()).collect(),
+                    ..Default::default()
+                },
+                diff: Default::default(),
+            },
+            overwrite_cover: false,
+            files: Vec::new(),
+            prepared: false,
+            nfo_only: false,
+            failed_pictures: Vec::new(),
+            records_replaced: false,
+            old_cover: None,
+        },
+    };
+    h.store.upsert_write_op("a", &op).unwrap();
+    op
+}
+
+#[tokio::test]
+async fn lc98_the_write_brings_the_photo_of_a_new_performer() {
+    let h = library_support::Harness::new().await;
+    let photos = FakeSources::new();
+    photos.dmm_answer(
+        "A",
+        PhotoActor {
+            name: "A".into(),
+            photo: "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/a.jpg".into(),
+        },
+    );
+    attach_write_photos(&h, photos.clone());
+
+    h.write(false).await;
+
+    assert_eq!(photos.dmm_calls(), ["A", "B"]);
+    assert!(h.cloud().staged.iter().any(|(name, _)| name == "A.jpg"));
+    assert_eq!(h.source.picture_calls.lock().unwrap().as_slice(), ["a.jpg"]);
+    assert!(h.store.find_actor_avatar("a", "A").unwrap().is_some());
+    assert!(h.store.find_actor_avatar("a", "B").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn lc98_a_known_photo_causes_no_request() {
+    // An address already in the metadata.
+    let h = library_support::Harness::new().await;
+    h.source.avatar.store(true, SeqCst);
+    let photos = FakeSources::new();
+    attach_write_photos(&h, photos.clone());
+    h.write(false).await;
+    assert!(photos.dmm_calls().is_empty());
+
+    // A photo already in the drive.
+    let h = library_support::Harness::new().await;
+    h.store.set_actor_avatar("a", "A", "drive-a").unwrap();
+    h.store.set_actor_avatar("a", "B", "drive-b").unwrap();
+    let photos = FakeSources::new();
+    attach_write_photos(&h, photos.clone());
+    h.write(false).await;
+    assert!(photos.dmm_calls().is_empty());
+
+    // A stored `ok` photo.
+    let h = library_support::Harness::new().await;
+    for name in ["a", "b"] {
+        h.store
+            .save_actor_photo("a", name, "ok", 10, 1, Some(&[1]))
+            .unwrap();
+    }
+    let photos = FakeSources::new();
+    attach_write_photos(&h, photos.clone());
+    h.write(false).await;
+    assert!(photos.dmm_calls().is_empty());
+
+    // An operation that is already prepared is not asked again on retry.
+    let h = library_support::Harness::new().await;
+    let photos = FakeSources::new();
+    attach_write_photos(&h, photos.clone());
+    h.cloud().fail_call = Some(("upload .movie.nfo.mpk-aaaaaaaaaaaa.tmp".into(), false));
+    let op = h.fail().await;
+    assert!(op.payload.prepared);
+    assert_eq!(photos.dmm_calls(), ["A", "B"]);
+    h.retry(&op).await;
+    assert_eq!(photos.dmm_calls(), ["A", "B"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lc98_at_most_three_names_and_ten_seconds_a_work() {
+    let h = library_support::Harness::new().await;
+    let op = retry_photo_op(&h, &["A", "B", "C", "D"]);
+    let photos = FakeSources::new();
+    attach_write_photos(&h, photos.clone());
+    h.service
+        .write_retry(&h.sid, &op.op_id, &h.ports)
+        .await
+        .unwrap();
+    assert_eq!(photos.dmm_calls(), ["A", "B", "C"]);
+
+    let h = library_support::Harness::new().await;
+    let op = retry_photo_op(&h, &["A", "B"]);
+    let photos = FakeSources::new();
+    let (_entered, _release) = photos.gate_dmm("A");
+    attach_write_photos(&h, photos.clone());
+    let started = tokio::time::Instant::now();
+    h.service
+        .write_retry(&h.sid, &op.op_id, &h.ports)
+        .await
+        .unwrap();
+    assert_eq!(started.elapsed(), Duration::from_millis(10_000));
+    assert_eq!(photos.dmm_calls(), ["A"]);
+}
+
+#[tokio::test]
+async fn lc98_a_failed_photo_costs_no_write() {
+    let h = library_support::Harness::new().await;
+    let photos = FakeSources::new();
+    photos.fail_dmm("A", DomainError::NetworkFailed);
+    photos.fail_dmm("B", DomainError::ScrapeSourceUnavailable);
+    attach_write_photos(&h, photos);
+    h.write(false).await;
+    assert_eq!(h.metadata().title, "one");
+    assert_eq!(h.cloud().count("movie.nfo"), 1);
+    assert!(h.store.find_actor_avatar("a", "A").unwrap().is_none());
+    assert!(h.store.find_actor_avatar("a", "B").unwrap().is_none());
+
+    // A session change while the question waits still fences the write.
+    let h = library_support::Harness::new().await;
+    let photos = FakeSources::new();
+    let (entered, release) = photos.gate_dmm("A");
+    attach_write_photos(&h, photos);
+    let (job, _) = h.preview().await;
+    let folders = ["w".into()];
+    let commit = h
+        .service
+        .commit(&h.sid, &job, &folders, false, false, &h.ports);
+    let interrupt = async {
+        entered.await.unwrap();
+        h.logout().await;
+        release.send(()).unwrap();
+    };
+    let (result, ()) = tokio::join!(commit, interrupt);
+    assert_eq!(result, Err(DomainError::SessionChanged));
+    assert!(h.metadata().title.is_empty());
+    assert!(h.cloud().staged.is_empty());
+}
+
+#[tokio::test]
+async fn lc98_the_work_chosen_out_of_several_gets_its_photo() {
+    let h = library_support::Harness::new().await;
+    h.source.ambiguous.store(true, SeqCst);
+    let photos = FakeSources::new();
+    photos.dmm_answer(
+        "A",
+        PhotoActor {
+            name: "A".into(),
+            photo: "https://awsimgsrc.dmm.co.jp/pics_dig/mono/actjpgs/a.jpg".into(),
+        },
+    );
+    attach_write_photos(&h, photos.clone());
+    let (job, outcome) = h.preview().await;
+    assert!(matches!(outcome, ScrapeOutcome::Ambiguous(_)));
+    assert!(photos.dmm_calls().is_empty());
+    h.service.choose(&h.sid, &job, "w", "two").unwrap();
+    h.commit(&job, false).await.unwrap();
+    assert_eq!(h.metadata().title, "two");
+    assert!(h.store.find_actor_avatar("a", "A").unwrap().is_some());
+    assert_eq!(photos.dmm_calls(), ["A", "B"]);
+}
+
+#[tokio::test]
+async fn lc98_the_preview_asks_for_no_photo() {
+    let h = library_support::Harness::new().await;
+    let photos = FakeSources::new();
+    photos.dmm_answer("A", dmm_photo(1));
+    attach_write_photos(&h, photos.clone());
+    let (job, outcome) = h.preview().await;
+    assert!(matches!(outcome, ScrapeOutcome::Matched(_)));
+    assert!(photos.dmm_calls().is_empty());
+    assert!(photos.fetch_calls().is_empty());
+    h.service.cancel(&h.sid, &job);
 }

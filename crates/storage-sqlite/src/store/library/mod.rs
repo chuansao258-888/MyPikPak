@@ -363,6 +363,9 @@ impl LibraryStore for super::SqliteTransferStore {
     ) -> Result<Option<Vec<u8>>, DomainError> {
         photos::actor_photo(self, account, folded_name)
     }
+    fn has_actor_photo(&self, account: &str, folded_name: &str) -> Result<bool, DomainError> {
+        photos::has_actor_photo(self, account, folded_name)
+    }
     fn actor_photos(
         &self,
         account: &str,

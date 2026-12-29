@@ -1,5 +1,5 @@
 use crate::http::allowed;
-use mypikpak_core::library::ports::Site;
+use mypikpak_core::library::ports::{PhotoActor, Site};
 use mypikpak_domain::{error::DomainError, library::*};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -10,11 +10,68 @@ pub fn search(word: &str) -> Value {
 pub fn detail(id: &str) -> Value {
     json!({"query":"query ContentPageData($id: ID!) { ppvContent(id: $id) { id title description makerContentId duration makerReleasedAt deliveryStartDate packageImage { largeUrl mediumUrl } maker { id name } label { id name } series { id name } directors { id name } actresses { id name imageUrl } genres { id name } } }","variables":{"id":id}})
 }
+/// LC-98 R1: the performers of every work in one request, one alias per id.
+pub fn performers_of(ids: &[String]) -> Value {
+    aliased("Performers", ids, "id actresses { name imageUrl }")
+}
+/// The actors of a `performers_of` answer, in work and cast order.
+pub fn performers(data: &Value, asked: usize) -> Result<Vec<PhotoActor>, DomainError> {
+    let answers = data
+        .pointer("/data")
+        .and_then(Value::as_object)
+        .ok_or(DomainError::DriveInvalidResponse)?;
+    let mut actors = Vec::new();
+    for i in 0..asked {
+        let v = answers
+            .get(&format!("a{i}"))
+            .ok_or(DomainError::DriveInvalidResponse)?;
+        if v.is_null() {
+            continue;
+        }
+        content_id(v)?;
+        let Some(actresses) = v.get("actresses") else {
+            continue;
+        };
+        if actresses.is_null() {
+            continue;
+        }
+        let actresses = actresses
+            .as_array()
+            .ok_or(DomainError::DriveInvalidResponse)?;
+        for actress in actresses {
+            let Some(object) = actress.as_object() else {
+                return Err(DomainError::DriveInvalidResponse);
+            };
+            let name = match object.get("name") {
+                Some(Value::String(value)) => value.trim(),
+                None | Some(Value::Null) => continue,
+                _ => return Err(DomainError::DriveInvalidResponse),
+            };
+            let photo = match object.get("imageUrl") {
+                Some(Value::String(value)) if !value.is_empty() => value,
+                None | Some(Value::Null) => continue,
+                Some(Value::String(_)) => continue,
+                _ => return Err(DomainError::DriveInvalidResponse),
+            };
+            if !name.is_empty() {
+                actors.push(PhotoActor {
+                    name: name.to_owned(),
+                    photo: photo.to_owned(),
+                });
+            }
+        }
+    }
+    Ok(actors)
+}
 /// SCR-R3: asks for every id at once, one alias `a{i}` per id.
 pub fn known_ids(ids: &[String]) -> Value {
+    aliased("Ids", ids, "id makerContentId")
+}
+/// One request for many works: the alias `a{i}` answers for the id at `i`.
+fn aliased(operation: &str, ids: &[String], fields: &str) -> Value {
     let declared: Vec<String> = (0..ids.len()).map(|i| format!("$i{i}: ID!")).collect();
-    let fields: Vec<String> = (0..ids.len())
-        .map(|i| format!("a{i}: ppvContent(id: $i{i}) {{ id makerContentId }}"))
+    let works: Vec<String> = (0..ids.len())
+        .map(|i| format!("a{i}: ppvContent(id: $i{i}) {{ {fields} }}"))
         .collect();
     let variables: serde_json::Map<String, Value> = ids
         .iter()
@@ -22,9 +79,9 @@ pub fn known_ids(ids: &[String]) -> Value {
         .map(|(i, id)| (format!("i{i}"), Value::from(id.as_str())))
         .collect();
     let query = format!(
-        "query Ids({}) {{ {} }}",
+        "query {operation}({}) {{ {} }}",
         declared.join(", "),
-        fields.join(" ")
+        works.join(" ")
     );
     json!({"query":query,"variables":variables})
 }

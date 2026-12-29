@@ -6,7 +6,7 @@ mod progress;
 mod sources;
 
 use super::{
-    LibraryService,
+    LibraryService, fold_facet_query,
     ports::{ActorPhotoRef, PhotoSources},
 };
 use mypikpak_domain::{error::DomainError, limits::ACTOR_PHOTO_BATCH_ACTORS};
@@ -15,6 +15,28 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tokio::sync::{mpsc::UnboundedSender, watch};
+
+fn folded_name_variants(name: &str) -> Vec<String> {
+    let mut out = vec![fold_facet_query(name)];
+    if let Some(cut) = name.find(['（', '(']) {
+        let prefix = name[..cut].trim();
+        if !prefix.is_empty() {
+            let folded = fold_facet_query(prefix);
+            if !out.contains(&folded) {
+                out.push(folded);
+            }
+        }
+    }
+    out
+}
+
+/// APH-R4 / LC-98: full folded names, or the part before a bracket on either side.
+pub fn name_matches(actor: &str, source: &str) -> bool {
+    let left = folded_name_variants(actor);
+    let right = folded_name_variants(source);
+    left.iter()
+        .any(|one| right.iter().any(|other| one == other))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActorPhotoRunState {
@@ -336,8 +358,8 @@ mod tests {
             Box::pin(async { Ok(WorkPhotos::default()) })
         }
 
-        fn dmm_photos<'a>(&'a self, _: &'a str) -> LibraryFuture<'a, Vec<PhotoActor>> {
-            Box::pin(async { Ok(Vec::new()) })
+        fn dmm_photo_of<'a>(&'a self, _: &'a str) -> LibraryFuture<'a, Option<PhotoActor>> {
+            Box::pin(async { Ok(None) })
         }
 
         fn fetch<'a>(&'a self, _: &'a str) -> LibraryFuture<'a, Vec<u8>> {
