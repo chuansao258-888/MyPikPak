@@ -240,7 +240,9 @@ async function measureDuplicates(page: Page, width: number, chips: Sample[], tri
     expect(Math.abs(top - filterRow.childrenTops[0]!), `duplicates@${width} filter row children share one top`).toBeLessThanOrEqual(TOLERANCE);
   }
   if (width > 1120) {
-    expect(filterRow.selectTriggers, `duplicates@${width} selects stay in the filter row`).toBe(2);
+    // LC-110: the ordered keep rules replaced the second select with a button.
+    expect(filterRow.selectTriggers, `duplicates@${width} select stays in the filter row`).toBe(1);
+    await expect(page.locator(".mp-duplicates-filters .mp-duplicates-rule-field .mp-btn")).toBeVisible();
     await pushSamples(triggers, "duplicates", ".mp-select-trigger", page.locator(".mp-duplicates-select-field .mp-select-trigger"));
     await expect(page.locator(".mp-duplicates-filter-trigger")).toHaveCount(0);
   } else {

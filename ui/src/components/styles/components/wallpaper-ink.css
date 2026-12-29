@@ -194,6 +194,10 @@
   :root[data-glass-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
     --frame-edge: rgb(255 255 255 / 10%);
   }
+  /* LC-133: the same for every other edge on or over a dark page. */
+  :root[data-page-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
+    --edge-presence: 0.14;
+  }
   /* LC-132: the glass of the frame is thinner than a card, so its text buttons keep the ink. */
   :root :is(.mp-sidebar, .mp-toolbar) .mp-btn--ghost {
     --surface-accent: initial;

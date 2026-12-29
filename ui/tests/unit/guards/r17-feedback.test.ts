@@ -304,6 +304,24 @@ describe("LC-121 the action of a notice", () => {
     expect(sheet("wallpaper-ink")).toMatch(/--frame-edge: rgb\(255 255 255 \/ 10%\);/);
   });
 
+  // LC-133 (user 2026-12-30 「看着很糙」): every other white edge fades with its glass as well.
+  it("lc133_no_white_edge_is_fixed", () => {
+    const fixedWhite = /(?:^|[;{\s])(?:border(?:-[a-z]+)*|box-shadow|outline):[^;{}]*(?:rgba?\(255[, ]+255[, ]+255(?![^;{}]*--edge-presence)|#fff(?:fff)?\b|--color-white-\d+)[^;{}]*/g;
+    const found = [...readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".css"]).filter((file) => !file.endsWith("styles/tokens.css")))]
+      .flatMap(([file, css]) => (css.match(fixedWhite) ?? []).map((line) => `${file}: ${line.trim()}`));
+    expect(found).toEqual([]);
+    expect("a { border: 1px solid var(--color-white-85); }".match(fixedWhite)).toHaveLength(1);
+    expect("a { box-shadow:\n inset 0 1px 0 rgba(255, 255, 255, 0.9); }".match(fixedWhite)).toHaveLength(1);
+    const tokens = [...readSources(SRC_ROOT, ["components/styles/tokens.css"]).values()][0]!;
+    for (const name of ["surface-elevated-edge", "surface-elevated-shadow", "shadow-btn-glass"]) {
+      const values = tokens.match(new RegExp(`--${name}: [^;]+;`, "g")) ?? [];
+      expect(values.length, name).toBeGreaterThan(0);
+      for (const value of values) expect(value, name).toContain("var(--edge-presence)");
+    }
+    expect(tokens).toMatch(/--surface-border-color: rgb\(255 255 255 \/ calc\(0\.72 \* var\(--edge-presence\)\)\);/);
+    expect(tokens).toMatch(/--surface-highlight-shadow: inset 0 1px 0 rgb\(255 255 255 \/ calc\(0\.9 \* var\(--edge-presence\)\)\);/);
+  });
+
   it("lc121_text_only_actions_are_found", () => {
     const count = (action: string, tag = "InlineNotice") =>
       findNoticeActionsWithoutGround(new Map([["features/x.tsx", `const x = <${tag} message="m" action={ok ? ${action} : null} />;`]])).length;

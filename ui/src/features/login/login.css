@@ -4,7 +4,7 @@
    W4 (UIF-R31): the backdrop-filter pair lives in components/styles/components/glass-surfaces.css. */
 .mp-login-card.mp-glass {
   background: var(--surface-elevated-bg);
-  border: 1px solid var(--color-white-85);
+  border: 1px solid var(--surface-elevated-edge);
   border-radius: var(--radius-24);
   box-shadow: var(--surface-elevated-shadow);
 }
