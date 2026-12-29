@@ -52,7 +52,7 @@ interface ExtractRecord {
 
 export function createSyntheticArchive(
   accountFor: (sessionId: string) => string,
-  options: { emptyFolder?: boolean } = {},
+  options: { emptyFolder?: boolean; run?: "still" | "silent" | "failed" } = {},
 ): ArchivePort {
   const operations = new Map<string, ExtractRecord>();
   let sequence = 0;
@@ -131,6 +131,15 @@ export function createSyntheticArchive(
       const record = operations.get(operationId);
       if (!record) throw requestConflict;
       record.polls += 1;
+      if (options.run) {
+        return {
+          state: options.run === "failed" ? "failed" : "extracting",
+          completedCount: 0,
+          totalCount: options.run === "silent" ? record.selectedPaths.length : 0,
+          extractId: null,
+          progress: options.run === "still" ? 33 : null,
+        };
+      }
       if (record.polls < 2) {
         return { state: "extracting", completedCount: 0, totalCount: record.selectedPaths.length, extractId: null };
       }

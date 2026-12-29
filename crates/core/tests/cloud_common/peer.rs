@@ -414,6 +414,7 @@ impl CloudPeer {
             total_count: *total,
             result_folder_id,
             error_code: None,
+            progress: None,
         })
     }
 }

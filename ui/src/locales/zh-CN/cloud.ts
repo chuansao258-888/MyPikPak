@@ -9,6 +9,7 @@ const CLOUD_ERROR_KEYS: Record<string, string> = {
   archive_password_incorrect: "archive.password_incorrect",
   archive_unsupported: "archive.unsupported",
   archive_corrupted: "archive.corrupted",
+  archive_not_ready: "archive.not_ready",
   pagination_limit: "cloud.pagination_limit",
   cloud_polling_unavailable: "cloud.polling_unavailable",
   network_failed: "cloud.provider_failed",

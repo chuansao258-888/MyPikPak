@@ -38,6 +38,8 @@ export interface PreviewSwitches {
   archiveDelayMs?: number;
   archiveFail?: boolean;
   archiveEmpty?: boolean;
+  /** LC-131: the extraction stands still at 33 %, stays silent like the chain route, or fails. */
+  archiveRun?: "still" | "silent" | "failed";
   searchFail?: boolean;
   /** APH preview: per-actor step delay and an optional closed-door / failed run. */
   actorPhotoDelayMs?: number;
@@ -106,6 +108,8 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   if (archiveDelayMs !== undefined) switches.archiveDelayMs = archiveDelayMs;
   if (params.get("archiveFail") === "initial") switches.archiveFail = true;
   if (params.get("archiveEmpty") === "1") switches.archiveEmpty = true;
+  const archiveRun = params.get("archiveRun");
+  if (archiveRun === "still" || archiveRun === "silent" || archiveRun === "failed") switches.archiveRun = archiveRun;
   if (params.get("searchFail") === "1") switches.searchFail = true;
   if (actorPhotoDelayMs !== undefined) switches.actorPhotoDelayMs = actorPhotoDelayMs;
   if (actorPhotos !== undefined) switches.actorPhotos = actorPhotos;

@@ -76,6 +76,8 @@ pub enum DomainError {
     ArchivePasswordIncorrect,
     ArchiveUnsupported,
     ArchiveCorrupted,
+    /// LC-131: the server is still preparing a freshly uploaded archive.
+    ArchiveNotReady,
     CloudPollingUnavailable,
     PaginationLimit,
     TarNameInvalid,

@@ -458,7 +458,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const clipSharePort: ClipShareCardPort | undefined = hasClipboardShare
     ? createSyntheticClipSharePort(options.clipboardShare)
     : undefined;
-  const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor, { emptyFolder: options.archiveEmpty }) : undefined;
+  const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor, { emptyFolder: options.archiveEmpty, run: options.archiveRun }) : undefined;
   if (archivePort) {
     wrapFirstCall(archivePort, "listEntries", {
       delayMs: options.archiveDelayMs,

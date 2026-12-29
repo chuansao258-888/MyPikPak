@@ -663,10 +663,112 @@ async fn lc30_progress_returns_terminal_file_id_when_completed() {
         .unwrap();
     assert_eq!(running.state, ArchiveExtractState::Extracting);
     assert_eq!(running.result_folder_id, None);
+    assert_eq!(running.progress, Some(50));
 
     let done = timed(archive.get_extract_status(&"acct".into(), &operation))
         .await
         .unwrap();
     assert_eq!(done.state, ArchiveExtractState::Completed);
     assert_eq!(done.result_folder_id.as_deref(), Some("out-folder-9"));
+    assert_eq!(done.progress, Some(100));
+}
+
+#[tokio::test]
+async fn lc131_file_list_timeout_retries_and_recovers() {
+    let timeout = resp(
+        200,
+        json!({
+            "status": "FILE_LIST_TIMEOUT",
+            "status_text": "Timed out, please try again later",
+            "files": [],
+            "task_id": "",
+            "current_path": "",
+            "title": ""
+        }),
+    );
+    let (fake, archive) = build(vec![
+        detail(),
+        timeout,
+        listed("", vec![row("a.txt", "a.txt", "drive#file", "1")]),
+    ]);
+    let page = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap();
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].path, "a.txt");
+    let requests = fake.requests();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.path == "/decompress/v1/list")
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn lc131_three_file_list_timeouts_return_archive_not_ready() {
+    let timeout = || {
+        resp(
+            200,
+            json!({
+                "status": "FILE_LIST_TIMEOUT",
+                "status_text": "Timed out, please try again later",
+                "files": [],
+                "task_id": "",
+                "current_path": "",
+                "title": ""
+            }),
+        )
+    };
+    let (fake, archive) = build(vec![detail(), timeout(), timeout(), timeout()]);
+    let error = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::ArchiveNotReady);
+    let requests = fake.requests();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.path == "/decompress/v1/list")
+            .count(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn lc131_timeout_before_submit_returns_not_ready_without_write() {
+    let timeout = || {
+        resp(
+            200,
+            json!({
+                "status": "FILE_LIST_TIMEOUT",
+                "status_text": "Timed out, please try again later",
+                "files": [],
+                "task_id": "",
+                "current_path": "",
+                "title": ""
+            }),
+        )
+    };
+    let (fake, archive) = build(vec![detail(), timeout(), timeout(), timeout()]);
+    let error = timed(archive.start_extract(&"acct".into(), extraction("op-lc131", &["a.txt"])))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::ArchiveNotReady);
+    let requests = fake.requests();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.path == "/decompress/v1/list")
+            .count(),
+        3
+    );
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.path == "/decompress/v1/decompress")
+            .count(),
+        0
+    );
 }

@@ -145,4 +145,6 @@ pub struct ArchiveExtractStatusDto {
     pub result_folder_id: Option<String>,
     /// SPC-B02: the stable code of the quota refusal that ended the task.
     pub error_code: Option<String>,
+    /// LC-131: ARC-03 wire progress (0..=100); `None` on the chain route.
+    pub progress: Option<u8>,
 }

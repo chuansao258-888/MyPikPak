@@ -211,6 +211,8 @@ export interface ExtractStatus {
   resultFolderId?: string | null;
   /** SPC-B02: the quota refusal that ended the task, else null. */
   errorCode?: string | null;
+  /** LC-131: ARC-03 wire progress (0..=100); null/absent on the chain route. */
+  progress?: number | null;
 }
 
 export function archiveEntryName(path: string): string {

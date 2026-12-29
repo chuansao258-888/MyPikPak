@@ -13,9 +13,12 @@
 use std::sync::Mutex;
 
 use mypikpak_core::{
-    cloud::ports::{
-        ArchiveListRequest, ArchivePage, ArchiveRemote, CloudFuture, ExtractReceipt,
-        ExtractRequest, ExtractStatus,
+    cloud::{
+        ports::{
+            ArchiveListRequest, ArchivePage, ArchiveRemote, CloudFuture, ExtractReceipt,
+            ExtractRequest, ExtractStatus,
+        },
+        state::MAX_ARCHIVE_PATHS,
     },
     retry::run_retry,
     sync::lock,
@@ -35,7 +38,8 @@ use crate::ops::archive::chain::{
 };
 use crate::ops::archive::decompress::{self as decompress, DecompressTarget, ambiguous_as_unknown};
 use crate::ops::archive::route::{
-    ArchiveMeta, ArchiveTask, ArchiveTaskMap, DecompressMeta, ExtractRoute, read_archive_meta,
+    ArchiveMeta, ArchiveTask, ArchiveTaskMap, DecompressMeta, ExtractRoute, GroupStop,
+    read_archive_meta,
 };
 use crate::ops::archive::scan::{
     ChainScanner, SelectionContext, is_safe_member_name, list_children, resolve_folder_path,
@@ -291,10 +295,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
         req: ExtractRequest,
     ) -> Result<ExtractReceipt, DomainError> {
         // Only a chain extraction names a target folder.
-        if req.target_folder_id.is_some() && req.selected_paths.len() > WRITE_BATCH_IDS_MAX {
-            // One batchCopy yields exactly one task receipt and PV-16
-            // chunking is impossible for a single receipt, so oversized
-            // selections are rejected before any request (reported gap).
+        if req.target_folder_id.is_some() && req.selected_paths.len() > MAX_ARCHIVE_PATHS {
             return Err(DomainError::InvalidInput);
         }
         let password = password_text(req.password.as_ref());
@@ -341,7 +342,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
         match result {
             Ok(task) => {
                 let receipt = ExtractReceipt {
-                    extract_id: task.task_id.clone(),
+                    extract_id: task.task_ids.first().cloned().unwrap_or_default(),
                 };
                 lock(&self.operations).insert(account, &req.operation.0, task);
                 Ok(receipt)
@@ -379,7 +380,8 @@ impl<T: ApiTransport> PikPakArchive<T> {
                     decompress::submit(&self.client, &target, &req.selected_paths).await?;
                 Ok(ArchiveTask {
                     route: ExtractRoute::Decompress,
-                    task_id,
+                    task_ids: vec![task_id],
+                    stopped_error: None,
                 })
             }
             _ => Err(DomainError::RequestConflict.into()),
@@ -409,39 +411,61 @@ impl<T: ApiTransport> PikPakArchive<T> {
             },
         )
         .await?;
-        let body = json!({
-            "ids": ids,
-            "to": { "parent_id": target_folder_id },
-            "with": [],
-        });
-        let mut request = request(
-            "POST",
-            "/drive/v1/files:batchCopy",
-            vec![(PASSWORD_QUERY.to_owned(), password.to_owned())],
-            Some(body),
-        );
-        request
-            .headers
-            .push((TOKEN_HEADER.to_owned(), token.clone()));
-        // PV-17 via `send_write`: transport loss, 408 and any 5xx stay
-        // ambiguous, sent exactly once; a pre-execution 4xx (including an
-        // expired token, PV4-10) is the definite `InvalidInput` of the
-        // generic table — never a password statement, never replayed.
-        let response = self
-            .client
-            .send_write(request)
-            .await
-            .map_err(|error| ChainError::Domain(ambiguous_as_unknown(error)))?;
-        let task_id = response
-            .body
-            .get("task_id")
-            .and_then(Value::as_str)
-            .filter(|id| !id.is_empty())
-            .ok_or(ChainError::Domain(DomainError::OutcomeUnknown))?
-            .to_owned();
+        let mut task_ids = Vec::new();
+        let mut stopped_error = None;
+        for chunk in ids.chunks(WRITE_BATCH_IDS_MAX) {
+            let body = json!({
+                "ids": chunk,
+                "to": { "parent_id": target_folder_id },
+                "with": [],
+            });
+            let mut request = request(
+                "POST",
+                "/drive/v1/files:batchCopy",
+                vec![(PASSWORD_QUERY.to_owned(), password.to_owned())],
+                Some(body),
+            );
+            request
+                .headers
+                .push((TOKEN_HEADER.to_owned(), token.clone()));
+            // PV-17 via `send_write`: transport loss, 408 and any 5xx stay
+            // ambiguous, sent exactly once; a pre-execution 4xx (including an
+            // expired token, PV4-10) is the definite `InvalidInput` of the
+            // generic table — never a password statement, never replayed.
+            let response = match self.client.send_write(request).await {
+                Ok(response) => response,
+                Err(error) => {
+                    let mapped = ambiguous_as_unknown(error);
+                    if task_ids.is_empty() {
+                        return Err(ChainError::Domain(mapped));
+                    }
+                    stopped_error = Some(if mapped == DomainError::OutcomeUnknown {
+                        GroupStop::Unknown
+                    } else {
+                        GroupStop::Failed(definite_error_code(mapped))
+                    });
+                    break;
+                }
+            };
+            let Some(task_id) = response
+                .body
+                .get("task_id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+            else {
+                if task_ids.is_empty() {
+                    return Err(ChainError::Domain(DomainError::OutcomeUnknown));
+                }
+                stopped_error = Some(GroupStop::Unknown);
+                break;
+            };
+            task_ids.push(task_id);
+        }
         Ok(ArchiveTask {
             route: ExtractRoute::Chain,
-            task_id,
+            task_ids,
+            stopped_error,
         })
     }
 
@@ -455,10 +479,65 @@ impl<T: ApiTransport> PikPakArchive<T> {
         // which core settles as `OutcomeUnknown` (never a proven absence).
         let task = known.ok_or(DomainError::TaskNotFound)?;
         if task.route == ExtractRoute::Decompress {
-            return decompress::progress(&self.client, &task.task_id).await;
+            let task_id = task.task_ids.first().ok_or(DomainError::TaskNotFound)?;
+            return decompress::progress(&self.client, task_id).await;
         }
+        let mut completed_count = 0u32;
+        let mut total_count = 0u32;
+        let mut any_unknown = matches!(task.stopped_error, Some(GroupStop::Unknown));
+        let mut failure_code = match task.stopped_error {
+            Some(GroupStop::Failed(code)) => Some(code.to_owned()),
+            _ => None,
+        };
+        let mut any_failed = failure_code.is_some();
+        for task_id in &task.task_ids {
+            let single = self.chain_task_status(task_id).await?;
+            completed_count = completed_count.saturating_add(single.completed_count);
+            total_count = total_count.saturating_add(single.total_count);
+            match single.state {
+                ArchiveExtractState::Extracting => {
+                    return Ok(ExtractStatus {
+                        state: ArchiveExtractState::Extracting,
+                        completed_count,
+                        total_count,
+                        result_folder_id: None,
+                        error_code: None,
+                        progress: None,
+                    });
+                }
+                ArchiveExtractState::OutcomeUnknown => {
+                    any_unknown = true;
+                }
+                ArchiveExtractState::Failed
+                | ArchiveExtractState::FailedWrongPassword
+                | ArchiveExtractState::FailedCorrupted => {
+                    any_failed = true;
+                    failure_code = failure_code.or(single.error_code);
+                }
+                ArchiveExtractState::Completed => {}
+            }
+        }
+        let (state, error_code) = if any_unknown {
+            (ArchiveExtractState::OutcomeUnknown, None)
+        } else if any_failed {
+            (ArchiveExtractState::Failed, failure_code)
+        } else {
+            (ArchiveExtractState::Completed, None)
+        };
+        Ok(ExtractStatus {
+            state,
+            completed_count,
+            total_count,
+            result_folder_id: None,
+            error_code,
+            progress: None,
+        })
+    }
+
+    // reuse-ignore: reads one copy task; ExtractStatus is its answer type
+    async fn chain_task_status(&self, task_id: &str) -> Result<ExtractStatus, DomainError> {
         let mut request = request("GET", "/drive/v1/tasks", vec![], None);
-        request.push_segment(&task.task_id);
+        request.push_segment(task_id);
         let response = match self.client.read(request).await {
             Ok(response) => response,
             // 404 on a receipted copy task also settles as the port's
@@ -482,6 +561,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
                 total_count: total,
                 result_folder_id: None,
                 error_code: Some(definite_error_code(error).to_owned()),
+                progress: None,
             });
         }
         Ok(match wire.phase {
@@ -491,6 +571,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
                 total_count: total,
                 result_folder_id: None,
                 error_code: None,
+                progress: None,
             },
             Some(TaskPhase::Pending) | Some(TaskPhase::Running) | Some(TaskPhase::Paused) => {
                 ExtractStatus {
@@ -499,6 +580,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
                     total_count: total,
                     result_folder_id: None,
                     error_code: None,
+                    progress: None,
                 }
             }
             // PV4-06: no proven code distinguishes a password or a
@@ -512,6 +594,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
                     total_count: total,
                     result_folder_id: None,
                     error_code: None,
+                    progress: None,
                 }
             }
         })

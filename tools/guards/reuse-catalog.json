@@ -668,7 +668,7 @@
       "kind": "rust-trait",
       "name": "ArchiveRemote",
       "path": "crates/core/src/cloud/ports.rs",
-      "line": 235,
+      "line": 237,
       "signature": "pub trait ArchiveRemote: Send + Sync",
       "doc": ""
     },
@@ -31564,7 +31564,7 @@
       "kind": "rust-fn",
       "name": "is_quota_refusal",
       "path": "crates/domain/src/error.rs",
-      "line": 96,
+      "line": 98,
       "signature": "pub fn is_quota_refusal(self) -> bool",
       "doc": ""
     },
@@ -35876,7 +35876,7 @@
       "kind": "ts-function",
       "name": "archiveEntryName",
       "path": "ui/src/domain/cloud.ts",
-      "line": 216,
+      "line": 218,
       "signature": "export function archiveEntryName(path: string): string",
       "doc": ""
     },
@@ -35884,7 +35884,7 @@
       "kind": "ts-function",
       "name": "archiveEntryDepth",
       "path": "ui/src/domain/cloud.ts",
-      "line": 221,
+      "line": 223,
       "signature": "export function archiveEntryDepth(path: string): number",
       "doc": ""
     },
@@ -35892,7 +35892,7 @@
       "kind": "ts-function",
       "name": "isZipFileName",
       "path": "ui/src/domain/cloud.ts",
-      "line": 225,
+      "line": 227,
       "signature": "export function isZipFileName(name: string): boolean",
       "doc": ""
     },

@@ -345,6 +345,7 @@ impl From<DomainError> for IpcError {
             ),
             DomainError::ArchiveUnsupported => ("archive_unsupported", "archive.unsupported", None),
             DomainError::ArchiveCorrupted => ("archive_corrupted", "archive.corrupted", None),
+            DomainError::ArchiveNotReady => ("archive_not_ready", "archive.not_ready", Manual),
             DomainError::CloudPollingUnavailable => (
                 "cloud_polling_unavailable",
                 "cloud.polling_unavailable",

@@ -153,6 +153,7 @@ pub async fn archive_get_status<R: Runtime>(
                 extract_id: status.extract_id,
                 result_folder_id: status.result_folder_id,
                 error_code: status.error_code,
+                progress: status.progress,
             })
         },
     )

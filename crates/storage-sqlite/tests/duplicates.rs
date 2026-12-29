@@ -619,6 +619,105 @@ fn dup_03_1m_rows_under_budget() {
         "query took {elapsed:?}"
     );
     eprintln!("dup_03_1m_rows_under_budget: {elapsed:?}");
+
+    // LC-129: folder scope on a 1M-row index stays under 50 ms.
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    conn.execute(
+        "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,content_hash) VALUES (?1,?2,'lc129-folder',NULL,'lc129-folder','lc129-folder','folder','folder',NULL,NULL)",
+        params![ACCOUNT, generation],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,content_hash) VALUES (?1,?2,'lc129-a','lc129-folder','lc129-a','lc129-a','file','doc',1024,'lc129-hash'),(?1,?2,'lc129-b','lc129-folder','lc129-b','lc129-b','file','doc',1024,'lc129-hash')",
+        params![ACCOUNT, generation],
+    )
+    .unwrap();
+    drop(conn);
+    let folder_started = std::time::Instant::now();
+    let folder_result = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Folder {
+                id: EntryId("lc129-folder".into()),
+                recursive: true,
+            }),
+            &CancelFlag::new(),
+        )
+        .unwrap();
+    let folder_elapsed = folder_started.elapsed();
+    assert_eq!(folder_result.groups.len(), 1);
+    assert_eq!(folder_result.coverage.files, 2);
+    assert_eq!(folder_result.coverage.files_with_hash, 2);
+    assert!(
+        folder_elapsed <= budget(Duration::from_millis(50)),
+        "folder query took {folder_elapsed:?}"
+    );
+    eprintln!("dup_03_1m_rows_under_budget folder: {folder_elapsed:?}");
+
+    // LC-129: a folder holding most of the index (900k files across subfolders)
+    // stays under 1.5 s.
+    let mut conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    let tx = conn.transaction().unwrap();
+    {
+        let mut insert_folder = tx.prepare(
+            "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,content_hash) VALUES (?1,?2,?3,?4,?3,?3,'folder','folder',NULL,NULL)"
+        ).unwrap();
+        insert_folder
+            .execute(params![
+                ACCOUNT,
+                generation,
+                "lc129-big",
+                Option::<&str>::None
+            ])
+            .unwrap();
+        for bucket in 0..90u32 {
+            insert_folder
+                .execute(params![
+                    ACCOUNT,
+                    generation,
+                    format!("lc129-big-{bucket:02}"),
+                    "lc129-big"
+                ])
+                .unwrap();
+        }
+        let mut update_parent = tx.prepare(
+            "UPDATE search_index_entries SET parent_id=?1 WHERE account_scope=?2 AND generation=?3 AND entry_id=?4"
+        ).unwrap();
+        for index in 0..900_000u32 {
+            // The crawl writes folder by folder, so the files of one folder lie together.
+            let bucket = index / 10_000;
+            update_parent
+                .execute(params![
+                    format!("lc129-big-{bucket:02}"),
+                    ACCOUNT,
+                    generation,
+                    format!("row-{index:07}")
+                ])
+                .unwrap();
+        }
+    }
+    tx.commit().unwrap();
+    drop(conn);
+    let big_started = std::time::Instant::now();
+    let big_result = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Folder {
+                id: EntryId("lc129-big".into()),
+                recursive: true,
+            }),
+            &CancelFlag::new(),
+        )
+        .unwrap();
+    let big_elapsed = big_started.elapsed();
+    assert_eq!(big_result.coverage.files, 900_000);
+    assert_eq!(big_result.coverage.files_with_hash, 900_000);
+    assert_eq!(big_result.groups.len(), 20_000);
+    assert!(
+        big_elapsed <= budget(Duration::from_millis(1500)),
+        "large folder query took {big_elapsed:?}"
+    );
+    eprintln!("dup_03_1m_rows_under_budget large folder: {big_elapsed:?}");
 }
 
 /// Folder-scoped recursion must walk children by `parent_id` (scope outer, index inner).
@@ -1201,4 +1300,558 @@ fn lc123_the_connection_works_after_a_stop() {
     for handle in handles {
         handle.join().unwrap();
     }
+}
+
+#[test]
+fn lc129_folder_scope_coverage_counts_only_the_scope() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "root",
+                None,
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "child",
+                Some("root"),
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            // Two hashed files and one unhashed file in root/child subtree.
+            item(
+                "r-hashed",
+                Some("root"),
+                Some("h1"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "r-unhashed",
+                Some("root"),
+                None,
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+            item(
+                "c-hashed",
+                Some("child"),
+                Some("h1"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(3),
+            ),
+            // Outside files that must NOT be counted in folder/entries coverage.
+            item(
+                "out-1",
+                None,
+                Some("h2"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(4),
+            ),
+            item(
+                "out-2",
+                None,
+                None,
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(5),
+            ),
+        ],
+    );
+
+    let recursive = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Folder {
+                id: EntryId("root".into()),
+                recursive: true,
+            }),
+            &CancelFlag::new(),
+        )
+        .unwrap();
+    assert_eq!(recursive.coverage.files, 3);
+    assert_eq!(recursive.coverage.files_with_hash, 2);
+
+    let non_recursive = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Folder {
+                id: EntryId("root".into()),
+                recursive: false,
+            }),
+            &CancelFlag::new(),
+        )
+        .unwrap();
+    assert_eq!(non_recursive.coverage.files, 2);
+    assert_eq!(non_recursive.coverage.files_with_hash, 1);
+
+    let entries = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Entries(vec![
+                EntryId("r-hashed".into()),
+                EntryId("r-unhashed".into()),
+                EntryId("r-hashed".into()),
+                EntryId("root".into()),
+            ])),
+            &CancelFlag::new(),
+        )
+        .unwrap();
+    assert_eq!(entries.coverage.files, 2);
+    assert_eq!(entries.coverage.files_with_hash, 1);
+
+    let empty = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Entries(Vec::new())),
+            &CancelFlag::new(),
+        )
+        .unwrap();
+    assert_eq!(empty.coverage.files, 0);
+    assert_eq!(empty.coverage.files_with_hash, 0);
+    assert!(empty.groups.is_empty());
+}
+
+#[test]
+fn lc129_folder_scope_respects_filters_and_64_level_cap() {
+    let (_dir, store, generation) = setup();
+    let mut rows = vec![item(
+        "f-0",
+        None,
+        None,
+        None,
+        EntryKind::Folder,
+        EntryCategory::Folder,
+        None,
+    )];
+    for depth in 1..=65 {
+        rows.push(item(
+            &format!("f-{depth}"),
+            Some(&format!("f-{}", depth - 1)),
+            None,
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            None,
+        ));
+    }
+    rows.extend([
+        // Depth 1 (direct child of f-0)
+        item(
+            "d1-vid",
+            Some("f-0"),
+            Some("h-vid"),
+            Some(100),
+            EntryKind::File,
+            EntryCategory::Video,
+            Some(1),
+        ),
+        item(
+            "d1-doc",
+            Some("f-0"),
+            Some("h-doc"),
+            Some(10),
+            EntryKind::File,
+            EntryCategory::Doc,
+            Some(2),
+        ),
+        // Depth 64 (inside 64-level cap: f-63 has depth 63, file inside f-63 has depth 64)
+        item(
+            "d64-vid",
+            Some("f-63"),
+            Some("h-vid"),
+            Some(100),
+            EntryKind::File,
+            EntryCategory::Video,
+            Some(3),
+        ),
+        // Depth 65 (outside 64-level cap: f-64 has depth 64, file inside f-64 has depth 65)
+        item(
+            "d65-vid",
+            Some("f-64"),
+            Some("h-vid"),
+            Some(100),
+            EntryKind::File,
+            EntryCategory::Video,
+            Some(4),
+        ),
+        // Another doc inside f-1 for recursive vs non-recursive check
+        item(
+            "d2-doc",
+            Some("f-1"),
+            Some("h-doc"),
+            Some(10),
+            EntryKind::File,
+            EntryCategory::Doc,
+            Some(5),
+        ),
+        // Small file pair that min_size_bytes filters out
+        item(
+            "small-a",
+            Some("f-0"),
+            Some("h-small"),
+            Some(5),
+            EntryKind::File,
+            EntryCategory::Video,
+            Some(6),
+        ),
+        item(
+            "small-b",
+            Some("f-0"),
+            Some("h-small"),
+            Some(5),
+            EntryKind::File,
+            EntryCategory::Video,
+            Some(7),
+        ),
+    ]);
+    activate(&store, generation, &rows);
+
+    let mut recursive_q = query(DuplicateScope::Folder {
+        id: EntryId("f-0".into()),
+        recursive: true,
+    });
+    recursive_q.categories = vec![EntryCategory::Video];
+    recursive_q.min_size_bytes = 50;
+    let recursive = store
+        .duplicates(ACCOUNT, &recursive_q, &CancelFlag::new())
+        .unwrap();
+    assert_eq!(recursive.groups.len(), 1);
+    assert_eq!(recursive.groups[0].content_hash, "h-vid");
+    assert_eq!(
+        recursive.groups[0]
+            .entries
+            .iter()
+            .map(|e| e.id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["d1-vid", "d64-vid"]
+    );
+
+    // Non-recursive sees only direct children of f-0 (no doc pair, only small-a/small-b).
+    let non_recursive = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Folder {
+                id: EntryId("f-0".into()),
+                recursive: false,
+            }),
+            &CancelFlag::new(),
+        )
+        .unwrap();
+    assert_eq!(non_recursive.groups.len(), 1);
+    assert_eq!(non_recursive.groups[0].content_hash, "h-small");
+
+    // Recursive without filters finds all three groups ordered by freed bytes desc, then hash asc.
+    let all_recursive = store
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Folder {
+                id: EntryId("f-0".into()),
+                recursive: true,
+            }),
+            &CancelFlag::new(),
+        )
+        .unwrap();
+    assert_eq!(
+        all_recursive
+            .groups
+            .iter()
+            .map(|g| g.content_hash.as_str())
+            .collect::<Vec<_>>(),
+        ["h-vid", "h-doc", "h-small"]
+    );
+}
+
+#[test]
+fn lc129_folder_and_entries_plan_lines_avoid_hash_scan() {
+    let (dir, _store, generation) = setup();
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    let explain = |sql: String, third: &str| {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        stmt.query_map(params![ACCOUNT, generation, third, 1i64], |row| {
+            row.get::<_, String>(3)
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ")
+    };
+
+    let recursive = explain(
+        SqliteTransferStore::duplicate_recursive_folder_sql(),
+        "root",
+    );
+    assert!(
+        recursive.contains(
+            "USING INDEX idx_search_entries_folder (account_scope=? AND generation=? AND parent_id=?)"
+        ),
+        "recursive folder must walk folders by folder index: {recursive}"
+    );
+    assert!(
+        recursive.contains(
+            "USING INDEX idx_search_entries_parent (account_scope=? AND generation=? AND parent_id=?)"
+        ),
+        "recursive folder aggregate must read files by parent index: {recursive}"
+    );
+    assert!(
+        recursive.contains(
+            "USING COVERING INDEX idx_search_entries_content_hash_rows (account_scope=? AND generation=? AND content_hash=? AND size_bytes=?)"
+        ),
+        "recursive folder rows must seek by covering hash-rows index: {recursive}"
+    );
+    assert!(
+        !recursive.contains("SCAN e")
+            && !recursive.contains("COVERING INDEX idx_search_entries_content_hash)"),
+        "recursive folder must not scan all entries or hash index: {recursive}"
+    );
+
+    let direct = explain(SqliteTransferStore::duplicate_direct_folder_sql(), "root");
+    assert!(
+        direct.contains(
+            "USING INDEX idx_search_entries_parent (account_scope=? AND generation=? AND parent_id=?)"
+        ),
+        "direct folder aggregate must use parent index: {direct}"
+    );
+    assert!(
+        direct.contains(
+            "USING INDEX idx_search_entries_content_hash (account_scope=? AND generation=? AND content_hash=? AND size_bytes=?)"
+        ),
+        "direct folder rows must seek by hash and size: {direct}"
+    );
+    assert!(
+        !direct.contains("SCAN e")
+            && !direct.contains("COVERING INDEX idx_search_entries_content_hash"),
+        "direct folder must not scan hash index: {direct}"
+    );
+
+    let entries = explain(SqliteTransferStore::duplicate_entries_sql(), r#"["a","b"]"#);
+    assert!(
+        entries.contains(
+            "USING INDEX sqlite_autoindex_search_index_entries_1 (account_scope=? AND generation=? AND entry_id=?)"
+        ),
+        "chosen entries aggregate must join by primary key: {entries}"
+    );
+    assert!(
+        entries.contains(
+            "USING INDEX idx_search_entries_content_hash (account_scope=? AND generation=? AND content_hash=? AND size_bytes=?)"
+        ),
+        "chosen entries rows must seek by hash and size: {entries}"
+    );
+    assert!(
+        !entries.contains("SCAN e")
+            && !entries.contains("COVERING INDEX idx_search_entries_content_hash"),
+        "chosen entries must not scan hash index: {entries}"
+    );
+}
+
+#[test]
+fn lc129_r1b_single_pass_matches_r1_on_fixture() {
+    let (_dir, store, generation) = setup();
+    let folder = |id: &str, parent: Option<&str>| {
+        item(
+            id,
+            parent,
+            None,
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            None,
+        )
+    };
+    activate(
+        &store,
+        generation,
+        &[
+            folder("scope-root", None),
+            folder("nested-a", Some("scope-root")),
+            folder("nested-b", Some("nested-a")),
+            folder("other-root", None),
+            // Duplicate video pair across nested folders (above min size)
+            item(
+                "vid-1",
+                Some("scope-root"),
+                Some("h-vid"),
+                Some(200),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(10),
+            ),
+            item(
+                "vid-2",
+                Some("nested-b"),
+                Some("h-vid"),
+                Some(200),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(20),
+            ),
+            // Same fingerprint, different size (must NOT group with vid-1/vid-2)
+            item(
+                "vid-diff-size",
+                Some("nested-a"),
+                Some("h-vid"),
+                Some(250),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(30),
+            ),
+            // Single file at start, middle, and end in hash order (must be dropped)
+            item(
+                "single-aaa",
+                Some("scope-root"),
+                Some("aaa-single"),
+                Some(300),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(40),
+            ),
+            item(
+                "single-mmm",
+                Some("nested-a"),
+                Some("mmm-single"),
+                Some(300),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(50),
+            ),
+            item(
+                "single-zzz",
+                Some("nested-b"),
+                Some("zzz-single"),
+                Some(300),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(60),
+            ),
+            // Duplicate video below min_size_bytes (must be filtered out)
+            item(
+                "tiny-1",
+                Some("scope-root"),
+                Some("h-tiny"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(70),
+            ),
+            item(
+                "tiny-2",
+                Some("nested-a"),
+                Some("h-tiny"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(80),
+            ),
+            // Duplicate doc (must be filtered out by Video category filter)
+            item(
+                "doc-1",
+                Some("scope-root"),
+                Some("h-doc"),
+                Some(500),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(90),
+            ),
+            item(
+                "doc-2",
+                Some("nested-b"),
+                Some("h-doc"),
+                Some(500),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(100),
+            ),
+            // Files outside the folder sharing hashes with inside files
+            item(
+                "out-vid",
+                Some("other-root"),
+                Some("h-vid"),
+                Some(200),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(110),
+            ),
+            item(
+                "out-single",
+                None,
+                Some("mmm-single"),
+                Some(300),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(120),
+            ),
+        ],
+    );
+
+    let mut q = query(DuplicateScope::Folder {
+        id: EntryId("scope-root".into()),
+        recursive: true,
+    });
+    q.categories = vec![EntryCategory::Video];
+    q.min_size_bytes = 100;
+
+    let r1 = store
+        .duplicates_recursive_mode(ACCOUNT, &q, &CancelFlag::new(), false)
+        .unwrap();
+    let r1b = store
+        .duplicates_recursive_mode(ACCOUNT, &q, &CancelFlag::new(), true)
+        .unwrap();
+
+    assert_eq!(r1b, r1);
+    assert_eq!(r1b.groups.len(), 1);
+    assert_eq!(r1b.groups[0].content_hash, "h-vid");
+    assert_eq!(r1b.groups[0].size_bytes, 200);
+    assert_eq!(
+        r1b.groups[0]
+            .entries
+            .iter()
+            .map(|entry| entry.id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["vid-1", "vid-2"]
+    );
+}
+
+#[test]
+fn lc129_r1b_plan_uses_hash_rows_without_temp_btree() {
+    let (dir, _store, generation) = setup();
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    let sql = format!(
+        "EXPLAIN QUERY PLAN {}",
+        SqliteTransferStore::duplicate_large_recursive_folder_sql()
+    );
+    let mut stmt = conn.prepare(&sql).unwrap();
+    let details = stmt
+        .query_map(params![ACCOUNT, generation, "root", 1i64], |row| {
+            row.get::<_, String>(3)
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ");
+    assert!(
+        details.contains("idx_search_entries_content_hash_rows"),
+        "single-pass query must use idx_search_entries_content_hash_rows: {details}"
+    );
+    assert!(
+        !details.contains("USE TEMP B-TREE FOR ORDER BY"),
+        "single-pass query must not use a temp b-tree for ORDER BY: {details}"
+    );
 }
