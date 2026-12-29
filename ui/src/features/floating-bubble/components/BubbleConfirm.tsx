@@ -19,7 +19,6 @@ export interface BubbleConfirmProps {
   rows: QueueSummaryItem[];
   /** Folder rows the action takes too, though the panel lists only the first ones. */
   hiddenFolders?: number;
-  busy: boolean;
   onCancel: () => void;
   onConfirm: (values: BubbleConfirmValues) => void;
 }
@@ -32,7 +31,7 @@ export interface BubbleConfirmProps {
  * TRF-D04: an upload-only action never offers to delete source files, so the
  * local-file checkbox is driven purely by the download rows in scope.
  */
-export function BubbleConfirm({ mode, tab, rows, hiddenFolders = 0, busy, onCancel, onConfirm }: BubbleConfirmProps) {
+export function BubbleConfirm({ mode, tab, rows, hiddenFolders = 0, onCancel, onConfirm }: BubbleConfirmProps) {
   const [deleteLocalFiles, setDeleteLocalFiles] = useState(false);
   const [deleteCloudFiles, setDeleteCloudFiles] = useState(false);
   const downloadCount = rows.filter((row) => row.source === "download").length;
@@ -57,11 +56,9 @@ export function BubbleConfirm({ mode, tab, rows, hiddenFolders = 0, busy, onCanc
   const title = mode === "delete"
     ? labels.deleteConfirmTitle
     : labels.clearConfirmTitle(confirmTab.label);
-  const confirmLabel = busy
-    ? labels.busy
-    : destructive
-      ? labels.confirmDestructive(mode)
-      : labels.confirm;
+  const confirmLabel = destructive
+    ? labels.confirmDestructive(mode)
+    : labels.confirm;
   return (
     <ConfirmDialog
       open
@@ -71,14 +68,12 @@ export function BubbleConfirm({ mode, tab, rows, hiddenFolders = 0, busy, onCanc
       body={rows.length > 0 ? labels.confirmBreakdown(downloadCount, uploadCount, cloudCount) : undefined}
       confirmLabel={confirmLabel}
       cancelLabel={labels.cancel}
-      pending={busy}
       onConfirm={() => onConfirm({ deleteLocalFiles, deleteCloudFiles })}
       onClose={onCancel}
     >
       {showLocalFiles ? (
         <Checkbox
           checked={deleteLocalFiles}
-          disabled={busy}
           label={labels.deleteLocalFiles(downloadCount)}
           hint={labels.deleteLocalFilesHint}
           onChange={setDeleteLocalFiles}
@@ -87,7 +82,6 @@ export function BubbleConfirm({ mode, tab, rows, hiddenFolders = 0, busy, onCanc
       {showCloudFiles ? (
         <Checkbox
           checked={deleteCloudFiles}
-          disabled={busy}
           label={labels.deleteCloudFiles}
           onChange={setDeleteCloudFiles}
         />

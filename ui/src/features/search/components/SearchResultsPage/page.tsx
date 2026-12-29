@@ -234,7 +234,7 @@ export function SearchResultsPage({
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
   const selection = useSearchSelectionActions({
-    sessionId, drivePort, state, setState, mountedRef, onSessionChangedRef,
+    sessionId, active, drivePort, state, setState, mountedRef, onSessionChangedRef,
     selectedEntries, allSelectedStarred,
     moveToTrash, reconcileTrashMutation, onTrashSucceeded, onUndoTrash,
     onPublishFeedback, onOpenFolderById, onContentRevision,

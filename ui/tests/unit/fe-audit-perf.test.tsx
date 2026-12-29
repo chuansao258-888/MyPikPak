@@ -206,7 +206,6 @@ describe("FE-PERF-05 duplicates rendering", () => {
         count={2}
         bytes={2_000_000}
         membershipCount={0}
-        pending={false}
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
       />,

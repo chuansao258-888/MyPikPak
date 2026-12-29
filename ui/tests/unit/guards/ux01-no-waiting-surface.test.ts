@@ -356,9 +356,97 @@ function nodeCallsExpectStepsAside(node: ts.Node): boolean {
   return found;
 }
 
-function findActiveStepsAsideTest(ast: ts.SourceFile, testName: string): { found: boolean; callsHelper: boolean } {
+function findOwnerImportFromSrc(ast: ts.SourceFile, owner: string): string | null {
+  for (const stmt of ast.statements) {
+    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteralLike(stmt.moduleSpecifier)) continue;
+    const spec = stmt.moduleSpecifier.text;
+    if (!/(?:^|\/)src(?:\/|$)/.test(spec)) continue;
+    const clause = stmt.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+    if (clause.name && clause.name.text === owner) return clause.name.text;
+    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+      for (const el of clause.namedBindings.elements) {
+        if (el.isTypeOnly) continue;
+        const imported = el.propertyName ? el.propertyName.text : el.name.text;
+        if (imported === owner) return el.name.text;
+      }
+    }
+  }
+  return null;
+}
+
+function componentReceivesConfirmProp(ast: ts.SourceFile | undefined, componentName: string): boolean {
+  if (!ast) return false;
+  const confirmProps = new Set(["onConfirm", "onSubmit", "onMove"]);
+  let found = false;
+  const inspectParams = (params: ts.NodeArray<ts.ParameterDeclaration>): boolean => {
+    const first = params[0];
+    if (!first || !ts.isObjectBindingPattern(first.name)) return false;
+    return first.name.elements.some((el) => {
+      const prop = el.propertyName && ts.isIdentifier(el.propertyName)
+        ? el.propertyName.text
+        : ts.isIdentifier(el.name) ? el.name.text : "";
+      return confirmProps.has(prop);
+    });
+  };
+  const visit = (cur: ts.Node): void => {
+    if (found) return;
+    if (ts.isFunctionDeclaration(cur) && cur.name?.text === componentName) {
+      if (inspectParams(cur.parameters)) found = true;
+      return;
+    }
+    if (ts.isVariableDeclaration(cur) && ts.isIdentifier(cur.name) && cur.name.text === componentName && cur.initializer) {
+      const init = unwrapExpression(cur.initializer);
+      if ((ts.isArrowFunction(init) || ts.isFunctionExpression(init)) && inspectParams(init.parameters)) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(cur, visit);
+  };
+  visit(ast);
+  return found;
+}
+
+function nodeUsesIdentifier(
+  node: ts.Node,
+  targetName: string,
+  localFns: Map<string, ts.Node>,
+  seen: Set<string>,
+): boolean {
+  let found = false;
+  const visit = (cur: ts.Node): void => {
+    if (found) return;
+    if (ts.isTypeNode(cur)) return;
+    if (ts.isIdentifier(cur)) {
+      const parent = cur.parent;
+      if (parent && ts.isPropertyAccessExpression(parent) && parent.name === cur) return;
+      if (parent && ts.isPropertyAssignment(parent) && parent.name === cur) return;
+      if (cur.text === targetName) {
+        found = true;
+        return;
+      }
+      if (!seen.has(cur.text)) {
+        const helper = localFns.get(cur.text);
+        if (helper) {
+          seen.add(cur.text);
+          if (nodeUsesIdentifier(helper, targetName, localFns, seen)) {
+            found = true;
+            return;
+          }
+        }
+      }
+    }
+    ts.forEachChild(cur, visit);
+  };
+  visit(node);
+  return found;
+}
+
+function findActiveStepsAsideTest(ast: ts.SourceFile, testName: string): { found: boolean; callsHelper: boolean; body: ts.Node | null } {
   let found = false;
   let callsHelper = false;
+  let body: ts.Node | null = null;
   const visit = (cur: ts.Node): void => {
     if (found && callsHelper) return;
     if (ts.isCallExpression(cur) && ts.isIdentifier(cur.expression)) {
@@ -369,6 +457,7 @@ function findActiveStepsAsideTest(ast: ts.SourceFile, testName: string): { found
         if (arg0 && arg1 && ts.isStringLiteralLike(arg0) && arg0.text === testName) {
           if (ts.isFunctionExpression(arg1) || ts.isArrowFunction(arg1)) {
             found = true;
+            body = arg1.body;
             if (nodeCallsExpectStepsAside(arg1.body)) {
               callsHelper = true;
             }
@@ -379,7 +468,7 @@ function findActiveStepsAsideTest(ast: ts.SourceFile, testName: string): { found
     ts.forEachChild(cur, visit);
   };
   visit(ast);
-  return { found, callsHelper };
+  return { found, callsHelper, body };
 }
 
 function collectLocalFunctions(ast: ts.SourceFile): Map<string, ts.Node> {
@@ -526,6 +615,11 @@ export function evaluateUx01ConfirmGuard(
       errors.push(`to-repair entry lacks valid rule (LC-124|LC-125|LC-128): ${key}`);
     }
     if (entry.kind === "steps-aside") {
+      if (!entry.owner || !entry.owner.trim()) {
+        errors.push(`steps-aside entry lacks owner: ${key}`);
+      } else if (entry.owner === entry.component && componentReceivesConfirmProp(asts.get(entry.file), entry.component)) {
+        errors.push(`steps-aside owner "${entry.owner}" only receives confirmation callback prop: ${key}`);
+      }
       if (!entry.test || !entry.testFile) {
         errors.push(`steps-aside entry lacks test/testFile: ${key}`);
       } else {
@@ -547,11 +641,21 @@ export function evaluateUx01ConfirmGuard(
           if (!fileImportsStepsAside(testAst)) {
             errors.push(`steps-aside test file ${entry.testFile} does not import helpers/stepsAside: ${key}`);
           }
-          const { found, callsHelper } = findActiveStepsAsideTest(testAst, entry.test);
+          const { found, callsHelper, body } = findActiveStepsAsideTest(testAst, entry.test);
           if (!found) {
             errors.push(`steps-aside test "${entry.test}" not found (or skipped/todo/only) in ${entry.testFile}: ${key}`);
           } else if (!callsHelper) {
             errors.push(`steps-aside test "${entry.test}" in ${entry.testFile} does not call expectStepsAside: ${key}`);
+          } else if (entry.owner && entry.owner.trim() && body) {
+            const localOwner = findOwnerImportFromSrc(testAst, entry.owner);
+            if (!localOwner) {
+              errors.push(`steps-aside test file ${entry.testFile} does not import owner "${entry.owner}" from src/: ${key}`);
+            } else {
+              const localFns = collectLocalFunctions(testAst);
+              if (!nodeUsesIdentifier(body, localOwner, localFns, new Set())) {
+                errors.push(`steps-aside test "${entry.test}" in ${entry.testFile} does not use owner "${entry.owner}": ${key}`);
+              }
+            }
           }
         }
       }
@@ -609,7 +713,7 @@ describe("ux01_no_waiting_surface", () => {
       ["features/demo/Mask.tsx", 'export function Mask({ busy }: { busy: boolean }) { return <Dialog open dismissOnMask={!busy} onClose={() => {}}><Button data-dialog-confirm>ok</Button></Dialog>; }'],
     ]);
     const register: Ux01ConfirmEntry[] = [
-      { file: "features/demo/Steps.tsx", component: "Steps", element: "data-dialog-confirm", index: 1, kind: "steps-aside", test: "missing_test", testFile: "tests/unit/missing.test.tsx" },
+      { file: "features/demo/Steps.tsx", component: "Steps", element: "data-dialog-confirm", index: 1, kind: "steps-aside", owner: "Steps", test: "missing_test", testFile: "tests/unit/missing.test.tsx" },
       { file: "features/demo/Renamed.tsx", component: "Renamed", element: "data-dialog-confirm", index: 1, kind: "local" },
       { file: "features/demo/PropChild.tsx", component: "PropChild", element: "data-dialog-confirm", index: 1, kind: "local" },
       { file: "features/demo/FooterVar.tsx", component: "FooterVar", element: "data-dialog-confirm", index: 1, kind: "local" },
@@ -653,12 +757,12 @@ describe("ux01_no_waiting_surface", () => {
       ["features/demo/PropAsync.tsx", 'function Inner({ onConfirm }: { onConfirm: () => void }) { return <ConfirmDialog open onConfirm={onConfirm} onClose={() => {}} />; } export function Outer() { return <Inner onConfirm={async () => {}} />; }'],
     ]);
     const register: Ux01ConfirmEntry[] = [
-      { file: "features/demo/A.tsx", component: "A", element: "ConfirmDialog", index: 1, kind: "steps-aside", test: "real_proof", testFile: "tests/unit/fake.test.tsx" },
-      { file: "features/demo/B.tsx", component: "B", element: "ConfirmDialog", index: 1, kind: "steps-aside", test: "real_proof", testFile: "tests/unit/fake.test.tsx" },
-      { file: "features/demo/Skip.tsx", component: "Skip", element: "ConfirmDialog", index: 1, kind: "steps-aside", test: "skipped_proof", testFile: "tests/unit/fake.test.tsx" },
-      { file: "features/demo/Todo.tsx", component: "Todo", element: "ConfirmDialog", index: 1, kind: "steps-aside", test: "todo_proof", testFile: "tests/unit/fake.test.tsx" },
-      { file: "features/demo/Only.tsx", component: "Only", element: "ConfirmDialog", index: 1, kind: "steps-aside", test: "only_proof", testFile: "tests/unit/fake.test.tsx" },
-      { file: "features/demo/Empty.tsx", component: "Empty", element: "ConfirmDialog", index: 1, kind: "steps-aside", test: "empty_proof", testFile: "tests/unit/fake.test.tsx" },
+      { file: "features/demo/A.tsx", component: "A", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "A", test: "real_proof", testFile: "tests/unit/fake.test.tsx" },
+      { file: "features/demo/B.tsx", component: "B", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "B", test: "real_proof", testFile: "tests/unit/fake.test.tsx" },
+      { file: "features/demo/Skip.tsx", component: "Skip", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "Skip", test: "skipped_proof", testFile: "tests/unit/fake.test.tsx" },
+      { file: "features/demo/Todo.tsx", component: "Todo", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "Todo", test: "todo_proof", testFile: "tests/unit/fake.test.tsx" },
+      { file: "features/demo/Only.tsx", component: "Only", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "Only", test: "only_proof", testFile: "tests/unit/fake.test.tsx" },
+      { file: "features/demo/Empty.tsx", component: "Empty", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "Empty", test: "empty_proof", testFile: "tests/unit/fake.test.tsx" },
       { file: "features/demo/AsyncLocal.tsx", component: "AsyncLocal", element: "data-dialog-confirm", index: 1, kind: "local" },
       { file: "features/demo/ThenLocal.tsx", component: "ThenLocal", element: "data-dialog-confirm", index: 1, kind: "local" },
       { file: "features/demo/HelperLocal.tsx", component: "HelperLocal", element: "data-dialog-confirm", index: 1, kind: "local" },
@@ -676,6 +780,46 @@ describe("ux01_no_waiting_surface", () => {
       expect.stringContaining("async handler on local surface features/demo/HelperLocal.tsx#HelperLocal#data-dialog-confirm#1: async"),
       expect.stringContaining("async handler on local surface features/demo/PropAsync.tsx#Inner#ConfirmDialog#1: async"),
     ]));
+  });
+
+  it("ot2_seeded_violations_for_steps_aside_owner_checks", () => {
+    const fakeTestFile = [
+      'import { expectStepsAside } from "./helpers/stepsAside";',
+      'import { UsedOwner, UnusedOwner, OtherTestOwner } from "../../src/features/demo/owners";',
+      'function helper() { return UsedOwner; }',
+      'it("missing_owner_proof", async () => { await expectStepsAside({} as never); });',
+      'it("not_imported_proof", async () => { await expectStepsAside({} as never); });',
+      'it("unused_owner_proof", async () => { await expectStepsAside({} as never); });',
+      'it("other_test_proof", async () => { await expectStepsAside({} as never); });',
+      'it("other_test_uses_it", () => { void OtherTestOwner; });',
+      'it("prop_dialog_proof", async () => { void UsedOwner; await expectStepsAside({} as never); });',
+      'it("helper_owner_proof", async () => { void helper(); await expectStepsAside({} as never); });',
+    ].join("\n");
+    const sample: SourceMap = new Map([
+      ["features/demo/M.tsx", 'export function M() { return <ConfirmDialog open onClose={() => {}} />; }'],
+      ["features/demo/N.tsx", 'export function N() { return <ConfirmDialog open onClose={() => {}} />; }'],
+      ["features/demo/U.tsx", 'export function U() { return <ConfirmDialog open onClose={() => {}} />; }'],
+      ["features/demo/O.tsx", 'export function O() { return <ConfirmDialog open onClose={() => {}} />; }'],
+      ["features/demo/P.tsx", 'export function P({ onConfirm }: { onConfirm: () => void }) { return <ConfirmDialog open onConfirm={onConfirm} onClose={() => {}} />; }'],
+      ["features/demo/H.tsx", 'export function H() { return <ConfirmDialog open onClose={() => {}} />; }'],
+    ]);
+    const register: Ux01ConfirmEntry[] = [
+      { file: "features/demo/M.tsx", component: "M", element: "ConfirmDialog", index: 1, kind: "steps-aside", test: "missing_owner_proof", testFile: "tests/unit/owners.test.tsx" },
+      { file: "features/demo/N.tsx", component: "N", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "MissingImport", test: "not_imported_proof", testFile: "tests/unit/owners.test.tsx" },
+      { file: "features/demo/U.tsx", component: "U", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "UnusedOwner", test: "unused_owner_proof", testFile: "tests/unit/owners.test.tsx" },
+      { file: "features/demo/O.tsx", component: "O", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "OtherTestOwner", test: "other_test_proof", testFile: "tests/unit/owners.test.tsx" },
+      { file: "features/demo/P.tsx", component: "P", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "P", test: "prop_dialog_proof", testFile: "tests/unit/owners.test.tsx" },
+      { file: "features/demo/H.tsx", component: "H", element: "ConfirmDialog", index: 1, kind: "steps-aside", owner: "UsedOwner", test: "helper_owner_proof", testFile: "tests/unit/owners.test.tsx" },
+    ];
+    const errors = evaluateUx01ConfirmGuard(sample, register, () => fakeTestFile);
+    expect(errors).toEqual(expect.arrayContaining([
+      expect.stringContaining("steps-aside entry lacks owner: features/demo/M.tsx#M#ConfirmDialog#1"),
+      expect.stringContaining('steps-aside test file tests/unit/owners.test.tsx does not import owner "MissingImport" from src/'),
+      expect.stringContaining('steps-aside test "unused_owner_proof" in tests/unit/owners.test.tsx does not use owner "UnusedOwner"'),
+      expect.stringContaining('steps-aside test "other_test_proof" in tests/unit/owners.test.tsx does not use owner "OtherTestOwner"'),
+      expect.stringContaining('steps-aside owner "P" only receives confirmation callback prop: features/demo/P.tsx#P#ConfirmDialog#1'),
+    ]));
+    expect(errors.some((e) => e.includes("helper_owner_proof"))).toBe(false);
   });
 
   it("g1_g2_stock_tree_matches_register_with_no_waiting_marks", () => {

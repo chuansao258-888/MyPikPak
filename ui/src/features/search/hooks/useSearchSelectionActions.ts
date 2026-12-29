@@ -20,6 +20,7 @@ const SEARCH_SCOPE_PARENT = "__search_results__";
 
 export interface UseSearchSelectionOptions {
   sessionId: string;
+  active?: boolean;
   drivePort: DrivePort;
   state: SearchPageState;
   setState: Dispatch<SetStateAction<SearchPageState>>;
@@ -119,6 +120,7 @@ export function useSearchSelectionActions(o: UseSearchSelectionOptions) {
   });
   const nameDlg = useNameDialog({
     sessionId: o.sessionId,
+    active: o.active,
     drivePort: o.drivePort,
     stateRef: mirrorRef,
     mountedRef: o.mountedRef,

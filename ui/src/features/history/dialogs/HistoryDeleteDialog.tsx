@@ -21,8 +21,6 @@ export function HistoryDeleteDialog({ confirm, onCancel, onConfirm }: HistoryDel
       className="mp-history-delete-dialog"
       confirmLabel={zhCN.history.deleteConfirm}
       cancelLabel={zhCN.history.clearCancel}
-      pending={confirm.submitting}
-      closeDisabled={confirm.submitting}
       originElement={confirm.origin}
       onConfirm={onConfirm}
       onClose={onCancel}

@@ -35,9 +35,7 @@ export function HistoryClearDialog({
       className="mp-history-clear-dialog"
       confirmLabel={confirmLabel}
       cancelLabel={zhCN.history.clearCancel}
-      confirmDisabled={confirm.loadingToken || confirm.submitting || !confirm.token}
-      pending={confirm.submitting}
-      closeDisabled={confirm.submitting}
+      confirmDisabled={!confirm.token}
       originElement={confirm.origin}
       onConfirm={onConfirm}
       onClose={onCancel}

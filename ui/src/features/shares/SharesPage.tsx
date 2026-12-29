@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ActionButton, BatchResultNotice, Button, EmptyState, ErrorState, FeedbackRegion, FilterChip, FilterChips, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
@@ -64,6 +64,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [detail, setDetail] = useState<{ id: string; record: ShareRecord; origin: HTMLElement | null } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pending, setPending] = useState(false);
+  const [issuing, setIssuing] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [error, setError] = useState<DrivePortError | null>(null);
   const [batch, setBatch] = useState<{ key: number; results: BatchItemResult[] } | null>(null);
@@ -83,6 +84,17 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     else setNotice({ tone: "error", message });
   }, [feedback]);
   const busy = useRef(false);
+  const lifecycleRef = useRef({ mounted: true, active });
+  lifecycleRef.current.active = active;
+  useEffect(() => {
+    lifecycleRef.current.mounted = true;
+    return () => { lifecycleRef.current.mounted = false; };
+  }, []);
+  const confirmationRef = useRef<Confirmation | null>(null);
+  confirmationRef.current = confirmation;
+  const submittedConfirmationRef = useRef<Confirmation | null>(null);
+  const revokeBatchSeqRef = useRef(0);
+  const inFlightRevokeIdsRef = useRef(new Map<number, string[]>());
   const batchKey = useRef(0);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   // AUD-R08: rows from the previous scope cannot be actioned, so drop its selection with them.
@@ -145,6 +157,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const issue = useCallback(async (records: ShareRecord[], reconfirm = false, origin: HTMLElement | null = null) => {
     if (!port.issueConfirmation || busy.current) return;
     busy.current = true;
+    setIssuing(true);
     setPending(true);
     setDetail(null);
     setConfirmation({ records, token: null, reconfirm, origin });
@@ -154,17 +167,20 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       setConfirmation({ records, token: result.confirmationToken, reconfirm, origin });
     } catch (failure) {
       setError(shareError(failure, sessionId, onSessionChanged));
-    } finally { busy.current = false; setPending(false); }
+    } finally { busy.current = false; setIssuing(false); setPending(inFlightRevokeIdsRef.current.size > 0); }
   }, [port, sessionId, onSessionChanged]);
 
   const revoke = async () => {
-    if (!confirmation || !port.revoke || busy.current) return;
-    if (!confirmation.token) { void issue(confirmation.records, confirmation.reconfirm, confirmation.origin); return; }
-    busy.current = true;
+    const activeConfirm = confirmation;
+    if (!activeConfirm || !port.revoke || submittedConfirmationRef.current === activeConfirm) return;
+    if (!activeConfirm.token) { void issue(activeConfirm.records, activeConfirm.reconfirm, activeConfirm.origin); return; }
+    submittedConfirmationRef.current = activeConfirm;
+    const batchId = ++revokeBatchSeqRef.current;
+    const ids = activeConfirm.records.map((record) => record.id);
+    const idSet = new Set(ids);
+    inFlightRevokeIdsRef.current.set(batchId, ids);
     setPending(true);
     setError(null);
-    const ids = confirmation.records.map((record) => record.id);
-    const idSet = new Set(ids);
     // UX-01 / CONS-R7 (CON-P-3): the confirmed rows disappear in the same frame the
     // confirmation is accepted; a failure below rolls them back in-page.
     setRemoved((previous) => new Set([...previous, ...ids]));
@@ -173,37 +189,66 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       anchorId: previous.anchorId && idSet.has(previous.anchorId) ? null : previous.anchorId,
     }));
     // CONS-R7: the dialog closes with the rows; a failure below reopens it with the error.
-    const token = confirmation.token;
+    const token = activeConfirm.token;
     setConfirmation(null);
     try {
       const { results } = await port.revoke({ expectedSessionId: sessionId, confirmationToken: token });
+      inFlightRevokeIdsRef.current.delete(batchId);
+      const stillInFlight = new Set<string>();
+      for (const otherIds of inFlightRevokeIdsRef.current.values()) {
+        for (const id of otherIds) stillInFlight.add(id);
+      }
       const succeeded = new Set(results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId));
-      const rolledBack = ids.filter((id) => !succeeded.has(id));
+      const rolledBack = ids.filter((id) => !succeeded.has(id) && !stillInFlight.has(id));
       if (rolledBack.length) setRemoved((previous) => { const next = new Set(previous); rolledBack.forEach((id) => next.delete(id)); return next; });
       if (succeeded.size) publishSuccess(shareTexts.revokeSuccess);
       setBatchError(null);
       if (results.some((item) => item.outcome !== "succeeded")) setBatch({ key: ++batchKey.current, results });
       reload();
     } catch (failure) {
+      inFlightRevokeIdsRef.current.delete(batchId);
+      const stillInFlight = new Set<string>();
+      for (const otherIds of inFlightRevokeIdsRef.current.values()) {
+        for (const id of otherIds) stillInFlight.add(id);
+      }
+      const restoreIds = ids.filter((id) => !stillInFlight.has(id));
       const parsed = shareError(failure, sessionId, onSessionChanged);
       const invalidated = parsed.code === "confirmation_invalidated";
       // UX-01: rollback on failure — rows (and their selection) return.
-      setRemoved((previous) => { const next = new Set(previous); ids.forEach((id) => next.delete(id)); return next; });
-      setSelection((previous) => ({
-        selectedIds: [...previous.selectedIds, ...ids.filter((id) => !previous.selectedIds.includes(id))],
-        anchorId: previous.anchorId,
-      }));
-      if (invalidated) {
+      if (restoreIds.length > 0) {
+        setRemoved((previous) => { const next = new Set(previous); restoreIds.forEach((id) => next.delete(id)); return next; });
+        setSelection((previous) => ({
+          selectedIds: [...previous.selectedIds, ...restoreIds.filter((id) => !previous.selectedIds.includes(id))],
+          anchorId: previous.anchorId,
+        }));
+      }
+      const reason = resolveMessage(parsed.messageKey);
+      const anyDialogOpen = typeof document !== "undefined"
+        && document.querySelector("dialog[open], [role='dialog']") !== null;
+      const canShowInPage = lifecycleRef.current.mounted && lifecycleRef.current.active;
+      if (invalidated && canShowInPage && confirmationRef.current === null && !anyDialogOpen) {
         setError(parsed);
-        setConfirmation({ records: confirmation.records, token: null, reconfirm: invalidated, origin: confirmation.origin });
+        setConfirmation({ records: activeConfirm.records, token: null, reconfirm: invalidated, origin: activeConfirm.origin });
         reload();
-      } else {
+      } else if (!invalidated && canShowInPage) {
         // A definite failure restores the rows and reports through the T3 notice.
         setError(null);
-        setConfirmation(null);
-        publishError(resolveMessage(parsed.messageKey));
+        publishError(reason);
+      } else {
+        setError(null);
+        feedback?.publish({
+          kind: "error",
+          tone: "error",
+          region: "app",
+          replaceKey: `shares-revoke:${batchId}`,
+          message: shareTexts.revokeFailedCount(ids.length, reason),
+        });
+        if (invalidated && lifecycleRef.current.mounted) reload();
       }
-    } finally { busy.current = false; setPending(false); }
+    } finally {
+      inFlightRevokeIdsRef.current.delete(batchId);
+      setPending(busy.current || inFlightRevokeIdsRef.current.size > 0);
+    }
   };
 
   const receipt = batch?.results.find((item) => item.outcome === "unknown" && item.operationId)?.operationId;
@@ -220,7 +265,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       reload();
     } catch (failure) {
       setBatchError(shareError(failure, sessionId, onSessionChanged));
-    } finally { busy.current = false; setPending(false); }
+    } finally { busy.current = false; setPending(inFlightRevokeIdsRef.current.size > 0); }
   };
 
   const { visible, visibleCounts } = useMemo(() => {
@@ -249,7 +294,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   );
   const canRevoke = Boolean(port.issueConfirmation && port.revoke);
   // FB-14: 取消分享 applies to every share row regardless of status.
-  const revokeBlocked = pending || !canRevoke || selectedRecords.length === 0;
+  const revokeBlocked = !canRevoke || selectedRecords.length === 0;
   // FB-15: only active rows carry a usable link.
   const selectedCopyable = useMemo(
     () => selectedRecords.filter((record) => isValidShareLink(record.status)),
@@ -274,7 +319,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     } catch (failure) {
       publishError(shares.copyFailed);
       setError(shareError(failure, sessionId, onSessionChanged));
-    } finally { busy.current = false; setPending(false); }
+    } finally { busy.current = false; setPending(inFlightRevokeIdsRef.current.size > 0); }
   };
 
   const clearSelection = () => setSelection(emptySelection);
@@ -457,7 +502,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
             <Icon name="copy" size={14} />
             <span>{shares.copyLink}</span>
           </HeaderActionButton>
-          <HeaderActionButton tone="danger" pending={pending} disabled={revokeBlocked} onClick={() => void issue(selectedRecords)}>
+          <HeaderActionButton tone="danger" pending={issuing} disabled={revokeBlocked} onClick={() => void issue(selectedRecords)}>
             <Icon name="unlink" size={14} />
             <span>{shareTexts.revokeAction}</span>
           </HeaderActionButton>
@@ -528,8 +573,6 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       </>}
       confirmLabel={shareTexts.revokeAction}
       cancelLabel={shareTexts.keepAction}
-      pending={pending}
-      closeDisabled={pending}
       originElement={confirmation.origin}
       onConfirm={() => void revoke()}
       onClose={() => setConfirmation(null)}

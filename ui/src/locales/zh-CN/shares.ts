@@ -5,6 +5,7 @@ export const shareTexts = {
   revokeRowAction: (name: string) => `取消分享 ${name}`,
   rowActions: (name: string) => `更多操作 ${name}`,
   revokeSuccess: "已取消分享",
+  revokeFailedCount: (count: number, reason: string) => `${count} 个分享没有取消：${reason}`,
   revokeConfirmTitle: (count: number) => `取消 ${count} 个分享？`,
   revokeConfirmBody: "取消后原链接失效；源文件不受影响。",
   keepAction: "保留",

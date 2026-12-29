@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useOptionalFeedback } from "../../../components/feedback/FeedbackProvider";
 import { newRequestId } from "../../../domain/id";
+import { zhCN } from "../../../locales/zh-CN";
 import type { DuplicateEntry, DuplicateGroup, DuplicateVerification, DuplicatesPort } from "../../../domain/duplicates";
 
 const chunks = <T,>(items: readonly T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
@@ -41,7 +43,15 @@ const matchesGroup = (verification: DuplicateVerification | undefined, group: Du
       && verification.sizeBytes === group.sizeBytes,
   );
 
-export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onFinished: () => void) {
+export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onFinished: () => void, active = true) {
+  const feedback = useOptionalFeedback();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState(false);
   const [progress, setProgress] = useState<DuplicateCleanupProgress | null>(null);
@@ -54,8 +64,10 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
   } | null>(null);
   /** A last copy that failed is no duplicate after the new search; its group stays here for the retry. */
   const withoutKeeper = useRef(new Map<string, DuplicateGroup>());
+  // LC-128 R1: blocks a synchronous second press before React commits `pending`.
+  const busyRef = useRef(false);
   const cleanup = async (found: readonly DuplicateGroup[], keepIds: ReadonlySet<string>, markedIds: readonly string[]) => {
-    if (!markedIds.length || pending) return;
+    if (!markedIds.length || busyRef.current || pending) return;
     const eligibleSet = new Set(markedIds.filter((id) => !keepIds.has(id)));
     if (!eligibleSet.size) {
       setConfirmation(false);
@@ -69,6 +81,7 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
     }
     const listed = new Set(found.flatMap((group) => group.entries.map(({ id }) => id)));
     const groups = [...found, ...[...eligibleSet].flatMap((id) => (listed.has(id) ? [] : withoutKeeper.current.get(id) ?? []))];
+    busyRef.current = true;
     setPending(true);
     setConfirmation(false);
     const markedLookup = new Map<string, { id: string; name: string }>();
@@ -151,7 +164,23 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
         trashedCount += batch.length;
         setProgress({ phase: "trashing", done: trashedCount, total: valid.length });
       }
-      setNotice({ succeeded: [...new Set([...previousSucceeded, ...succeeded])], failed, unknown, skipped, retryIds: [...new Set(retryIds)] });
+      const nextNotice = { succeeded: [...new Set([...previousSucceeded, ...succeeded])], failed, unknown, skipped, retryIds: [...new Set(retryIds)] };
+      setNotice(nextNotice);
+      if ((!mountedRef.current || !activeRef.current) && (failed > 0 || unknown > 0)) {
+        feedback?.publish({
+          kind: "error",
+          tone: "error",
+          region: "app",
+          replaceKey: "duplicates-cleanup",
+          message: zhCN.duplicates.cleanupNotice(
+            nextNotice.succeeded.length,
+            nextNotice.skipped.length,
+            Math.max(0, nextNotice.failed - nextNotice.skipped.length),
+            nextNotice.unknown,
+            nextNotice.skipped.filter((file) => file.unverified).length,
+          ),
+        });
+      }
       if (succeeded.length) onFinished();
     } catch {
       const succeededSet = new Set(succeeded);
@@ -169,21 +198,39 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
           unverified: true,
         };
       });
-      setNotice({
+      const nextNotice = {
         succeeded: [...new Set([...previousSucceeded, ...succeeded])],
         failed: skippedOnFailure.length,
         unknown,
         skipped: skippedOnFailure,
         retryIds: skippedOnFailure.map((file) => file.id),
-      });
+      };
+      setNotice(nextNotice);
+      if (!mountedRef.current || !activeRef.current) {
+        feedback?.publish({
+          kind: "error",
+          tone: "error",
+          region: "app",
+          replaceKey: "duplicates-cleanup",
+          message: zhCN.duplicates.cleanupNotice(
+            nextNotice.succeeded.length,
+            nextNotice.skipped.length,
+            Math.max(0, nextNotice.failed - nextNotice.skipped.length),
+            nextNotice.unknown,
+            nextNotice.skipped.filter((file) => file.unverified).length,
+          ),
+        });
+      }
       onFinished();
     } finally {
+      busyRef.current = false;
       setProgress(null);
       setPending(false);
     }
   };
   const undo = async () => {
-    if (!notice?.succeeded.length || pending) return;
+    if (!notice?.succeeded.length || busyRef.current || pending) return;
+    busyRef.current = true;
     setPending(true);
     setProgress({ phase: "restoring", done: 0, total: notice.succeeded.length });
     try {
@@ -211,6 +258,7 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
       else setNotice(null);
       if (restored.size) onFinished();
     } finally {
+      busyRef.current = false;
       setProgress(null);
       setPending(false);
     }

@@ -42,7 +42,6 @@ it("ui_r69_cleanup_dialog_uses_alert_layout_and_desc", () => {
       count={2}
       bytes={2_000_000}
       membershipCount={1}
-      pending={false}
       onCancel={onCancel}
       onConfirm={onConfirm}
     />,

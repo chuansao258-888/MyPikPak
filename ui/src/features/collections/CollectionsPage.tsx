@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActionButton, Button, EmptyState, ErrorState, FileList, InlineNotice, LoadingState, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary, StickyPageHeader } from "../../components";
+import { ActionButton, Button, EmptyState, ErrorState, FileList, InlineNotice, LoadingState, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary, StickyPageHeader, useOptionalFeedback } from "../../components";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
 import type { CollectionsPort } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
@@ -51,7 +51,7 @@ interface CollectionDrivePort {
 }
 
 interface CollectionTrashPort {
-  moveToTrash?: (input: { expectedSessionId: string; entryIds: string[]; requestId: string }) => Promise<{ outcome: string }[]>;
+  moveToTrash?: (input: { expectedSessionId: string; entryIds: string[]; requestId: string }) => Promise<{ outcome: string; entryId?: string }[]>;
   list?: (...args: never[]) => unknown;
 }
 
@@ -127,8 +127,27 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   const activeCollection = collections.tree.find((node) => node.collectionId === collections.activeId);
   const [picker, setPicker] = useState<string[] | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const confirmIdRef = useRef(0);
+  const submittedConfirmIdRef = useRef<number | null>(null);
+  const openTrashConfirm = useCallback(() => {
+    confirmIdRef.current += 1;
+    setConfirm(true);
+  }, []);
+  const feedback = useOptionalFeedback();
   const [error, setError] = useState("");
   const [cleaningMissing, setCleaningMissing] = useState(false);
+  const [pendingTrashIds, setPendingTrashIds] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingTrashBatchesRef = useRef(new Map<number, string[]>());
+  const trashBatchSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const activeIdRef = useRef(collections.activeId);
+  activeIdRef.current = collections.activeId;
   const selection = useCollectionSelection({ setActiveId: collections.setActiveId });
   const {
     selected, setSelected, selectionAnchorId, setSelectionAnchorId,
@@ -182,7 +201,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     setPicker(null);
     setConfirm(false);
     setError("");
-    setDeletePrompt(null);
   }, [collections.activeId, sessionId, accountLabel]);
   useEffect(() => {
     setSelected([]);
@@ -228,7 +246,10 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     sortField: preferences.sortField,
     sortDirection: preferences.sortDirection,
   });
-  const posterEntries = routeFolder ? folderRows : visibleEntries;
+  const posterEntries = useMemo(
+    () => (routeFolder ? folderRows : visibleEntries).filter((entry) => !pendingTrashIds.has(entry.id)),
+    [routeFolder, folderRows, visibleEntries, pendingTrashIds],
+  );
   const workSummaries = useWorkSummaries(worksPort, sessionId, posterEntries);
   const recursiveCovers = useRecursiveFolderCovers(
     drivePort.listDirectory,
@@ -323,20 +344,77 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       onPublishFeedback(t.removedFromCollection, "check", { label: t.undo, onClick: () => { void undo().catch(() => setError(t.undoFailedShort)); } });
     } catch { setError(t.removeFailed); }
   };
+  const syncPendingTrashIds = useCallback(() => {
+    const next = new Set<string>();
+    for (const ids of pendingTrashBatchesRef.current.values()) {
+      for (const id of ids) next.add(id);
+    }
+    setPendingTrashIds(next);
+  }, []);
+  const reportTrashFailure = useCallback((originCollectionId: string | null, batchId: number, count: number, message: string) => {
+    if (mountedRef.current && activeRef.current && activeIdRef.current === originCollectionId) {
+      setError(message);
+      return;
+    }
+    feedback?.publish({
+      kind: "error",
+      tone: "error",
+      region: "app",
+      replaceKey: `collection-trash:${batchId}`,
+      message: t.trashFailedCount(count, message),
+    });
+  }, [feedback, t]);
   const trash = async () => {
-    if (!trashPort?.moveToTrash) return;
+    const currentConfirmId = confirmIdRef.current;
+    if (!trashPort?.moveToTrash || selected.length === 0 || submittedConfirmIdRef.current === currentConfirmId) return;
+    submittedConfirmIdRef.current = currentConfirmId;
+    const entryIds = [...selected];
+    const originCollectionId = collections.activeId;
+    const batchId = ++trashBatchSeqRef.current;
+    // LC-128 R5: close the dialog, clear selection and hide chosen entries in the same frame.
+    setConfirm(false);
+    setSelected([]);
+    setSelectionAnchorId(null);
+    pendingTrashBatchesRef.current.set(batchId, entryIds);
+    syncPendingTrashIds();
+    let movedOk = false;
     try {
       const result = await trashPort.moveToTrash({
         expectedSessionId: sessionId,
-        entryIds: selected,
+        entryIds,
         requestId: newRequestId(),
       });
-      if (result.some((item) => item.outcome !== "succeeded")) setError(t.trashPartialFailed);
-      setConfirm(false);
-      setSelected([]);
-      setSelectionAnchorId(null);
-      await Promise.all([collections.refreshItems(), collections.refreshTree()]);
-    } catch { setError(t.trashFailed); }
+      const failedIds = new Set(
+        result.flatMap((item, index) => (item.outcome !== "succeeded" ? [item.entryId ?? entryIds[index]] : []))
+          .filter((id): id is string => Boolean(id)),
+      );
+      movedOk = failedIds.size < entryIds.length;
+      const remaining = entryIds.filter((id) => !failedIds.has(id));
+      if (failedIds.size > 0) {
+        if (remaining.length > 0) {
+          pendingTrashBatchesRef.current.set(batchId, remaining);
+        } else {
+          pendingTrashBatchesRef.current.delete(batchId);
+        }
+        if (mountedRef.current) syncPendingTrashIds();
+        reportTrashFailure(originCollectionId, batchId, failedIds.size, t.trashPartialFailed);
+      }
+    } catch {
+      pendingTrashBatchesRef.current.delete(batchId);
+      if (mountedRef.current) syncPendingTrashIds();
+      reportTrashFailure(originCollectionId, batchId, entryIds.length, t.trashFailed);
+    }
+    if (movedOk) {
+      // Refresh failure after a successful move must not be reported as a failed move.
+      try {
+        await Promise.all([collections.refreshItems(), collections.refreshTree()]);
+      } catch {
+        // Leave refresh errors to their own loaders.
+      } finally {
+        pendingTrashBatchesRef.current.delete(batchId);
+        if (mountedRef.current) syncPendingTrashIds();
+      }
+    }
   };
   const cleanupMissing = () => {
     if (!collections.activeId || cleaningMissing) return;
@@ -364,7 +442,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     onDownload,
     onShare,
     canTrash: Boolean(trashPort?.moveToTrash),
-    onTrash: () => setConfirm(true),
+    onTrash: openTrashConfirm,
     batchRename: openBatchRename,
   });
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -385,15 +463,39 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   // U5/U11: what is on screen is from an earlier answer; the content area shows a first read that failed.
   const oldTree = collections.treeLoaded && Boolean(collections.treeError);
   const oldItems = collections.itemsLoaded && Boolean(collections.error);
+  const shownEntries = useMemo(
+    () => (pendingTrashIds.size === 0 ? visibleEntries : visibleEntries.filter((entry) => !pendingTrashIds.has(entry.id))),
+    [visibleEntries, pendingTrashIds],
+  );
+  const shownFolderRows = useMemo(
+    () => (pendingTrashIds.size === 0 ? folderRows : folderRows.filter((entry) => !pendingTrashIds.has(entry.id))),
+    [folderRows, pendingTrashIds],
+  );
+  const hiddenInActiveCount = useMemo(
+    () => (collections.activeId && pendingTrashIds.size > 0
+      ? collections.items.reduce((total, item) => total + (pendingTrashIds.has(item.entryId) ? 1 : 0), 0)
+      : 0),
+    [collections.activeId, collections.items, pendingTrashIds],
+  );
+  const displayTree = useMemo(() => {
+    if (!collections.activeId || hiddenInActiveCount === 0) return collections.tree;
+    return collections.tree.map((node) => (node.collectionId === collections.activeId
+      ? {
+          ...node,
+          itemCount: Math.max(0, node.itemCount - hiddenInActiveCount),
+          directItemCount: Math.max(0, node.directItemCount - hiddenInActiveCount),
+        }
+      : node));
+  }, [collections.tree, collections.activeId, hiddenInActiveCount]);
   const headerWorkCount = collections.activeId
     // Item count is exact and local; counting works would need summaries for every (off-screen) folder.
-    ? visibleEntries.length
+    ? shownEntries.length
     : worksPort && roots.length > 0 && !overview ? null
       : [...shelves.values()].reduce((total, shelf) => total + shelf.count, 0);
   // LC-49/V7: a number only after what the header names has been read: the folder, the open list or the lists.
   const countsKnown = routeFolder ? folderListing?.loadStatus === "ready" || folderListing?.loadStatus === "empty"
     : collections.activeId ? collections.itemsLoaded : collections.treeLoaded;
-  const selectableEntries = routeFolder ? folderRows : visibleEntries;
+  const selectableEntries = routeFolder ? shownFolderRows : shownEntries;
   // SEL-R3: select-all scope is the loaded, filtered rows in display order (O(n) over loaded ids).
   const selectableIds = useMemo(() => selectableEntries.map((entry) => entry.id), [selectableEntries]);
   // SEL-R3: filter or route changes must never leave hidden selections behind.
@@ -506,9 +608,16 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     }
   }}>
     {sidebar.isNarrow && sidebar.drawerOpen && <OverlayScrim mode="column" className="mp-collection-drawer-scrim" onDismiss={() => sidebar.close(true)} />}
-    {!sidebar.collapsed && <CollectionTree hostedInLibrary={hostedInLibrary} tree={collections.tree} activeId={collections.activeId} expanded={collections.expanded} createRootRequest={createRootRequest} width={sidebar.width} onCollapse={sidebar.toggle} countPulseId={countPulseId}
+    {!sidebar.collapsed && <CollectionTree hostedInLibrary={hostedInLibrary} tree={displayTree} activeId={collections.activeId} expanded={collections.expanded} createRootRequest={createRootRequest} width={sidebar.width} onCollapse={sidebar.toggle} countPulseId={countPulseId}
       onSelect={(id) => { collections.setActiveId(id); setSelected([]); if (sidebar.isNarrow) sidebar.close(true); }} onExpanded={collections.setExpanded}
-      onCreate={collections.create} onRename={collections.rename} onDelete={deleteCollection} onMove={async (id, parentId, beforeId) => { await collections.move(id, parentId, beforeId); collections.setActiveId(id); }}
+      onCreate={collections.create} onRename={collections.rename} onDelete={deleteCollection}
+      onMove={async (id, parentId, beforeId) => {
+        const activeAtStart = activeIdRef.current;
+        await collections.move(id, parentId, beforeId);
+        // LC-128 R4: only follow the moved collection when the user has not switched meanwhile.
+        if (activeIdRef.current === activeAtStart) collections.setActiveId(id);
+      }}
+      onError={setError}
       onMembershipDrop={async (entryIds, targetId, move) => {
         await port.setMemberships({
           expectedSessionId: sessionId,
@@ -563,7 +672,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
         onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open}
         onRefresh={refresh} refreshLabel={zhCN.files.refreshLabel}
         onOverview={onOverview} onBack={navigateBack} trail={trail.map((entry) => ({ id: entry.id, name: entry.name }))} onTrail={(index) => route.truncate(index + 1)}
-        work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} countsKnown={countsKnown} folderCount={folderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined}
+        work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} countsKnown={countsKnown} folderCount={shownFolderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined}
         onNewCollection={onNewCollection}
         selectionSummary={selected.length > 0
           ? <SelectionSummary count={selected.length} text={zhCN.files.selectionCountText(selected.length)}
@@ -634,7 +743,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
           setSelected([]);
         }}
       />
-        : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}>{view === "grid" && worksPort ? <PosterWall labels={zhCN.shell.works.posterWall} entries={folderRows} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = folderRows.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; if (cover) return [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }]; return entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FolderBrowse labels={{ ...zhCN.shell.works.workPage.listLabels, unknown: zhCN.shell.works.workPage.unknown }} scopeKey={routeKey} entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} restoringIds={folderListing?.restoringIds} onOpen={openRoutedEntry} onSelect={openSelection} onSelectAllKey={selectAllFromKeyboard} onClearSelection={() => setSelected([])} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} />}<div ref={folderListing?.tailRef} aria-hidden="true" /></div>
+        : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}>{view === "grid" && worksPort ? <PosterWall labels={zhCN.shell.works.posterWall} entries={shownFolderRows} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = shownFolderRows.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; if (cover) return [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }]; return entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FolderBrowse labels={{ ...zhCN.shell.works.workPage.listLabels, unknown: zhCN.shell.works.workPage.unknown }} scopeKey={routeKey} entries={shownFolderRows} view={view} selected={selected} thumbnails={thumbnailUrls} restoringIds={folderListing?.restoringIds} onOpen={openRoutedEntry} onSelect={openSelection} onSelectAllKey={selectAllFromKeyboard} onClearSelection={() => setSelected([])} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} />}<div ref={folderListing?.tailRef} aria-hidden="true" /></div>
         : !collections.treeLoaded && collections.treeError
           ? <ErrorState title={t.loadFailed} description={t.loadFailedDesc} retryLabel={t.retry}
             retrying={collections.treeLoading} onRetry={() => { void collections.refreshTree(); }} />
@@ -649,13 +758,13 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
             ? <ErrorState title={t.loadFailed} description={t.loadFailedDesc} retryLabel={t.retry}
               retrying={collections.itemsLoading} onRetry={() => { void collections.refreshItems(includeDescendants); }} />
             : <LoadingState />)
-        : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0
+        : shownEntries.length === 0 && missing.length === 0 && unknown.length === 0
           ? (filter
             ? <EmptyState icon="folder-open" title={t.noMatch} description={t.tryOtherName} />
             : childNodes.length > 0
               ? null
               : <EmptyState icon="folder-open" title={t.emptyCollection} description={t.emptyHint} action={drivePort.listDirectory ? <Button variant="primary" onClick={() => setImportOpen(true)}>{t.importFromDrive}</Button> : undefined} />)
-        : view === "grid" ? <PosterWall labels={zhCN.shell.works.posterWall} entries={visibleEntries} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList scopeKey={collections.activeId ?? "root"} items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-collections-scroll"
+        : view === "grid" ? <PosterWall labels={zhCN.shell.works.posterWall} entries={shownEntries} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = shownEntries.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList scopeKey={collections.activeId ?? "root"} items={shownEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-collections-scroll"
         labels={{ ...fileListLabels, colAddedAt: t.addedAtLabel }}
         onSelect={openSelection}
         onSelectAllKey={selectAllFromKeyboard}

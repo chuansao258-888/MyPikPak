@@ -16,12 +16,13 @@ interface Props {
   onCreate: (name: string, parentId: string | null) => Promise<CollectionNode>;
   onRename: (id: string, name: string) => Promise<unknown>; onDelete: (id: string) => Promise<unknown>;
   onMove: (id: string, parentId: string | null, beforeId: string | null) => Promise<void>;
+  onError?: (message: string) => void;
   onMembershipDrop: (entryIds: string[], targetId: string, move: boolean) => Promise<void>;
 }
 type Editing = { id: string | null; parentId: string | null; name: string; initialName: string };
 type Menu = { node: CollectionNode; anchor: HTMLElement; x: number; y: number };
 
-export function CollectionTree({ hostedInLibrary = false, tree, activeId, expanded, createRootRequest, width = 256, onCollapse, countPulseId, onSelect, onExpanded, onCreate, onRename, onDelete, onMove, onMembershipDrop }: Props) {
+export function CollectionTree({ hostedInLibrary = false, tree, activeId, expanded, createRootRequest, width = 256, onCollapse, countPulseId, onSelect, onExpanded, onCreate, onRename, onDelete, onMove, onError, onMembershipDrop }: Props) {
   const t = collectionsCopy(hostedInLibrary);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editError, setEditError] = useState("");
@@ -125,6 +126,6 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
       <MenuItem onClick={() => { setMoving(menu.node.collectionId); setMenu(null); }}>{t.moveTitle}</MenuItem>
       <MenuItem className="mp-menu-danger" onClick={() => void deleteAndFocus(menu.node)}>{t.deleteCollection}</MenuItem>
     </DriveMenu>}
-    {moving && <CollectionMoveDialog hostedInLibrary={hostedInLibrary} tree={tree} movingId={moving} onClose={() => setMoving(null)} onMove={(parentId, beforeId) => moveAndFocus(moving, parentId, beforeId)} />}
+    {moving && <CollectionMoveDialog hostedInLibrary={hostedInLibrary} tree={tree} movingId={moving} onClose={() => setMoving(null)} onMove={(parentId, beforeId) => moveAndFocus(moving, parentId, beforeId)} onError={onError} />}
   </section>;
 }

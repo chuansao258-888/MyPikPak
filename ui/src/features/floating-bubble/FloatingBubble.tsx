@@ -108,7 +108,6 @@ export function FloatingBubble({
   const activeTab: Tab = currentTab(tab, Boolean(scrape));
   // BUB-3: an open confirmation pins the panel; selection no longer exists.
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  const [busy, setBusy] = useState(false);
   // LC-38 (UX-01): rows hidden optimistically after a confirmed removal; a failure reveals them again.
   const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(() => new Set());
   const liveKeys = useMemo(() => new Set([
@@ -272,7 +271,11 @@ export function FloatingBubble({
   /** BUB-3-03: cloud rows go through the task ports, download rows through the
    *  transfer record port with the user's local-file choice, and upload rows
    *  never delete source files (TRF-D04). */
+  const submittedConfirmRef = useRef<ConfirmRequest | null>(null);
+  const inFlightKeysRef = useRef(new Map<number, string[]>());
+  const mutationSeqRef = useRef(0);
   const runMutation = useCallback(async (request: ConfirmRequest, values: BubbleConfirmValues) => {
+    if (submittedConfirmRef.current === request) return;
     const { mode } = request;
     // Clearing the finished list never ends a folder that can still be continued.
     let rows: QueueSummaryItem[];
@@ -296,10 +299,12 @@ export function FloatingBubble({
     const mutationTab = activeTab as Tab;
     const { deleteLocalFiles, deleteCloudFiles } = values;
     const keys = rows.map((row) => rowKey(row.source, row.taskId));
+    const batchId = ++mutationSeqRef.current;
     // LC-38 (UX-01): rows leave and the card closes in the frame that accepts it.
+    submittedConfirmRef.current = request;
+    inFlightKeysRef.current.set(batchId, keys);
     setConfirm(null);
     if (keys.length > 0) setHiddenKeys((previous) => new Set([...previous, ...keys]));
-    setBusy(true);
     try {
       if (mode === "clear") {
         switch (mutationTab) {
@@ -455,10 +460,17 @@ export function FloatingBubble({
         }
       }
     } catch (raw) {
+      inFlightKeysRef.current.delete(batchId);
       if (keys.length > 0) {
+        const stillInFlight = new Set<string>();
+        for (const otherKeys of inFlightKeysRef.current.values()) {
+          for (const key of otherKeys) stillInFlight.add(key);
+        }
         setHiddenKeys((previous) => {
           const next = new Set(previous);
-          for (const key of keys) next.delete(key);
+          for (const key of keys) {
+            if (!stillInFlight.has(key)) next.delete(key);
+          }
           return next;
         });
       }
@@ -470,7 +482,7 @@ export function FloatingBubble({
         mode === "clear" ? labels.clearFailed : labels.removeFailed,
       ));
     } finally {
-      setBusy(false);
+      inFlightKeysRef.current.delete(batchId);
       onChanged?.();
     }
   }, [activeTab, cloudPort, canRemoveCloud, transferPort, folderJobsPort, sessionId, onChanged, onError, onDeletePending, completedHiddenFolders, uploadHiddenFolders]);
@@ -626,7 +638,6 @@ export function FloatingBubble({
               scrape={scrape}
               completedRows={completedRows}
               completedHiddenFolderCount={completedHiddenFolders}
-              busy={busy}
               canMutate={Boolean(cloudPort || transferPort || folderJobsPort) && !confirm}
               style={{ right: panelRight - (insets.right - MARGIN), bottom: panelBottom - (effectiveBottom - MARGIN), ...(reducedMotion ? { animation: "none" } : {}) }}
               onTabKeyDown={handleTabKeyDown}
@@ -679,7 +690,6 @@ export function FloatingBubble({
                   tab={activeTab}
                   rows={confirm.rows}
                   hiddenFolders={confirm.mode === "clear" ? hiddenFoldersForTab(activeTab) : 0}
-                  busy={busy}
                   onCancel={() => setConfirm(null)}
                   onConfirm={(values) => { void runMutation(confirm, values); }}
                 />

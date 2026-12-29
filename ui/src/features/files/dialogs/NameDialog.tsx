@@ -5,9 +5,10 @@ import { validateEntryName } from "../names";
 
 export interface NameDialogProps {
   open: boolean;
-  busy?: boolean;
   mode: "create" | "rename";
   initialValue?: string;
+  /** Optional starting draft when reopening after a failed submit (keeps initialValue for dirty/unchanged checks). */
+  draftValue?: string;
   /** Inline error text from the live check or the last submit (e.g. name_conflict). */
   errorText?: string | null;
   /** Suggested name to fill on demand; filling never auto-submits (UI-NAME-CONFLICT). */
@@ -30,8 +31,8 @@ export interface NameDialogProps {
 export function NameDialog({
   open,
   mode,
-  busy = false,
   initialValue = "",
+  draftValue,
   errorText = null,
   suggestion = null,
   blocked = false,
@@ -40,21 +41,22 @@ export function NameDialog({
   onClose,
   onSubmit,
 }: NameDialogProps) {
-  const [draft, setDraft] = useState(initialValue);
+  const startDraft = draftValue ?? initialValue;
+  const [draft, setDraft] = useState(startDraft);
   // U-1 (HIG entering-data): validate as people type, not before they have typed anything.
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setDraft(initialValue);
+      setDraft(draftValue ?? initialValue);
       setTouched(false);
     }
-  }, [open, initialValue]);
+  }, [open, initialValue, draftValue]);
 
   const isCreate = mode === "create";
   const validationError = validateEntryName(draft);
   const unchanged = !isCreate && draft === initialValue;
-  const submitDisabled = busy || validationError !== null || unchanged || blocked;
+  const submitDisabled = validationError !== null || unchanged || blocked;
   const applyDraft = (value: string) => {
     setDraft(value);
     setTouched(true);
@@ -62,7 +64,7 @@ export function NameDialog({
   };
 
   return (
-    <Dialog open={open} labelledBy="name-dialog-title" className={isCreate ? "mp-name-dialog-create" : "mp-name-dialog-rename"} onClose={onClose} pending={busy} dirty={draft !== initialValue} closeDisabled={busy} originElement={originElement}>
+    <Dialog open={open} labelledBy="name-dialog-title" className={isCreate ? "mp-name-dialog-create" : "mp-name-dialog-rename"} onClose={onClose} dirty={draft !== initialValue} originElement={originElement}>
       <header className="mp-dialog-header">
         <h2 id="name-dialog-title">{isCreate ? zhCN.files.newFolderDialogTitle : zhCN.files.renameDialogTitle}</h2>
       </header>
@@ -86,7 +88,7 @@ export function NameDialog({
         />
       </div>
       <footer className="mp-dialog-footer">
-        <Button variant="secondary" data-dialog-cancel disabled={busy}>{zhCN.files.cancelLabel}</Button>
+        <Button variant="secondary" data-dialog-cancel>{zhCN.files.cancelLabel}</Button>
         <Button data-dialog-confirm variant="primary" disabled={submitDisabled} onClick={() => onSubmit(draft.trim())}>
           {isCreate ? zhCN.files.createLabel : zhCN.files.rename}
         </Button>

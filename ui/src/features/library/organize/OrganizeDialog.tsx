@@ -150,9 +150,8 @@ export function OrganizeDialog({ model }: { model: OrganizeModel }) {
             <span className="mp-organize-footer-note">{text.footerNote}</span>
             <Button variant="secondary" data-dialog-cancel>{zhCN.library.cancel}</Button>
             <Button variant="primary" data-dialog-confirm
-              pending={model.starting}
               disabled={model.planState !== "ready" || !model.planComplete || model.selectedCount === 0}
-              onClick={() => void model.start()}>
+              onClick={() => { model.start(); }}>
               {text.start(model.selectedCount)}
             </Button>
           </footer>

@@ -10,7 +10,7 @@ export function CleanupDialog({
   bytes,
   membershipCount,
   keepNoneGroups = 0,
-  pending,
+  confirmDisabled,
   onCancel,
   onConfirm,
 }: {
@@ -19,7 +19,7 @@ export function CleanupDialog({
   bytes: number;
   membershipCount: number;
   keepNoneGroups?: number;
-  pending: boolean;
+  confirmDisabled?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -32,6 +32,6 @@ export function CleanupDialog({
         <p className="mp-dialog-desc">{t.cleanupMembershipNote}</p>
       </> : null}
     </>}
-    confirmLabel={t.moveToTrash} cancelLabel={t.cancel} pending={pending} confirmDisabled={count === 0}
+    confirmLabel={t.moveToTrash} confirmDisabled={confirmDisabled} cancelLabel={t.cancel}
     onConfirm={onConfirm} onClose={onCancel} />;
 }

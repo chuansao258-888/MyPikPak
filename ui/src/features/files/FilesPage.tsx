@@ -242,7 +242,7 @@ export function FilesPage({
     onTrashSucceeded, onUndoTrash, announce, showToast, showError, navigateToFolder: nav.navigateToFolder,
   });
   const nameDlg = useNameDialog({
-    sessionId, drivePort, stateRef, mountedRef, updateFiles, announce,
+    sessionId, active, drivePort, stateRef, mountedRef, updateFiles, announce,
     finishBatch: batchOps.finishBatch, handleWriteError: batchOps.handleWriteError, namesTaken,
   });
   const tar = useTarPack({
@@ -624,9 +624,11 @@ export function FilesPage({
       {/* M4 dialogs */}
       <NameDialog
         open={nameDlg.nameDialog !== null} mode={nameDlg.nameDialog?.mode ?? "create"}
-        initialValue={nameDlg.nameDialog?.initialValue ?? ""} errorText={nameDlg.nameError}
+        initialValue={nameDlg.nameDialog?.initialValue ?? ""}
+        draftValue={nameDlg.nameDialog?.draftValue}
+        errorText={nameDlg.nameError}
         suggestion={nameDlg.nameSuggestion} blocked={nameDlg.nameBlocked} onDraftChange={nameDlg.reportNameDraft}
-        busy={nameDlg.nameBusy} originElement={nameDlg.nameDialog?.origin ?? null}
+        originElement={nameDlg.nameDialog?.origin ?? null}
         onClose={() => nameDlg.setNameDialog(null)} onSubmit={nameDlg.submitName}
       />
       <TarPackDialog open={tar.tarDialog !== null} busy={tar.tarBusy} originElement={tar.tarDialog?.origin ?? null}
