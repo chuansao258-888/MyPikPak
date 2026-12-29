@@ -276,6 +276,16 @@ pub(crate) const RENEW_ONCE_RETRY_POLICY: RetryPolicy = RetryPolicy {
     honor_retry_after: false,
 };
 
+/// Archive list `FILE_LIST_TIMEOUT` retries: initial attempt + 2 retries, 1 s apart (LC-131 R1).
+pub(crate) const ARCHIVE_LIST_TIMEOUT_RETRY_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: 3,
+    initial_delay_ms: 1_000,
+    max_delay_ms: 1_000,
+    multiplier_x10: 10,
+    jitter: false,
+    honor_retry_after: false,
+};
+
 /// Finished-upload entry read: initial attempt + 3 retries, 1/2/4 s.
 pub(crate) const RECEIPT_RETRY_POLICY: RetryPolicy = RetryPolicy {
     max_attempts: RECEIPT_RETRY_MS.len() as u32 + 1,

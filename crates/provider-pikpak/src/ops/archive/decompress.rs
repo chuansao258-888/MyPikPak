@@ -6,12 +6,15 @@
 //! submission and are never logged.
 
 use mypikpak_core::cloud::ports::ExtractStatus;
-use mypikpak_domain::{cloud::ArchiveExtractState, error::DomainError};
+use mypikpak_core::retry::run_retry;
+use mypikpak_domain::{cloud::ArchiveExtractState, error::DomainError, http::HttpClass};
 use serde_json::{Value, json};
 
 use crate::ops::archive::route::DecompressMeta;
 use crate::ops::archive::scan::{WALK_DEPTH_CAP, is_safe_member_name};
 use crate::ops::client::{Client, add_query, definite_error_code, request};
+use crate::transport::sleeper::CoreRetrySleeper;
+use crate::transport::tuning::ARCHIVE_LIST_TIMEOUT_RETRY_POLICY;
 use crate::transport::{ApiTransport, Sleeper, classify};
 use crate::wire::flex::number_opt;
 use crate::wire::{TaskPhase, decode_task};
@@ -20,6 +23,7 @@ const STATUS_OK: &str = "OK";
 const STATUS_PASSWORD_EMPTY: &str = "PASS_WORD_EMPTY";
 const STATUS_PASSWORD_ERROR: &str = "PASS_WORD_ERROR";
 const STATUS_INVALID_FORMAT: &str = "INVALID_FILE_FORMAT";
+const STATUS_FILE_LIST_TIMEOUT: &str = "FILE_LIST_TIMEOUT";
 
 /// One verified ARC-01 row. Deliberately not `Debug` (`raw` is account data).
 pub(crate) struct MemberRow {
@@ -42,6 +46,7 @@ fn status_error(status: Option<&str>) -> Option<DomainError> {
         Some(STATUS_PASSWORD_EMPTY) => Some(DomainError::ArchivePasswordRequired),
         Some(STATUS_PASSWORD_ERROR) => Some(DomainError::ArchivePasswordIncorrect),
         Some(STATUS_INVALID_FORMAT) => Some(DomainError::ArchiveCorrupted),
+        Some(STATUS_FILE_LIST_TIMEOUT) => Some(DomainError::ArchiveNotReady),
         _ => None,
     }
 }
@@ -60,7 +65,48 @@ fn is_current_folder(current: &str, requested: &str) -> bool {
 /// ARC-01: one folder of the package. The endpoint has no proven paging, so
 /// the answer is the whole folder. The verdict is read from `status` only:
 /// failure answers keep the other keys with empty values.
+///
+/// LC-131 R1: `FILE_LIST_TIMEOUT` means a freshly uploaded archive is still
+/// being prepared. Retry read-only listing up to two times, 1 s apart, via
+/// the shared retry entry point before surfacing `ArchiveNotReady`.
 pub(crate) async fn list_folder<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    target: &DecompressTarget<'_>,
+    inner_path: &str,
+) -> Result<Vec<MemberRow>, DomainError> {
+    struct ListState<'a, T: ApiTransport, S: Sleeper> {
+        client: &'a Client<T, S>,
+        target: &'a DecompressTarget<'a>,
+        inner_path: &'a str,
+    }
+    let mut state = ListState {
+        client,
+        target,
+        inner_path,
+    };
+    let sleeper = CoreRetrySleeper::new(client.sleeper());
+    run_retry(
+        &ARCHIVE_LIST_TIMEOUT_RETRY_POLICY,
+        false,
+        &sleeper,
+        &mut state,
+        |state: &mut ListState<'_, T, S>| {
+            let client = state.client;
+            let target = state.target;
+            let inner_path = state.inner_path;
+            Box::pin(async move { list_folder_once(client, target, inner_path).await })
+        },
+        |error| match error {
+            DomainError::ArchiveNotReady => HttpClass::Retryable {
+                retry_after_ms: None,
+            },
+            _ => HttpClass::InvalidInput,
+        },
+    )
+    .await
+}
+
+async fn list_folder_once<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
     target: &DecompressTarget<'_>,
     inner_path: &str,
@@ -274,6 +320,10 @@ pub(crate) async fn progress<T: ApiTransport, S: Sleeper>(
     let refusal = (state == ArchiveExtractState::Failed)
         .then(|| crate::ops::task_wait::task_failure(&wire))
         .flatten();
+    let progress = wire
+        .progress_percent()
+        .filter(|value| value.is_finite())
+        .map(|value| value.round().clamp(0.0, 100.0) as u8);
     let result_folder_id = (state == ArchiveExtractState::Completed)
         .then(|| wire.file_id.filter(|id| !id.trim().is_empty()))
         .flatten();
@@ -283,5 +333,6 @@ pub(crate) async fn progress<T: ApiTransport, S: Sleeper>(
         total_count: 0,
         result_folder_id,
         error_code: refusal.map(|error| definite_error_code(error).to_owned()),
+        progress,
     })
 }

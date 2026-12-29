@@ -10,16 +10,28 @@ import type {
 } from "../state/types";
 
 const labels = zhCN.archive;
+const POLL_INTERVAL_MS = 600;
+const STALLED_POLL_INTERVAL_MS = 5_000;
+const STALL_THRESHOLD_MS = 60_000;
+
+function normalizeProgress(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
 
 export interface ExtractJob {
   operationId: string;
   state: ArchiveExtractState;
   completedCount: number;
   totalCount: number;
+  progress: number | null;
+  selectedPaths: string[];
   targetFolderId: string | null;
   targetName: string;
   extractId: string | null;
   resultFolderId: string | null;
+  lastAdvanceAt: number;
+  stalled: boolean;
   starting?: boolean;
 }
 
@@ -36,6 +48,7 @@ export function useExtractJob({
   setNotice,
   showToast,
   selected,
+  selectPaths,
   password,
   meta,
   folder,
@@ -45,6 +58,7 @@ export function useExtractJob({
 }: ArchiveHookContext & {
   showToast: (message: string, icon?: IconName) => void;
   selected: Set<string>;
+  selectPaths: (paths: string[]) => void;
   password: string | null;
   meta: { encrypted: boolean; usesDefaultDestination: boolean };
   folder?: { id: string; name: string };
@@ -74,23 +88,39 @@ export function useExtractJob({
     };
   }, []);
 
+  const applyPolledStatus = (prev: ExtractJob, next: ExtractStatus): ExtractJob => {
+    const nextProgress = normalizeProgress(next.progress);
+    const now = Date.now();
+    const advanced =
+      nextProgress !== prev.progress
+      || next.completedCount !== prev.completedCount
+      || next.totalCount !== prev.totalCount;
+    const lastAdvanceAt = advanced ? now : prev.lastAdvanceAt;
+    const stalled = next.state === "extracting" && !advanced && now - lastAdvanceAt >= STALL_THRESHOLD_MS;
+    return {
+      ...prev,
+      state: next.state,
+      completedCount: next.completedCount,
+      totalCount: next.totalCount,
+      progress: nextProgress,
+      extractId: next.extractId ?? prev.extractId,
+      resultFolderId: next.resultFolderId ?? prev.resultFolderId,
+      lastAdvanceAt,
+      stalled,
+    };
+  };
+
   useEffect(() => {
     if (!job || job.state !== "extracting" || job.starting || !job.operationId || !watching) return;
     let active = true;
+    const delay = job.stalled ? STALLED_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
     const timer = window.setTimeout(() => {
       port.getStatus({ expectedSessionId: sessionId, operationId: job.operationId }).then(
         (next: ExtractStatus) => {
           if (!active) return;
           setPollingFailed(false);
           setSpaceRefusal(driveSpaceCode(next.errorCode));
-          setJob((prev) => prev && {
-            ...prev,
-            state: next.state,
-            completedCount: next.completedCount,
-            totalCount: next.totalCount,
-            extractId: next.extractId ?? prev.extractId,
-            resultFolderId: next.resultFolderId ?? prev.resultFolderId,
-          });
+          setJob((prev) => prev && applyPolledStatus(prev, next));
         },
         (raw: unknown) => {
           if (!active) return;
@@ -99,7 +129,7 @@ export function useExtractJob({
           setWatching(false);
         },
       );
-    }, 600);
+    }, delay);
     return () => {
       active = false;
       window.clearTimeout(timer);
@@ -151,10 +181,14 @@ export function useExtractJob({
       state: "extracting",
       completedCount: 0,
       totalCount: submittedPaths.length,
+      progress: null,
+      selectedPaths: submittedPaths,
       targetFolderId: submittedTarget.id,
       targetName: submittedTarget.name,
       extractId: null,
       resultFolderId: null,
+      lastAdvanceAt: Date.now(),
+      stalled: false,
       starting: true,
     });
 
@@ -200,10 +234,14 @@ export function useExtractJob({
         state: started.state,
         completedCount: 0,
         totalCount: submittedPaths.length,
+        progress: null,
+        selectedPaths: submittedPaths,
         targetFolderId: submittedTarget.id,
         targetName: submittedTarget.name,
         extractId: started.extractId,
         resultFolderId: null,
+        lastAdvanceAt: Date.now(),
+        stalled: false,
         starting: false,
       });
       if (started.state === "outcome_unknown") {
@@ -221,10 +259,14 @@ export function useExtractJob({
               state: "outcome_unknown",
               completedCount: 0,
               totalCount: submittedPaths.length,
+              progress: null,
+              selectedPaths: submittedPaths,
               targetFolderId: submittedTarget.id,
               targetName: submittedTarget.name,
               extractId: null,
               resultFolderId: null,
+              lastAdvanceAt: Date.now(),
+              stalled: false,
               starting: false,
             });
           } else {
@@ -273,14 +315,7 @@ export function useExtractJob({
       const next = await port.getStatus({ expectedSessionId: sessionId, operationId: job.operationId });
       setPollingFailed(false);
       setSpaceRefusal(driveSpaceCode(next.errorCode));
-      setJob((prev) => prev && {
-        ...prev,
-        state: next.state,
-        completedCount: next.completedCount,
-        totalCount: next.totalCount,
-        extractId: next.extractId ?? prev.extractId,
-        resultFolderId: next.resultFolderId ?? prev.resultFolderId,
-      });
+      setJob((prev) => prev && applyPolledStatus(prev, next));
       if (next.state === "extracting") {
         setWatching(true);
       }
@@ -294,6 +329,17 @@ export function useExtractJob({
   const stopWatching = () => {
     setWatching(false);
     showToast(labels.watchingStoppedNotice, "pause");
+  };
+
+  const retryExtract = () => {
+    if (!job || job.state !== "failed") return;
+    extractOperation.current = null;
+    selectPaths(job.selectedPaths);
+    setTarget({ id: job.targetFolderId, name: job.targetName });
+    setSpaceRefusal(null);
+    setNotice(null);
+    setJob(null);
+    setConfirmOpen(true);
   };
 
   const extractSummary = useMemo(() => {
@@ -310,7 +356,14 @@ export function useExtractJob({
         return {
           icon: "clock" as const,
           title: labels.processingTitle,
-          body: job.totalCount > 0 ? labels.progressText(job.completedCount, job.totalCount) : labels.processingHint,
+          // The chain route never reports progress, so silence there proves no stall (LC-131 R3).
+          body: job.stalled
+            ? job.progress === null ? labels.longRunningHint : labels.stalledHint
+            : job.totalCount > 0
+              ? labels.progressText(job.completedCount, job.totalCount)
+              : job.progress !== null
+                ? labels.progressPercentText(job.progress)
+                : labels.processingHint,
         };
       case "completed":
         return {
@@ -319,7 +372,7 @@ export function useExtractJob({
           body: labels.completedTargetBody(job.targetFolderId === null ? archiveBaseName(archiveName) : job.targetName),
         };
       case "failed":
-        return { icon: "alert" as const, title: labels.failedTitle, body: labels.failedBody };
+        return { icon: "alert" as const, title: labels.failedTitle, body: spaceRefusal ? labels.failedSpaceBody : labels.failedBody };
       case "failed_wrong_password":
         return { icon: "alert" as const, title: labels.failedWrongPasswordTitle, body: labels.failedWrongPasswordBody };
       case "failed_corrupted":
@@ -331,7 +384,7 @@ export function useExtractJob({
         return exhaustive;
       }
     }
-  }, [job, archiveName]);
+  }, [job, archiveName, spaceRefusal]);
 
   const jobTerminal = job !== null && job.state !== "extracting";
   const jobReconcilable = job !== null && !job.starting && (job.state === "outcome_unknown" || (job.state === "extracting" && !watching));
@@ -355,6 +408,7 @@ export function useExtractJob({
     confirmExtract,
     checkStatus,
     stopWatching,
+    retryExtract,
     extractSummary,
     jobTerminal,
     jobReconcilable,

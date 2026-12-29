@@ -85,16 +85,14 @@ async fn extract_missing_path_sends_no_write() {
 }
 
 #[tokio::test]
-async fn extract_over_100_is_rejected_before_any_write() {
-    // One receipt per batchCopy: PV-16 chunking is impossible, so oversized
-    // selections are rejected unsent (reported gap to the design).
-    let many: Vec<String> = (0..101).map(|index| format!("f{index}.bin")).collect();
+async fn lc130_extract_over_max_archive_paths_rejected_unsent() {
+    let too_many: Vec<String> = (0..4097).map(|index| format!("f{index}.bin")).collect();
     let (fake, archive) = build(vec![]);
     let request = mypikpak_core::cloud::ports::ExtractRequest {
         operation: OperationId("op-big".into()),
         archive_file_id: ARCHIVE_ID.into(),
         target_folder_id: Some("folder-7".into()),
-        selected_paths: many,
+        selected_paths: too_many,
         password: None,
     };
     let error = timed(archive.start_extract(&"acct".into(), request))
@@ -102,20 +100,278 @@ async fn extract_over_100_is_rejected_before_any_write() {
         .unwrap_err();
     assert_eq!(error, DomainError::InvalidInput);
     assert_eq!(fake.count(), 0);
+}
 
-    // "All" of a folder with 101 children hits the same bound after reading.
-    let rows: Vec<Value> = (0..101)
+#[tokio::test]
+async fn lc130_extract_100_101_and_250_members_split_in_order() {
+    for (count, expected_chunks) in [
+        (100usize, vec![100usize]),
+        (101, vec![100, 1]),
+        (250, vec![100, 100, 50]),
+    ] {
+        let rows: Vec<Value> = (0..count)
+            .map(|index| file(&format!("f{index}"), &format!("n{index}.bin"), "1", ""))
+            .collect();
+        let paths: Vec<String> = (0..count).map(|index| format!("n{index}.bin")).collect();
+        let mut responses = vec![meta(), page(rows, "")];
+        for chunk_index in 0..expected_chunks.len() {
+            responses.push(batch(&format!("copy-{chunk_index}")));
+        }
+        for (chunk_index, size) in expected_chunks.iter().enumerate() {
+            responses.push(status_task(json!({
+                "id": format!("copy-{chunk_index}"),
+                "phase": "PHASE_TYPE_COMPLETE",
+                "status_size": size,
+            })));
+        }
+        let (fake, archive) = build(responses);
+        let request = mypikpak_core::cloud::ports::ExtractRequest {
+            operation: OperationId(format!("op-{count}")),
+            archive_file_id: ARCHIVE_ID.into(),
+            target_folder_id: Some("folder-7".into()),
+            selected_paths: paths,
+            password: None,
+        };
+        let receipt = timed(archive.start_extract(&"acct".into(), request))
+            .await
+            .unwrap();
+        assert_eq!(receipt.extract_id, "copy-0");
+
+        let posts: Vec<Vec<String>> = fake
+            .requests()
+            .into_iter()
+            .filter(|req| req.method == "POST")
+            .map(|req| {
+                req.body.unwrap()["ids"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|value| value.as_str().unwrap().to_owned())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            posts.iter().map(Vec::len).collect::<Vec<_>>(),
+            expected_chunks
+        );
+        let flat: Vec<String> = posts.into_iter().flatten().collect();
+        let expected_ids: Vec<String> = (0..count).map(|index| format!("f{index}")).collect();
+        assert_eq!(flat, expected_ids);
+
+        let status =
+            timed(archive.get_extract_status(&"acct".into(), &OperationId(format!("op-{count}"))))
+                .await
+                .unwrap();
+        assert_eq!(status.state, ArchiveExtractState::Completed);
+        assert_eq!(status.completed_count, count as u32);
+        assert_eq!(status.total_count, count as u32);
+        assert_eq!(status.error_code, None);
+    }
+}
+
+#[tokio::test]
+async fn lc130_extract_all_with_250_members() {
+    let page1: Vec<Value> = (0..100)
         .map(|index| file(&format!("f{index}"), &format!("n{index}.bin"), "1", ""))
         .collect();
-    let (fake, archive) = build(vec![meta(), page(rows, "")]);
-    let error = timed(archive.start_extract(&"acct".into(), extract_request("op-all", &[], false)))
+    let page2: Vec<Value> = (100..250)
+        .map(|index| file(&format!("f{index}"), &format!("n{index}.bin"), "1", ""))
+        .collect();
+    let (fake, archive) = build(vec![
+        meta(),
+        page(page1, "p2"),
+        page(page2, ""),
+        batch("all-1"),
+        batch("all-2"),
+        batch("all-3"),
+        status_task(json!({"id": "all-1", "phase": "PHASE_TYPE_COMPLETE", "status_size": 100})),
+        status_task(json!({"id": "all-2", "phase": "PHASE_TYPE_COMPLETE", "status_size": 100})),
+        status_task(json!({"id": "all-3", "phase": "PHASE_TYPE_COMPLETE", "status_size": 50})),
+    ]);
+    let receipt =
+        timed(archive.start_extract(&"acct".into(), extract_request("op-all-250", &[], false)))
+            .await
+            .unwrap();
+    assert_eq!(receipt.extract_id, "all-1");
+    let posts = fake
+        .requests()
+        .iter()
+        .filter(|request| request.method == "POST")
+        .count();
+    assert_eq!(posts, 3);
+    let status =
+        timed(archive.get_extract_status(&"acct".into(), &OperationId("op-all-250".into())))
+            .await
+            .unwrap();
+    assert_eq!(status.state, ArchiveExtractState::Completed);
+    assert_eq!(status.completed_count, 250);
+    assert_eq!(status.total_count, 250);
+}
+
+#[tokio::test]
+async fn lc130_extract_second_group_refused_stops_and_keeps_code() {
+    let rows: Vec<Value> = (0..250)
+        .map(|index| file(&format!("f{index}"), &format!("n{index}.bin"), "1", ""))
+        .collect();
+    let paths: Vec<String> = (0..250).map(|index| format!("n{index}.bin")).collect();
+    let (fake, archive) = build(vec![
+        meta(),
+        page(rows, ""),
+        batch("copy-ok"),
+        resp(400, json!({"error": "file_space_not_enough"})),
+        status_task(json!({"id": "copy-ok", "phase": "PHASE_TYPE_COMPLETE", "status_size": 100})),
+    ]);
+    let request = mypikpak_core::cloud::ports::ExtractRequest {
+        operation: OperationId("op-refused-2".into()),
+        archive_file_id: ARCHIVE_ID.into(),
+        target_folder_id: Some("folder-7".into()),
+        selected_paths: paths,
+        password: None,
+    };
+    let receipt = timed(archive.start_extract(&"acct".into(), request))
         .await
-        .unwrap_err();
-    assert_eq!(error, DomainError::InvalidInput);
-    assert!(
+        .unwrap();
+    assert_eq!(receipt.extract_id, "copy-ok");
+    // Third group was never sent.
+    let posts = fake
+        .requests()
+        .iter()
+        .filter(|request| request.method == "POST")
+        .count();
+    assert_eq!(posts, 2);
+
+    let status =
+        timed(archive.get_extract_status(&"acct".into(), &OperationId("op-refused-2".into())))
+            .await
+            .unwrap();
+    assert_eq!(status.state, ArchiveExtractState::Failed);
+    assert_eq!(status.completed_count, 100);
+    assert_eq!(status.total_count, 100);
+    assert_eq!(status.error_code.as_deref(), Some("drive_space_full"));
+}
+
+#[tokio::test]
+async fn lc130_extract_second_group_ambiguous_stops_and_reports_unknown() {
+    let rows: Vec<Value> = (0..250)
+        .map(|index| file(&format!("f{index}"), &format!("n{index}.bin"), "1", ""))
+        .collect();
+    let paths: Vec<String> = (0..250).map(|index| format!("n{index}.bin")).collect();
+    let (fake, archive) = build(vec![
+        meta(),
+        page(rows, ""),
+        batch("copy-ok"),
+        ApiResponse {
+            status: 502,
+            body: json!({"error": "bad_gateway"}),
+        },
+        status_task(json!({"id": "copy-ok", "phase": "PHASE_TYPE_COMPLETE", "status_size": 100})),
+    ]);
+    let request = mypikpak_core::cloud::ports::ExtractRequest {
+        operation: OperationId("op-ambig-2".into()),
+        archive_file_id: ARCHIVE_ID.into(),
+        target_folder_id: Some("folder-7".into()),
+        selected_paths: paths,
+        password: None,
+    };
+    let receipt = timed(archive.start_extract(&"acct".into(), request))
+        .await
+        .unwrap();
+    assert_eq!(receipt.extract_id, "copy-ok");
+    let posts = fake
+        .requests()
+        .iter()
+        .filter(|request| request.method == "POST")
+        .count();
+    assert_eq!(posts, 2);
+
+    let status =
+        timed(archive.get_extract_status(&"acct".into(), &OperationId("op-ambig-2".into())))
+            .await
+            .unwrap();
+    assert_eq!(status.state, ArchiveExtractState::OutcomeUnknown);
+    assert_eq!(status.error_code, None);
+}
+
+#[tokio::test]
+async fn lc130_extract_one_of_three_tasks_fails_and_running_stops_early() {
+    let rows: Vec<Value> = (0..250)
+        .map(|index| file(&format!("f{index}"), &format!("n{index}.bin"), "1", ""))
+        .collect();
+    let paths: Vec<String> = (0..250).map(|index| format!("n{index}.bin")).collect();
+    let (fake, archive) = build(vec![
+        meta(),
+        page(rows.clone(), ""),
+        batch("t1"),
+        batch("t2"),
+        batch("t3"),
+        status_task(json!({"id": "t1", "phase": "PHASE_TYPE_COMPLETE", "status_size": 100})),
+        status_task(json!({
+            "id": "t2",
+            "phase": "PHASE_TYPE_ERROR",
+            "message": "quota",
+            "error": "file_space_not_enough",
+            "status_size": 100,
+        })),
+        status_task(json!({"id": "t3", "phase": "PHASE_TYPE_COMPLETE", "status_size": 50})),
+    ]);
+    let request = mypikpak_core::cloud::ports::ExtractRequest {
+        operation: OperationId("op-fail-one".into()),
+        archive_file_id: ARCHIVE_ID.into(),
+        target_folder_id: Some("folder-7".into()),
+        selected_paths: paths.clone(),
+        password: None,
+    };
+    timed(archive.start_extract(&"acct".into(), request))
+        .await
+        .unwrap();
+    let status =
+        timed(archive.get_extract_status(&"acct".into(), &OperationId("op-fail-one".into())))
+            .await
+            .unwrap();
+    assert_eq!(status.state, ArchiveExtractState::Failed);
+    assert_eq!(status.completed_count, 150);
+    assert_eq!(status.total_count, 250);
+    assert_eq!(status.error_code.as_deref(), Some("drive_space_full"));
+    assert_eq!(
         fake.requests()
             .iter()
-            .all(|request| request.method == "GET")
+            .filter(|req| req.path == "/drive/v1/tasks")
+            .count(),
+        3
+    );
+
+    // Running task stops status polling early without reading later tasks.
+    let (fake, archive) = build(vec![
+        meta(),
+        page(rows, ""),
+        batch("r1"),
+        batch("r2"),
+        batch("r3"),
+        status_task(json!({"id": "r1", "phase": "PHASE_TYPE_RUNNING", "status_size": 100})),
+    ]);
+    let request = mypikpak_core::cloud::ports::ExtractRequest {
+        operation: OperationId("op-running".into()),
+        archive_file_id: ARCHIVE_ID.into(),
+        target_folder_id: Some("folder-7".into()),
+        selected_paths: paths,
+        password: None,
+    };
+    timed(archive.start_extract(&"acct".into(), request))
+        .await
+        .unwrap();
+    let status =
+        timed(archive.get_extract_status(&"acct".into(), &OperationId("op-running".into())))
+            .await
+            .unwrap();
+    assert_eq!(status.state, ArchiveExtractState::Extracting);
+    assert_eq!(status.completed_count, 0);
+    assert_eq!(status.total_count, 100);
+    assert_eq!(
+        fake.requests()
+            .iter()
+            .filter(|req| req.path == "/drive/v1/tasks")
+            .count(),
+        1
     );
 }
 

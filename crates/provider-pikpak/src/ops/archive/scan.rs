@@ -5,13 +5,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
+use mypikpak_core::cloud::state::MAX_ARCHIVE_PATHS;
 use mypikpak_core::sync::lock;
 use mypikpak_domain::error::DomainError;
 
 use crate::ops::archive::chain::{
     ChainCache, ChainError, ChainSnapshot, PASSWORD_QUERY, chain_request, classify,
 };
-use crate::ops::client::{Client, WRITE_BATCH_IDS_MAX, add_query, filters};
+use crate::ops::client::{Client, add_query, filters};
 use crate::transport::{ApiTransport, SecretText, Sleeper};
 use crate::wire::{FileWire, decode_page};
 
@@ -221,8 +222,7 @@ pub(crate) async fn resolve_folder_path<T: ApiTransport, S: Sleeper>(
 /// Selection paths resolve to concrete ids before any write. Parent folders
 /// are grouped and each is listed exactly once per operation (PV4-04);
 /// a missing (or unsafe-named) path rejects with `InvalidInput` unsent,
-/// and so does an over-cap resolved set (one receipt cannot be PV-16
-/// chunked — reported gap).
+/// and so does a resolved set above `MAX_ARCHIVE_PATHS`.
 /// Everything one selection resolution needs after the chain is open.
 pub(crate) struct SelectionContext<'a> {
     pub(crate) token: &'a SecretText,
@@ -262,11 +262,14 @@ pub(crate) async fn selection_ids<T: ApiTransport, S: Sleeper>(
                     .filter(|file| is_safe_member_name(file.name.as_deref().unwrap_or_default()))
                     .filter_map(|file| file.id),
             );
-            if ids.len() > WRITE_BATCH_IDS_MAX {
+            if ids.len() > MAX_ARCHIVE_PATHS {
                 return Err(DomainError::InvalidInput.into());
             }
             match next {
-                None => break,
+                None => {
+                    cursor = None;
+                    break;
+                }
                 Some(token_value) => cursor = Some(token_value),
             }
         }
@@ -330,7 +333,7 @@ pub(crate) async fn selection_ids<T: ApiTransport, S: Sleeper>(
             ids.push(id);
         }
     }
-    if ids.is_empty() || ids.len() > WRITE_BATCH_IDS_MAX {
+    if ids.is_empty() || ids.len() > MAX_ARCHIVE_PATHS {
         return Err(DomainError::InvalidInput.into());
     }
     Ok(ids)

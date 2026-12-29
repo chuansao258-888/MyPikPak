@@ -268,7 +268,7 @@ it("stops polling, disables reconciliation, and renders 解压失败 on failed e
   await startExtraction(port);
 
   expect(await screen.findByText("解压失败", {}, { timeout: 3000 })).toBeVisible();
-  expect(screen.getByText("云端解压失败，可返回后重试。")).toBeVisible();
+  expect(screen.getByText("解压没有成功。刚上传的压缩包请等一两分钟再试。")).toBeVisible();
 
   const panel = screen.getByRole("region", { name: "解压进度" });
   expect(panel.querySelector(".mp-archive-extract-icon--failed")).not.toBeNull();

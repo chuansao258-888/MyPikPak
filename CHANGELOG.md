@@ -35,6 +35,9 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - A look-up that was written no longer reports "Operation failed, please try again".
 - A picture no longer flashes when the original has loaded.
 - The window no longer freezes while it searches for duplicates, and the search can be stopped at any time.
+- Searching a folder for duplicates is much faster. It no longer reads the index of the whole drive first.
+- More than 100 files can be extracted at once.
+- An archive that was just uploaded and does not open yet is tried again on its own, and then the page says that the server is still preparing it. Extracting shows a percentage and tells you when nothing has moved for a long time. After a failure, "Extract again" starts over.
 - When files and folders are uploaded together, the notice counts the folders too.
 - With a transparent look, "View folder" and "Undo" in the notice at the bottom stay blue instead of taking the colour of the text.
 - The sidebar and the top bar no longer have a harsh white line at their edge over a dark wallpaper with a transparent look.

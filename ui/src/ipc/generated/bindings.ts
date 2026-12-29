@@ -416,6 +416,8 @@ export type ArchiveExtractStatusDto_Deserialize = {
 	resultFolderId?: string | null,
 	/**  SPC-B02: the stable code of the quota refusal that ended the task. */
 	errorCode?: string | null,
+	/**  LC-131: ARC-03 wire progress (0..=100); `None` on the chain route. */
+	progress?: number | null,
 };
 
 export type ArchiveExtractStatusDto_Serialize = {
@@ -426,6 +428,8 @@ export type ArchiveExtractStatusDto_Serialize = {
 	resultFolderId: string | null,
 	/**  SPC-B02: the stable code of the quota refusal that ended the task. */
 	errorCode: string | null,
+	/**  LC-131: ARC-03 wire progress (0..=100); `None` on the chain route. */
+	progress: number | null,
 };
 
 export type ArchiveIssueDto = {

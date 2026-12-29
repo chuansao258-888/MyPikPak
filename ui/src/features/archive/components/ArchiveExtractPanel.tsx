@@ -6,7 +6,7 @@ import type { ExtractJob } from "../hooks/useExtractJob";
 const labels = zhCN.archive;
 
 export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watching, busy, jobTerminal, jobReconcilable,
-  stopWatching, checkStatus, setWatching, onOpenFolder, backToFiles }: {
+  stopWatching, checkStatus, setWatching, onRetryExtract, onOpenFolder, backToFiles }: {
   job: ExtractJob;
   extractSummary: { icon: IconName; title: string; body: string } | null;
   pollingFailed: boolean;
@@ -17,6 +17,7 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
   stopWatching: () => void;
   checkStatus: () => Promise<void>;
   setWatching: (value: boolean) => void;
+  onRetryExtract: () => void;
   onOpenFolder: (folderId: string) => void;
   backToFiles: () => void;
 }) {
@@ -31,6 +32,8 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
         <small>{extractSummary?.body}</small>
         {job.state === "extracting" && job.totalCount > 0 ? (
           <ProgressBar value={job.completedCount / job.totalCount} label={labels.extractPanelTitle} />
+        ) : job.state === "extracting" && job.progress !== null ? (
+          <ProgressBar value={job.progress / 100} label={labels.extractPanelTitle} />
         ) : job.state === "extracting" ? (
           <ProgressBar value={null} label={labels.extractPanelTitle} />
         ) : null}
@@ -47,6 +50,9 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
           <Button variant="secondary" size="sm" pending={busy} disabled={busy} onClick={() => void checkStatus()}>
             {labels.reconcile}
           </Button>
+        ) : null}
+        {job.state === "failed" ? (
+          <Button variant="primary" size="sm" onClick={onRetryExtract}>{labels.retryExtract}</Button>
         ) : null}
         {job.state === "completed" && openableFolderId !== null ? (
           <Button variant="primary" size="sm" onClick={() => onOpenFolder(openableFolderId)}>

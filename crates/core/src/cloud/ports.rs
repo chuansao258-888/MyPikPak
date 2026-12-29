@@ -230,6 +230,8 @@ pub struct ExtractStatus {
     /// SPC-B02: the stable code of a quota refusal that ended the task; every
     /// other failure keeps `None` and the state's own wording.
     pub error_code: Option<String>,
+    /// LC-131: ARC-03 wire progress (0..=100); `None` on the chain route.
+    pub progress: Option<u8>,
 }
 
 pub trait ArchiveRemote: Send + Sync {

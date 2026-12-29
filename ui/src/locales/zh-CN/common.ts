@@ -84,6 +84,7 @@ export const errors: Record<string, string> = {
   "archive.password_incorrect": "密码不正确，请重新输入。",
   "archive.unsupported": "无法预览该压缩包格式。",
   "archive.corrupted": "压缩包损坏，无法读取。",
+  "archive.not_ready": "服务器还在准备这个压缩包，请稍后再试。",
   "archive.list_failed": "暂时无法读取这个压缩包，请稍后重试。",
   "archive.append_failed": "加载下一页失败，已保留当前条目。",
   "archive.invalid_response": "暂时无法读取这个压缩包，请稍后重试。",

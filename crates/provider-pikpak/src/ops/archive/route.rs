@@ -74,10 +74,19 @@ pub(crate) enum ExtractRoute {
     Decompress,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GroupStop {
+    /// A later `batchCopy` group was definitely rejected (keeps its stable code).
+    Failed(&'static str),
+    /// A later `batchCopy` group had an ambiguous outcome (never replayed).
+    Unknown,
+}
+
 #[derive(Clone)]
 pub(crate) struct ArchiveTask {
     pub(crate) route: ExtractRoute,
-    pub(crate) task_id: String,
+    pub(crate) task_ids: Vec<String>,
+    pub(crate) stopped_error: Option<GroupStop>,
 }
 
 /// Bounded in-memory `(account, operation) -> task` map; the oldest entry is
@@ -125,13 +134,14 @@ mod tests {
                 &format!("op-{index}"),
                 ArchiveTask {
                     route: ExtractRoute::Decompress,
-                    task_id: format!("task-{index}"),
+                    task_ids: vec![format!("task-{index}")],
+                    stopped_error: None,
                 },
             );
         }
         assert_eq!(map.len(), OPERATION_TASK_CAP);
         assert!(map.get("a", "op-0").is_none());
         assert!(map.get("b", "op-1").is_none());
-        assert_eq!(map.get("a", "op-1").unwrap().task_id, "task-1");
+        assert_eq!(map.get("a", "op-1").unwrap().task_ids, vec!["task-1"]);
     }
 }
