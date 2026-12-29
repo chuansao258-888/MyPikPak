@@ -776,7 +776,7 @@ export function useHistory({
             tone: "error",
             region: "app",
             replaceKey: `history-clear:${removalId}`,
-            message: zhCN.history.clearInvalidatedNotice,
+            message: scope.kind === "all" ? zhCN.history.clearFailedNotice : zhCN.history.deleteFailedNotice,
           });
         }
         return;

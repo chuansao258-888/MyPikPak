@@ -1782,7 +1782,7 @@ describe("LC-128 focused edge cases", () => {
     await waitFor(() => {
       const appRegion = document.querySelector<HTMLElement>('[data-feedback-region="app"]');
       expect(appRegion).not.toBeNull();
-      expect(appRegion!.textContent).toContain(zhCN.history.clearInvalidatedNotice);
+      expect(appRegion!.textContent).toContain(zhCN.history.clearFailedNotice);
     });
     expect(document.querySelector("dialog[open], [role='dialog']")).toBeNull();
   });
