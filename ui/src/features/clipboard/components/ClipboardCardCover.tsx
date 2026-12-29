@@ -10,7 +10,6 @@ export interface ClipboardCardCoverProps {
   draggable?: boolean;
   media?: ReactNode;
   veil: ReactNode;
-  busyLabel?: string | null;
   onClose?: () => void;
   closeLabel?: string;
   closeButton?: ReactNode;
@@ -28,7 +27,6 @@ export function ClipboardCardCover({
   draggable = false,
   media,
   veil,
-  busyLabel = null,
   onClose,
   closeLabel,
   closeButton,
@@ -54,7 +52,6 @@ export function ClipboardCardCover({
     >
       {media ?? fallbackGlyph}
       <div className="mp-clipboard-preview-veil">{veil}</div>
-      {busyLabel ? <span className="mp-clipboard-preview-busy">{busyLabel}</span> : null}
       {closeButton ? (
         <span className="mp-clipboard-close">{closeButton}</span>
       ) : onClose ? (

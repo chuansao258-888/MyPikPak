@@ -59,13 +59,16 @@ test("precheck, target selection, zero-write cancel and per-line admission", asy
   await picker.getByRole("button", { name: "下载到此处", exact: true }).click();
   await expect(dialog.getByText("云盘 / 旅行照片", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "添加 2 个任务", exact: true }).click();
-  const results = dialog.getByRole("region", { name: "提交结果" });
-  await expect(results.getByRole("listitem")).toHaveCount(2);
-  await expect(results.getByText("已创建", { exact: true })).toHaveCount(2);
-  await expect(dialog.getByText("部分行结果未知，只能按原提交核对；不会自动重新提交。")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "查看云任务", exact: true }).click();
+  // LC-124: dialog closes immediately and success arrives via toast notice.
+  await expect(dialog).toHaveCount(0);
+  const toast = page.locator(".mp-toast");
+  await expect(toast).toContainText("已加入云下载", { timeout: 5_000 });
+  const viewAction = toast.getByRole("button", { name: "查看云下载", exact: true });
+  await expect(viewAction).toBeVisible();
+  await viewAction.click();
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "新建云下载", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "待确认提交" })).toHaveCount(0);
 });
 
 test("lost receipts reconcile by original submission and stay pending in the task list", async ({ page }) => {
@@ -75,28 +78,27 @@ test("lost receipts reconcile by original submission and stay pending in the tas
   await dialog.getByRole("textbox").fill("https://example.com/lost.bin\nhttps://example.com/reject.bin");
   await expect(dialog.getByText("已识别 2 个链接", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "添加 2 个任务", exact: true }).click();
-  const results = dialog.getByRole("region", { name: "提交结果" });
+  // LC-124: dialog closes immediately; unknown/failed outcome lands in the lasting notice.
+  await expect(dialog).toHaveCount(0);
+  const region = page.locator(".mp-feedback-region");
+  await expect(region).toBeVisible({ timeout: 5_000 });
+  const viewAction = region.getByRole("button", { name: "查看", exact: true });
+  await expect(viewAction).toBeVisible();
+  await viewAction.click();
+  const restored = createDialog(page);
+  await expect(restored).toBeVisible();
+  const results = restored.getByRole("region", { name: "提交结果" });
+  await expect(results.getByRole("listitem")).toHaveCount(2);
   await expect(results.getByText(/待核对/)).toBeVisible();
   await expect(results.getByText("失败 · 提交内容不符合云下载要求。", { exact: true })).toBeVisible();
   await expect(results.getByText("部分行结果未知，只能按原提交核对；不会自动重新提交。")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: /重新提交|重试/ })).toHaveCount(0);
+  await expect(restored.getByRole("button", { name: /重新提交|重试/ })).toHaveCount(0);
   await expect(results.getByRole("button", { name: "核对状态", exact: true })).toHaveCount(1);
-  await results.getByRole("button", { name: "核对状态", exact: true }).click();
-  await expect(dialog.getByText("已核对，任务已创建。", { exact: true })).toBeVisible();
-  await expect(results.getByText("已创建", { exact: true })).toBeVisible();
-  await expect(results.getByText("部分行结果未知，只能按原提交核对；不会自动重新提交。")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "查看云任务", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "待确认提交" })).toHaveCount(0);
+  await restored.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(restored).toHaveCount(0);
+  await expect(region).toHaveCount(0);
 
-  await page.getByRole("button", { name: "新建云下载", exact: true }).click();
-  const second = createDialog(page);
-  await second.getByRole("textbox").fill("https://example.com/lost2.bin");
-  await expect(second.getByText("已识别 1 个链接", { exact: true })).toBeVisible();
-  await second.getByRole("button", { name: "添加 1 个任务", exact: true }).click();
-  await expect(second.getByRole("region", { name: "提交结果" }).getByText(/待核对/)).toBeVisible();
-  await second.getByRole("button", { name: "完成", exact: true }).click();
-  await expect(second).toHaveCount(0);
+  await openTasksFromBubble(page);
   const pending = page.getByRole("region", { name: "待确认提交" });
   await expect(pending).toBeVisible();
   await expect(pending.getByText("第 1 行", { exact: true })).toBeVisible();
@@ -148,10 +150,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 980, height: 720 
     await expect(rows.nth(1)).toHaveText("示例种子.torrent种子文件");
     await page.screenshot({ path: path.join(SHOTS, `cloud-rows-${viewport.width}.png`), animations: "disabled" });
     await dialog.getByRole("button", { name: "添加 2 个任务", exact: true }).click();
-    const results = dialog.getByRole("region", { name: "提交结果" });
-    await expect(results.getByText("已创建", { exact: true })).toHaveCount(2);
-    await expect(results).not.toContainText("preview-cloud-");
-    await results.scrollIntoViewIfNeeded();
+    await expect(dialog).toHaveCount(0);
+    const toast = page.locator(".mp-toast");
+    await expect(toast).toContainText("已加入云下载", { timeout: 5_000 });
+    await expect(toast).not.toContainText("preview-cloud-");
     await page.screenshot({ path: path.join(SHOTS, `cloud-result-${viewport.width}.png`), animations: "disabled" });
   });
 }

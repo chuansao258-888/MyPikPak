@@ -15,79 +15,78 @@ function payload(items: ClipboardMagnetHit[], summary = false) {
   return { sessionId: "s1", summary, items };
 }
 
-const CONFIRMED = [{
-  index: 0,
-  operationId: "op-1",
-  taskId: "cloud-task-9",
-  errorCode: null,
-  outcome: "confirmed" as const,
-  fileName: "海边纪录片.mkv",
-  fileSize: 1073741824,
-  thumbnailPreviewUrl: "http://mypikpak-thumb.localhost/abc",
-}];
-
-/** CLD-POP-3/LNK-3: a successful add shows the cover card, then closes itself. */
-describe("CLD-POP popup window", () => {
-  it("cld_pop_popup_add_closes_after_success", async () => {
-    const createTasks = vi.fn().mockResolvedValue(CONFIRMED);
+/** LC-124 R6: the popup hands its order to the workspace and closes only after acceptance. */
+describe("CLD-POP popup window (LC-124 R6)", () => {
+  it("lc124_popup_hands_over_and_closes_only_after_ok", async () => {
+    const onHandOver = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
     render(
-      <ClipPopupView payload={payload([MAGNET])} sessionId="s1"
-        target={TARGET} onTargetChange={vi.fn()}
-        port={{ createTasks }} onClose={onClose} closeDelayMs={150} />,
+      <ClipPopupView
+        payload={payload([MAGNET])}
+        sessionId="s1"
+        target={TARGET}
+        onTargetChange={vi.fn()}
+        port={{ createTasks: vi.fn() }}
+        onHandOver={onHandOver}
+        onClose={onClose}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "云下载" }));
 
-    // The cover card comes from CloudAdmissionDto.thumbnailPreviewUrl.
-    await waitFor(() => {
-      expect(document.querySelector(".mp-clipboard-preview-image img")).toHaveAttribute(
-        "src", "http://mypikpak-thumb.localhost/abc",
-      );
+    await waitFor(() => expect(onHandOver).toHaveBeenCalledTimes(1));
+    expect(onHandOver).toHaveBeenCalledWith({
+      expectedSessionId: "s1",
+      targetFolderId: null,
+      targetFolderName: "根目录",
+      grantIds: ["grant-popup-1"],
     });
-    expect(createTasks.mock.calls[0]?.[0].lines).toEqual([
-      expect.objectContaining({ index: 0, kind: "magnet", grantId: "grant-popup-1" }),
-    ]);
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it("cld_pop_popup_failure_stays_open_with_retry", async () => {
-    const createTasks = vi.fn().mockRejectedValue(new Error("network"));
+  it("lc124_popup_refused_hand_over_stays_open_with_retry", async () => {
+    const onHandOver = vi.fn().mockRejectedValue(new Error("refused"));
     const onClose = vi.fn();
     render(
-      <ClipPopupView payload={payload([MAGNET])} sessionId="s1"
-        target={TARGET} onTargetChange={vi.fn()}
-        port={{ createTasks }} onClose={onClose} closeDelayMs={10} />,
+      <ClipPopupView
+        payload={payload([MAGNET])}
+        sessionId="s1"
+        target={TARGET}
+        onTargetChange={vi.fn()}
+        port={{ createTasks: vi.fn() }}
+        onHandOver={onHandOver}
+        onClose={onClose}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-    expect(await screen.findByText("添加失败", { selector: ".mp-clipboard-link-title" })).toBeTruthy();
-    expect(screen.getByRole("status")).toHaveTextContent("请重试");
+    expect(await screen.findByText("没能交给主窗口，请重试")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
+
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
-    await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(2));
-    // A retry keeps the window open until it succeeds or the user closes it.
+    await waitFor(() => expect(onHandOver).toHaveBeenCalledTimes(2));
     expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
   });
 
-  it("cld_pop_all_link_kinds_have_add_now", async () => {
-    const cases = [
-      ["magnet", "magnet"],
-      ["ed2k", "url"],
-      ["thunder", "url"],
-      ["ftp", "url"],
-    ] as const;
-    for (const [kind, expected] of cases) {
-      const createTasks = vi.fn().mockResolvedValue([{ ...CONFIRMED[0], outcome: "confirmed" }]);
+  it("lc124_all_link_kinds_hand_over_their_grants", async () => {
+    const cases = ["magnet", "ed2k", "thunder", "ftp"] as const;
+    for (const kind of cases) {
+      const onHandOver = vi.fn().mockResolvedValue(undefined);
       const { unmount } = render(
         <ClipPopupView
           payload={payload([{ ...MAGNET, kind, grantId: `grant-${kind}` }])}
-          sessionId="s1" target={TARGET} onTargetChange={vi.fn()}
-          port={{ createTasks }} onClose={vi.fn()} closeDelayMs={10} />,
+          sessionId="s1"
+          target={TARGET}
+          onTargetChange={vi.fn()}
+          port={{ createTasks: vi.fn() }}
+          onHandOver={onHandOver}
+          onClose={vi.fn()}
+        />,
       );
       fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-      await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(1));
-      expect(createTasks.mock.calls[0]?.[0].lines).toEqual([
-        expect.objectContaining({ kind: expected, grantId: `grant-${kind}` }),
-      ]);
+      await waitFor(() => expect(onHandOver).toHaveBeenCalledTimes(1));
+      expect(onHandOver).toHaveBeenCalledWith(
+        expect.objectContaining({ grantIds: [`grant-${kind}`] }),
+      );
       unmount();
     }
   });

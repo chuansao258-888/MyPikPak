@@ -112,6 +112,8 @@
     "allow-clip-share-open",
     "allow-clip-share-save",
     "allow-clip-share-view",
+    "allow-clip-popup-take-save-orders",
+    "allow-save-announce",
     "allow-session-logout",
     "allow-session-subscribe",
     "allow-transfer-pick-directory",

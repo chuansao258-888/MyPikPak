@@ -35,9 +35,11 @@ function makePort(setMemberships: CollectionsPort["setMemberships"]): Collection
 function HostHarness({
   port,
   onPublishFeedback,
+  publishWhenFree,
 }: {
   port: CollectionsPort;
   onPublishFeedback?: (message: string) => void;
+  publishWhenFree?: (message: string) => void;
 }) {
   const [req, setReq] = useState<{ entryIds: string[]; restore?: { changes: Record<string, boolean>; error: string } } | null>({ entryIds: ["e1"] });
   return (
@@ -53,6 +55,7 @@ function HostHarness({
           onClose={() => setReq(null)}
           onReopen={(ids, restore) => setReq({ entryIds: ids, restore })}
           onPublishFeedback={onPublishFeedback}
+          publishWhenFree={publishWhenFree}
         />
       ) : null}
     </FeedbackProvider>
@@ -223,5 +226,16 @@ describe("LC-125 R3 collection picker steps aside", () => {
       fireEvent.click(screen.getByRole("button", { name: zhCN.collections.done }));
     });
     await waitFor(() => expect(publishMany).toHaveBeenCalledWith(zhCN.collections.updatedNotice, "check", undefined));
+  });
+
+  it("lc125_collection_picker_success_waits_for_a_notice_with_undo", async () => {
+    const publish = vi.fn();
+    const whenFree = vi.fn();
+    render(<HostHarness port={makePort(vi.fn().mockResolvedValue(undefined))} onPublishFeedback={publish} publishWhenFree={whenFree} />);
+    await screen.findByText("收藏夹一");
+    fireEvent.click(screen.getByRole("checkbox", { name: "收藏夹一" }));
+    fireEvent.click(screen.getByRole("button", { name: zhCN.collections.done }));
+    await waitFor(() => expect(whenFree).toHaveBeenCalledWith(zhCN.collections.addedOne("收藏夹一"), "check", undefined));
+    expect(publish).not.toHaveBeenCalled();
   });
 });

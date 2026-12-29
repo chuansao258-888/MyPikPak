@@ -191,6 +191,16 @@ export const commands = {
 	 */
 	clipPopupOpenFolder: (input: ClipPopupOpenFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_open_folder", { input }, options),
 	/**
+	 *  LC-124 R6: hands the popup's save order over to the workspace window without
+	 *  raising it. Grants are reissued for `workspace`, queued in FIFO order until
+	 *  taken, and `clipboard://save-order` notifies the workspace.
+	 */
+	clipPopupHandOver: (input: ClipPopupHandOverInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_hand_over", { input }, options),
+	/**  LC-124 R6: drains queued popup save orders for `expected_session_id` in FIFO order. */
+	clipPopupTakeSaveOrders: (input: ClipPopupTakeOrdersInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ClipPopupSaveOrderDto_Serialize[]>("clip_popup_take_save_orders", { input }, options),
+	/**  LC-124 R7: announces one finished save through `NotificationBridge`. */
+	saveAnnounce: (input: SaveAnnounceInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_announce", { input }, options),
+	/**
 	 *  LC-115: resolves the share behind a clipboard grant. A passcode in the grant
 	 *  is used when the input supplies none; a verified passcode is kept in the grant.
 	 */
@@ -559,6 +569,32 @@ export type ClearCacheResultDto = {
 	cacheBytes: number,
 };
 
+export type ClipPopupHandOverInputDto = ClipPopupHandOverInputDto_Serialize | ClipPopupHandOverInputDto_Deserialize;
+
+export type ClipPopupHandOverInputDto_Deserialize = {
+	expectedSessionId: string,
+	targetFolderId: string | null,
+	targetFolderName: string,
+	passcode?: string | null,
+	stayInShared?: boolean,
+	title?: string | null,
+	itemCount?: number | null,
+	sizeBytes?: number | null,
+	grantIds?: string[] | null,
+};
+
+export type ClipPopupHandOverInputDto_Serialize = {
+	expectedSessionId: string,
+	targetFolderId: string | null,
+	targetFolderName: string,
+	passcode: string | null,
+	stayInShared: boolean,
+	title: string | null,
+	itemCount: number | null,
+	sizeBytes: number | null,
+	grantIds: string[] | null,
+};
+
 export type ClipPopupItemDto = {
 	kind: ClipboardLinkKindDto,
 	grantId: string,
@@ -607,12 +643,34 @@ export type ClipPopupPayloadDto_Serialize = {
 };
 
 /**
+ *  LC-124 R6: handed from popup to workspace through `clip_popup_take_save_orders`.
+ *  Deliberately without `Debug` so neither passcodes nor grant tokens are logged.
+ */
+export type ClipPopupSaveOrderDto = ClipPopupSaveOrderDto_Serialize | ClipPopupSaveOrderDto_Deserialize;
+
+/**
+ *  LC-124 R6: handed from popup to workspace through `clip_popup_take_save_orders`.
+ *  Deliberately without `Debug` so neither passcodes nor grant tokens are logged.
+ */
+export type ClipPopupSaveOrderDto_Deserialize = { kind: "links"; sessionId: string; items: ClipboardMagnetHitDto[]; targetFolderId?: string | null; targetFolderName: string } | { kind: "share"; sessionId: string; share: ClipPopupShareDto; title?: string | null; itemCount?: number | null; sizeBytes?: number | null; passcode?: string | null; targetFolderId?: string | null; targetFolderName: string; stayInShared: boolean };
+
+/**
+ *  LC-124 R6: handed from popup to workspace through `clip_popup_take_save_orders`.
+ *  Deliberately without `Debug` so neither passcodes nor grant tokens are logged.
+ */
+export type ClipPopupSaveOrderDto_Serialize = { kind: "links"; sessionId: string; items: ClipboardMagnetHitDto[]; targetFolderId: string | null; targetFolderName: string } | { kind: "share"; sessionId: string; share: ClipPopupShareDto; title: string | null; itemCount: number | null; sizeBytes: number | null; passcode: string | null; targetFolderId: string | null; targetFolderName: string; stayInShared: boolean };
+
+/**
  *  LC-115: safe share hit reference sent to a popup or the workspace. Neither
  *  the share code nor the passcode is included.
  */
 export type ClipPopupShareDto = {
 	grantId: string,
 	hasPasscode: boolean,
+};
+
+export type ClipPopupTakeOrdersInputDto = {
+	expectedSessionId: string,
 };
 
 export type ClipShareOpenDto = ClipShareOpenDto_Serialize | ClipShareOpenDto_Deserialize;
@@ -3855,6 +3913,14 @@ export type RevealResultDto = {
 };
 
 export type RevealStatusDto = "revealed" | "missing_or_replaced";
+
+export type SaveAnnounceInputDto = {
+	topic: SaveAnnounceTopicDto,
+	done: number,
+	failed: number,
+};
+
+export type SaveAnnounceTopicDto = "share_save" | "cloud_add";
 
 export type ScrapeSourceKind = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot" | 
 /**  SRC-M1: the site of the maker of the label KV. */

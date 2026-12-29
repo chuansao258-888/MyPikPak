@@ -630,8 +630,8 @@ fn cld_pop_popup_capability_denies_workspace_commands() {
     });
 }
 
-/// R-CLD0/R-CLD4: a grant issued to the popup label is spendable by that popup
-/// through `cloud_create_tasks`, and not by the workspace.
+/// LC-124 R6: a popup may no longer call `cloud_create_tasks`; it hands its
+/// grants over to `workspace`, which receives reissued grants in FIFO order.
 #[test]
 fn cld_pop_popup_grant_create_succeeds() {
     scenario(async {
@@ -640,6 +640,7 @@ fn cld_pop_popup_grant_create_succeeds() {
             app_in(sandbox.path(), Some(CloudScenario::Normal), None);
         let workspace = window(&app, "workspace");
         let popup = window(&app, "clip-popup-0");
+        let login = window(&app, "login");
         let sid = session(&workspace).await;
         let state = app.state::<mypikpak_desktop::wiring::AppState>();
         let ed2k = "ed2k://|file|ABW-118.mp4|1073741824|0123456789ABCDEF0123456789ABCDEF|/";
@@ -649,18 +650,50 @@ fn cld_pop_popup_grant_create_succeeds() {
             .unwrap();
         let grant = payload["items"][0]["grantId"].as_str().unwrap().to_owned();
 
-        let created = invoke(
-            &popup,
+        // Popup cannot call cloud_create_tasks directly.
+        acl_denied(
             "cloud_create_tasks",
-            json!({"input": {"expectedSessionId": sid, "requestId": "req-popup-0",
-            "targetFolderId": null, "lines": [
-                {"index": 0, "kind": "url", "grantId": grant, "operationId": "op-popup-0"}
-            ]}}),
-        )
-        .await;
-        assert!(created.is_ok(), "popup create: {created:?}");
-        assert_eq!(cloud.counters().0, 1);
+            invoke(
+                &popup,
+                "cloud_create_tasks",
+                json!({"input": {"expectedSessionId": sid, "requestId": "req-popup-0",
+                "targetFolderId": null, "lines": [
+                    {"index": 0, "kind": "url", "grantId": grant, "operationId": "op-popup-0"}
+                ]}}),
+            )
+            .await
+            .unwrap_err(),
+        );
 
+        // Workspace and login cannot call clip_popup_hand_over; popup cannot take orders.
+        for wrong in [&workspace, &login] {
+            acl_denied(
+                "clip_popup_hand_over",
+                invoke(
+                    wrong,
+                    "clip_popup_hand_over",
+                    json!({"input": {
+                        "expectedSessionId": sid,
+                        "targetFolderId": null,
+                        "targetFolderName": "全部文件"
+                    }}),
+                )
+                .await
+                .unwrap_err(),
+            );
+        }
+        acl_denied(
+            "clip_popup_take_save_orders",
+            invoke(
+                &popup,
+                "clip_popup_take_save_orders",
+                json!({"input": {"expectedSessionId": sid}}),
+            )
+            .await
+            .unwrap_err(),
+        );
+
+        // Workspace cannot spend the popup-bound grant directly.
         let cross = invoke(
             &workspace,
             "cloud_create_tasks",
@@ -672,6 +705,57 @@ fn cld_pop_popup_grant_create_succeeds() {
         .await
         .unwrap_err();
         assert_eq!(cross["code"], "invalid_input");
+
+        // Hand over reissues the grant for workspace and queues it in order.
+        let handed = invoke(
+            &popup,
+            "clip_popup_hand_over",
+            json!({"input": {
+                "expectedSessionId": sid,
+                "targetFolderId": null,
+                "targetFolderName": "全部文件"
+            }}),
+        )
+        .await;
+        assert!(handed.is_ok(), "hand_over: {handed:?}");
+        let orders = invoke(
+            &workspace,
+            "clip_popup_take_save_orders",
+            json!({"input": {"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        let orders = orders.as_array().unwrap();
+        assert_eq!(orders.len(), 1);
+        assert_eq!(orders[0]["kind"], "links");
+        let ws_grant = orders[0]["items"][0]["grantId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_ne!(ws_grant, grant);
+
+        // Second take returns empty (never twice).
+        let empty = invoke(
+            &workspace,
+            "clip_popup_take_save_orders",
+            json!({"input": {"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(empty.as_array().unwrap().len(), 0);
+
+        // Workspace creates the task using the reissued grant.
+        let created = invoke(
+            &workspace,
+            "cloud_create_tasks",
+            json!({"input": {"expectedSessionId": sid, "requestId": "req-ws-1",
+            "targetFolderId": null, "lines": [
+                {"index": 0, "kind": "url", "grantId": ws_grant, "operationId": "op-ws-1"}
+            ]}}),
+        )
+        .await;
+        assert!(created.is_ok(), "ws create: {created:?}");
+        assert_eq!(cloud.counters().0, 1);
     });
 }
 

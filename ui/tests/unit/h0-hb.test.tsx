@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClipboardMagnetHit } from "../../src/domain/clipboard";
 import type { CloudAdmissionItem } from "../../src/domain/cloud";
@@ -182,28 +182,9 @@ describe("L13 collection header labels", () => {
   });
 });
 
-describe("L06/L07/L25/L26 clipboard popup", () => {
+describe("L06/L07/L25/L26 clipboard popup (LC-124 R6)", () => {
   const TARGET = { id: null, name: "根目录" };
   const targetProps = { target: TARGET, onTargetChange: vi.fn() };
-
-  it("h0_l06_submitting_can_cancel_and_stale_result_is_ignored", async () => {
-    let settle: (value: CloudAdmissionItem[]) => void = () => {};
-    const createTasks = vi.fn(() => new Promise<CloudAdmissionItem[]>((resolve) => { settle = resolve; }));
-    const onClose = vi.fn();
-    render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1"
-      {...targetProps} port={{ createTasks }} onClose={onClose} closeDelayMs={60_000} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-    expect(await screen.findAllByText("正在添加…")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-
-    // The hung request resolves after the cancel: the window must not repaint.
-    await act(async () => { settle([admission()]); });
-    expect(screen.queryByText("已确认")).toBeNull();
-    expect(screen.queryByText("已添加到云下载")).toBeNull();
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
 
   it("h0_l06_escape_closes_the_popup", async () => {
     const onClose = vi.fn();
@@ -211,25 +192,6 @@ describe("L06/L07/L25/L26 clipboard popup", () => {
       {...targetProps} port={{ createTasks: vi.fn(async () => [admission()]) }} onClose={onClose} />);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("h0_l07_success_names_the_result_and_offers_an_exit", async () => {
-    const onClose = vi.fn();
-    const onOpenMain = vi.fn();
-    render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1" onOpenMain={onOpenMain}
-      {...targetProps} port={{ createTasks: vi.fn(async () => [admission()]) }} onClose={onClose} closeDelayMs={1_200} />);
-    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-
-    // The card headline reports the add, not the detection.
-    expect(await screen.findByText("已添加到云下载")).toBeTruthy();
-    expect(screen.queryByText("发现磁力链接")).toBeNull();
-    expect(screen.getByRole("button", { name: /^关闭（\d+）$/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "在主窗口查看" })).toBeTruthy();
-    const close = screen.getByRole("button", { name: /^关闭（\d+）$/ });
-    fireEvent.click(close);
-    expect(onClose).toHaveBeenCalledTimes(1);
-    // The visible countdown still auto-closes.
-    await waitFor(() => expect(onClose.mock.calls.length).toBeGreaterThanOrEqual(1));
   });
 
   it("h0_l25_summary_has_index_column_and_per_row_remove", async () => {
@@ -247,22 +209,73 @@ describe("L06/L07/L25/L26 clipboard popup", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("h0_l26_one_size_format_and_backend_reason", async () => {
-    render(<ClipPopupView payload={popupPayload([{ ...HIT, kind: "ed2k", displayName: "ABW-118.mp4 · 13.8 GB" }])} sessionId="s1"
-      {...targetProps} port={{ createTasks: vi.fn(async () => [admission({ fileSize: 14_799_165_823 })]) }}
-      onClose={vi.fn()} closeDelayMs={60_000} />);
+  it("h0_l26_refused_hand_over_stays_open_with_retry", async () => {
+    const onHandOver = vi.fn().mockRejectedValue(new Error("refused"));
+    const onClose = vi.fn();
+    render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1"
+      {...targetProps} port={{ createTasks: vi.fn() }} onHandOver={onHandOver} onClose={onClose} />);
+    const card = document.querySelector(".mp-clipboard-preview");
+    expect(card).toHaveAttribute("data-phase", "confirm");
+    expect(screen.getByText("云下载位置")).toBeVisible();
+    expect(screen.getByText("根目录")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-    // The same file prints with the same precision in both states (13.8 GB).
-    expect(await screen.findByText("13.8 GB")).toBeTruthy();
-    expect(screen.queryByText("13.78 GB")).toBeNull();
+    expect(await screen.findByText("没能交给主窗口，请重试")).toBeTruthy();
+    expect(card).toHaveAttribute("data-phase", "result");
+    expect(document.querySelector(".mp-clipboard-preview-status")).toHaveAttribute("data-failed", "true");
+    expect(screen.getByRole("button", { name: "重试" })).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("h0_l26_failure_banner_carries_the_backend_reason", async () => {
-    render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1"
-      {...targetProps} port={{ createTasks: vi.fn(async () => [admission({ outcome: "failed", errorCode: "drive_space_full" })]) }}
-      onClose={vi.fn()} closeDelayMs={60_000} />);
-    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-    expect(await screen.findByText("云盘空间不足")).toBeTruthy();
-    expect(screen.getByText("添加失败", { selector: ".mp-clipboard-link-title" })).toBeTruthy();
+  it("h0_l26_summary_refused_hand_over_keeps_rows_and_shows_retry", async () => {
+    const items = Array.from({ length: 2 }, (_, index) => ({
+      ...HIT,
+      grantId: `grant-s-${index}`,
+      displayName: `批量链接 ${index + 1}`,
+    }));
+    const onHandOver = vi.fn().mockRejectedValue(new Error("refused"));
+    const onClose = vi.fn();
+    render(<ClipPopupView payload={popupPayload(items, true)} sessionId="s1"
+      {...targetProps} port={{ createTasks: vi.fn() }} onHandOver={onHandOver} onClose={onClose} />);
+    expect(screen.getByRole("button", { name: "全部添加" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "全部添加" }));
+    expect(await screen.findByText("没能交给主窗口，请重试")).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByText("批量链接 1")).toBeVisible();
+    expect(screen.getByText("批量链接 2")).toBeVisible();
+    expect(screen.getByRole("button", { name: "重试" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "忽略" })).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("h0_l26_share_popup_refused_hand_over_keeps_card_open", async () => {
+    const sharePort = {
+      openShare: vi.fn().mockResolvedValue({
+        status: "ok" as const,
+        title: "测试分享",
+        itemCount: 3,
+        sizeBytes: 1024,
+      }),
+      saveShare: vi.fn(),
+      viewShare: vi.fn(),
+    };
+    const onHandOver = vi.fn().mockRejectedValue(new Error("refused"));
+    const onClose = vi.fn();
+    render(
+      <ClipPopupView
+        payload={{ sessionId: "s1", summary: false, items: [], share: { grantId: "gs-1", hasPasscode: false } }}
+        sessionId="s1"
+        {...targetProps}
+        port={{ createTasks: vi.fn() }}
+        sharePort={sharePort}
+        onHandOver={onHandOver}
+        onClose={onClose}
+      />,
+    );
+    expect(await screen.findByText("测试分享")).toBeVisible();
+    expect(screen.getByText(/3 个文件/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "转存到网盘" }));
+    expect(await screen.findByText("没能交给主窗口，请重试")).toBeVisible();
+    expect(screen.getByRole("button", { name: "转存到网盘" })).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

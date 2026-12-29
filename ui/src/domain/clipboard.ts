@@ -141,6 +141,41 @@ export function parseSharePaste(
   return { code, passcode: extractPasscodeFromText(text, passcodeLabels) };
 }
 
+/** LC-124 R6: save order handed from a popup window to the workspace. */
+export type ClipPopupSaveOrder =
+  | {
+      kind: "links";
+      sessionId: string;
+      items: ClipboardMagnetHit[];
+      targetFolderId: string | null;
+      targetFolderName: string;
+    }
+  | {
+      kind: "share";
+      sessionId: string;
+      share: ClipPopupShare;
+      title: string | null;
+      itemCount: number | null;
+      sizeBytes: number | null;
+      passcode: string | null;
+      targetFolderId: string | null;
+      targetFolderName: string;
+      stayInShared: boolean;
+    };
+
+/** LC-124 R6: input of `clip_popup_hand_over`. */
+export interface ClipPopupHandOverInput {
+  expectedSessionId: string;
+  targetFolderId: string | null;
+  targetFolderName: string;
+  passcode?: string | null;
+  stayInShared?: boolean;
+  title?: string | null;
+  itemCount?: number | null;
+  sizeBytes?: number | null;
+  grantIds?: string[] | null;
+}
+
 /** Dedupe key for a focus-read share hit grant. */
 export function shareHitKey(hit: ClipPopupShare): string {
   return hit.grantId;

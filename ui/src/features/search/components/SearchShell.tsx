@@ -54,7 +54,7 @@ interface SearchShellProps {
     token: number;
     onBack: () => void;
   }) => ReactNode;
-  onExternalShareChange?: (open: boolean) => void;
+  onExternalShareChange?: (open: boolean, code?: string | null) => void;
   children?: ReactNode;
 }
 
@@ -112,9 +112,10 @@ export function SearchShell({
   }, [onRegisterSidebarSearchClear, workspace.clearSearchForSidebarNavigation]);
 
   const hasExternalShare = workspace.externalShare !== null;
+  const externalShareCode = workspace.externalShare?.code ?? null;
   useEffect(() => {
-    onExternalShareChange?.(hasExternalShare);
-  }, [hasExternalShare, onExternalShareChange]);
+    onExternalShareChange?.(hasExternalShare, externalShareCode);
+  }, [hasExternalShare, externalShareCode, onExternalShareChange]);
 
   // SHR-UI-R2 & LC-115: open ExternalSharePage from a share detail URL or a
   // popup handover (`{ code, passcode }`).

@@ -373,6 +373,8 @@ pub enum NotificationTopic {
     Cloud,
     LibraryWrite,
     LibrarySubtitle,
+    ShareSave,
+    CloudAdd,
 }
 
 /// What one system notification says: numbers only, never a name or a path.

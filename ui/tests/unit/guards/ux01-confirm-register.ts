@@ -16,10 +16,10 @@ export interface Ux01ConfirmEntry {
   element: Ux01ConfirmElement;
   index: number;
   kind: Ux01ConfirmKind;
+  owner?: string;
   reason?: string;
   test?: string;
   testFile?: string;
-  owner?: string;
   rule?: Ux01RepairRule;
 }
 
@@ -105,43 +105,35 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     element: "data-dialog-confirm",
     index: 1,
     kind: "local",
-    reason: "Added phase button only opens the cloud tasks page.",
+    reason: "Reconcile hands the check to the owner without starting a new save or waiting in the dialog.",
   },
   {
     file: "features/clipboard/components/ClipboardMagnetDialog.tsx",
     component: "ClipboardMagnetDialog",
     element: "data-dialog-confirm",
     index: 2,
-    kind: "to-repair",
-    rule: "LC-124",
-    reason: "Retry button waits for cloud task creation in the card.",
+    kind: "steps-aside",
+    owner: "useRunningSaves",
+    test: "lc124_magnet_retry_steps_aside",
+    testFile: "tests/unit/use-running-saves.test.tsx",
   },
   {
     file: "features/clipboard/components/ClipboardMagnetDialog.tsx",
     component: "ClipboardMagnetDialog",
     element: "data-dialog-confirm",
     index: 3,
-    kind: "to-repair",
-    rule: "LC-124",
-    reason: "Submitting phase keeps the card open with a pending confirm button.",
-  },
-  {
-    file: "features/clipboard/components/ClipboardMagnetDialog.tsx",
-    component: "ClipboardMagnetDialog",
-    element: "data-dialog-confirm",
-    index: 4,
-    kind: "to-repair",
-    rule: "LC-124",
-    reason: "Confirm button waits for cloud task creation before closing.",
+    kind: "steps-aside",
+    owner: "useRunningSaves",
+    test: "lc124_magnet_add_steps_aside",
+    testFile: "tests/unit/use-running-saves.test.tsx",
   },
   {
     file: "features/clipboard/components/ClipboardShareCard.tsx",
     component: "ClipboardShareCard",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-124",
-    reason: "Retry after open failure waits in the share card.",
+    kind: "local",
+    reason: "Re-reads the share metadata in place after an open failure; starts no save.",
   },
   {
     file: "features/clipboard/components/ClipboardShareCard.tsx",
@@ -149,33 +141,27 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     element: "data-dialog-confirm",
     index: 2,
     kind: "local",
-    reason: "Saved phase button only opens the landed folder.",
+    reason: "Partial, unknown or move-failed phase button only opens the folder.",
   },
   {
     file: "features/clipboard/components/ClipboardShareCard.tsx",
     component: "ClipboardShareCard",
     element: "data-dialog-confirm",
     index: 3,
-    kind: "local",
-    reason: "Partial/unknown phase button only opens the folder.",
+    kind: "steps-aside",
+    owner: "useRunningSaves",
+    test: "lc124_share_retry_steps_aside",
+    testFile: "tests/unit/use-running-saves.test.tsx",
   },
   {
     file: "features/clipboard/components/ClipboardShareCard.tsx",
     component: "ClipboardShareCard",
     element: "data-dialog-confirm",
     index: 4,
-    kind: "to-repair",
-    rule: "LC-124",
-    reason: "Retry after failed save waits in the share card.",
-  },
-  {
-    file: "features/clipboard/components/ClipboardShareCard.tsx",
-    component: "ClipboardShareCard",
-    element: "data-dialog-confirm",
-    index: 5,
-    kind: "to-repair",
-    rule: "LC-124",
-    reason: "Save button waits for share save before closing the card.",
+    kind: "steps-aside",
+    owner: "useRunningSaves",
+    test: "lc124_share_save_steps_aside",
+    testFile: "tests/unit/use-running-saves.test.tsx",
   },
 
   // features/cloud-downloads/
@@ -193,18 +179,10 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     component: "CloudCreateDialog",
     element: "data-dialog-confirm",
     index: 1,
-    kind: "to-repair",
-    rule: "LC-124",
-    reason: "Enclosing Dialog keeps closeDisabled={busy} pending={busy} until LC-124 removes the waiting phase.",
-  },
-  {
-    file: "features/cloud-downloads/dialogs/CloudCreateDialog.tsx",
-    component: "CloudCreateDialog",
-    element: "data-dialog-confirm",
-    index: 2,
-    kind: "to-repair",
-    rule: "LC-124",
-    reason: "Submit button waits for cloud task creation before closing.",
+    kind: "steps-aside",
+    owner: "useRunningSaves",
+    test: "lc124_cloud_create_steps_aside",
+    testFile: "tests/unit/use-running-saves.test.tsx",
   },
 
   // features/collections/

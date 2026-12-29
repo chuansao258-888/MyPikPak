@@ -4,6 +4,8 @@ export {
   type ClipboardShareCardProps,
   type ClipboardShareCardDialogProps,
   type ClipShareCardPort,
+  type ClipShareCardInitialState,
+  type ClipShareSaveSubmit,
 } from "./components/ClipboardShareCard";
 export { ClipboardMagnetDialog, type ClipboardMagnetDialogProps } from "./components/ClipboardMagnetDialog";
 export {

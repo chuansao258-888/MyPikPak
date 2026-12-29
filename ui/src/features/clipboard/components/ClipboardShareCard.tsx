@@ -10,14 +10,12 @@ import {
 } from "../../../domain/clipboard";
 import type { CloudTarget } from "../../../domain/cloud";
 import { formatByteSize } from "../../../domain/format";
-import { newRequestId } from "../../../domain/id";
-import { parsePortError, portErrorCode, passcodeRefusal, shareUnavailableReason } from "../../../domain/portError";
+import { parsePortError, passcodeRefusal } from "../../../domain/portError";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { ClipboardCardCover } from "./ClipboardCardCover";
 import { ClipboardLinkText } from "./ClipboardLinkText";
 import { ClipboardTargetPicker } from "./ClipboardTargetPicker";
 import { ClipboardTargetRow } from "./ClipboardTargetRow";
-import { useAutoCloseCountdown } from "../hooks/useAutoCloseCountdown";
 
 const labels = zhCN.clipboard;
 
@@ -41,6 +39,32 @@ export interface ClipShareCardPort {
   }): Promise<void>;
 }
 
+export interface ClipShareCardInitialState {
+  phase: "passcode" | "failed" | "partial" | "unknown" | "move_failed" | "unavailable";
+  title?: string | null;
+  itemCount?: number | null;
+  sizeBytes?: number | null;
+  passcode?: string | null;
+  passcodeError?: string | null;
+  target?: CloudTarget;
+  stayInShared?: boolean;
+  failureReason?: string | null;
+  savedCount?: number;
+  failedCount?: number;
+  landedFolder?: { id: string | null; name: string } | null;
+  unavailableReason?: "expired" | "revoked" | "not_found" | null;
+}
+
+export interface ClipShareSaveSubmit {
+  grantId: string;
+  title: string | null;
+  itemCount: number | null;
+  sizeBytes: number | null;
+  passcode: string | null;
+  target: CloudTarget;
+  stayInShared: boolean;
+}
+
 export interface ClipboardShareCardProps {
   share: ClipPopupShare;
   sessionId: string;
@@ -52,13 +76,16 @@ export interface ClipboardShareCardProps {
   }) => Promise<{ items: PickerFolder[]; nextCursor: string | null }>;
   onClose: () => void;
   onOpenFolder: (folderId: string | null, folderName: string) => void;
+  /** LC-124 R1/R4/R6: hand the save order to the owner (workspace) or host (popup). */
+  onSave?: (input: ClipShareSaveSubmit) => void;
+  /** LC-124 R3: restore a failed/passcode/partial/unknown record without re-reading. */
+  initialState?: ClipShareCardInitialState;
+  /** LC-124 R6: error shown when a popup hand-over is refused. */
+  handOverError?: string | null;
   onViewFiles?: () => void;
   titleId?: string;
   draggable?: boolean;
   pickerVariant?: "sheet" | "dialog";
-  /** Popup auto-closes after saving with a countdown button. */
-  autoClose?: boolean;
-  closeDelayMs?: number;
 }
 
 type ShareCardPhase =
@@ -67,8 +94,7 @@ type ShareCardPhase =
   | "known"
   | "unavailable"
   | "open_failed"
-  | "saving"
-  | "saved"
+  | "move_failed"
   | "partial"
   | "unknown"
   | "failed";
@@ -93,15 +119,11 @@ function openFailureText(error: unknown): string {
   return resolveMessage(parsed.messageKey, labels.shareOpenFailedFallback);
 }
 
-function saveFailureText(code: string | null): string {
-  if (!code) return labels.shareSaveFailed;
-  return labels.shareSaveFailureReasons[code] ?? labels.shareSaveFailed;
-}
-
 /**
- * LC-115 R4: share-link card shared by the popup window and the in-page dialog.
- * Neither the share code nor the link is rendered anywhere (no text, tooltip,
- * or accessible label).
+ * LC-115 R4 / LC-124 R3/R4/R6: share-link card shared by the popup window and
+ * the in-page dialog. Neither the share code nor the link is rendered anywhere.
+ * Waiting and success phases are removed: pressing 「转存到网盘」 hands off to
+ * the app owner (or popup hand-over) and closes immediately.
  */
 // reuse-ignore: clipboard share card for popup and in-page dialog, unrelated to FolderPickerDialog
 export function ClipboardShareCard({
@@ -111,33 +133,37 @@ export function ClipboardShareCard({
   listFolders,
   onClose,
   onOpenFolder,
+  onSave,
+  initialState,
+  handOverError = null,
   onViewFiles,
   titleId,
   draggable = false,
   pickerVariant,
-  autoClose = false,
-  closeDelayMs = 4_000,
 }: ClipboardShareCardProps) {
-  const [phase, setPhase] = useState<ShareCardPhase>("reading");
-  const [shareTitle, setShareTitle] = useState<string | null>(null);
-  const [itemCount, setItemCount] = useState<number | null>(null);
-  const [sizeBytes, setSizeBytes] = useState<number | null>(null);
-  const [needsPasscode, setNeedsPasscode] = useState(false);
-  const [passcode, setPasscode] = useState("");
-  const [passcodeError, setPasscodeError] = useState<string | null>(null);
-  const [unavailableReason, setUnavailableReason] = useState<"expired" | "revoked" | "not_found" | null>(null);
-  const [failureReason, setFailureReason] = useState<string | null>(null);
+  const [phase, setPhase] = useState<ShareCardPhase>(initialState?.phase ?? "reading");
+  const [shareTitle, setShareTitle] = useState<string | null>(initialState?.title ?? null);
+  const [itemCount, setItemCount] = useState<number | null>(initialState?.itemCount ?? null);
+  const [sizeBytes, setSizeBytes] = useState<number | null>(initialState?.sizeBytes ?? null);
+  const [needsPasscode, setNeedsPasscode] = useState(initialState?.phase === "passcode");
+  const [passcode, setPasscode] = useState(initialState?.passcode ?? "");
+  const [passcodeError, setPasscodeError] = useState<string | null>(initialState?.passcodeError ?? null);
+  const [unavailableReason, setUnavailableReason] = useState<"expired" | "revoked" | "not_found" | null>(
+    initialState?.unavailableReason ?? null,
+  );
+  const [failureReason, setFailureReason] = useState<string | null>(initialState?.failureReason ?? null);
   const [viewError, setViewError] = useState<string | null>(null);
-  const [savedResult, setSavedResult] = useState<ClipShareSaveResult | null>(null);
-  const [target, setTarget] = useState<CloudTarget>({ id: null, name: PACK_FROM_SHARED_NAME });
-  const [stayInShared, setStayInShared] = useState(true);
+  const [target, setTarget] = useState<CloudTarget>(
+    initialState?.target ?? { id: null, name: PACK_FROM_SHARED_NAME },
+  );
+  const [stayInShared, setStayInShared] = useState(initialState?.stayInShared ?? true);
   const [choosingTarget, setChoosingTarget] = useState(false);
   const [viewBusy, setViewBusy] = useState(false);
 
   const mounted = useRef(true);
   const requestSeq = useRef(0);
-  const requestId = useRef<string | null>(null);
   const passcodeInputRef = useRef<HTMLInputElement>(null);
+  const hasKnownMeta = initialState !== undefined;
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -145,7 +171,6 @@ export function ClipboardShareCard({
 
   const loadShare = useCallback(() => {
     const seq = ++requestSeq.current;
-    requestId.current = null;
     setPhase("reading");
     setShareTitle(null);
     setItemCount(null);
@@ -156,7 +181,6 @@ export function ClipboardShareCard({
     setUnavailableReason(null);
     setFailureReason(null);
     setViewError(null);
-    setSavedResult(null);
     setViewBusy(false);
 
     void port
@@ -193,9 +217,12 @@ export function ClipboardShareCard({
       });
   }, [share.grantId, sessionId, port]);
 
+  // R3: skip re-reading when restored with known share metadata or attention state.
   useEffect(() => {
+    if (hasKnownMeta) return;
     loadShare();
-  }, [loadShare]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [share.grantId, sessionId]);
 
   useEffect(() => {
     if (phase === "passcode") {
@@ -208,81 +235,30 @@ export function ClipboardShareCard({
     onClose();
   }, [onClose]);
 
-  const shownCountdown = useAutoCloseCountdown(phase === "saved" && autoClose, closeDelayMs, dismiss);
-
   const trimmedPasscode = passcode.trim();
   const passcodeMissing = needsPasscode && trimmedPasscode.length === 0;
-  const saving = phase === "saving";
 
-  const handleSave = useCallback(async () => {
-    if (saving || viewBusy || passcodeMissing) return;
-    const seq = ++requestSeq.current;
-    requestId.current ??= newRequestId();
-    setPhase("saving");
+  const handleSave = useCallback(() => {
+    if (passcodeMissing || !onSave) return;
+    // Saving wins over a 「查看文件」 that still runs: its late answer is dropped.
+    requestSeq.current += 1;
+    setViewBusy(false);
     setPasscodeError(null);
     setFailureReason(null);
     setViewError(null);
-    try {
-      const result = await port.saveShare({
-        grantId: share.grantId,
-        passcode: needsPasscode ? trimmedPasscode : undefined,
-        targetFolderId: stayInShared ? null : target.id,
-        stayInShared,
-        requestId: requestId.current,
-        expectedSessionId: sessionId,
-      });
-      if (!mounted.current || seq !== requestSeq.current) return;
-      const failedCount = result.failedCount ?? 0;
-      const unknownCount = result.unknownCount ?? 0;
-      if (unknownCount > 0) {
-        setSavedResult(result);
-        setPhase("unknown");
-        return;
-      }
-      if (failedCount > 0 && result.savedCount === 0) {
-        requestId.current = null;
-        setSavedResult(null);
-        setFailureReason(saveFailureText(result.firstFailureCode ?? null));
-        setPhase("failed");
-        return;
-      }
-      if (failedCount > 0) {
-        setSavedResult(result);
-        setFailureReason(saveFailureText(result.firstFailureCode ?? null));
-        setPhase("partial");
-        return;
-      }
-      setSavedResult(result);
-      setPhase("saved");
-    } catch (error) {
-      if (!mounted.current || seq !== requestSeq.current) return;
-      const parsed = parsePortError(error, { code: "", messageKey: "" });
-      if (parsed.retry === "reconcile") {
-        setSavedResult(null);
-        setPhase("unknown");
-        return;
-      }
-      requestId.current = null;
-      const refusal = passcodeRefusal(error);
-      if (refusal) {
-        setNeedsPasscode(true);
-        setPasscodeError(refusal === "invalid" ? labels.sharePasscodeInvalid : labels.sharePasscodeRequired);
-        setPhase("passcode");
-        return;
-      }
-      const gone = shareUnavailableReason(error);
-      if (gone) {
-        setUnavailableReason(gone);
-        setPhase("unavailable");
-        return;
-      }
-      setFailureReason(saveFailureText(portErrorCode(error)));
-      setPhase("failed");
-    }
-  }, [saving, viewBusy, passcodeMissing, port, share.grantId, needsPasscode, trimmedPasscode, stayInShared, target.id, sessionId]);
+    onSave({
+      grantId: share.grantId,
+      title: shareTitle,
+      itemCount,
+      sizeBytes,
+      passcode: needsPasscode ? trimmedPasscode : (trimmedPasscode || null),
+      target,
+      stayInShared,
+    });
+  }, [passcodeMissing, onSave, share.grantId, shareTitle, itemCount, sizeBytes, needsPasscode, trimmedPasscode, target, stayInShared]);
 
   const handleViewFiles = useCallback(async () => {
-    if (saving || viewBusy || passcodeMissing) return;
+    if (viewBusy || passcodeMissing) return;
     const seq = ++requestSeq.current;
     setViewBusy(true);
     setPasscodeError(null);
@@ -329,7 +305,15 @@ export function ClipboardShareCard({
         setViewBusy(false);
       }
     }
-  }, [saving, viewBusy, passcodeMissing, needsPasscode, port, share.grantId, trimmedPasscode, sessionId, onViewFiles]);
+  }, [viewBusy, passcodeMissing, needsPasscode, port, share.grantId, trimmedPasscode, sessionId, onViewFiles]);
+
+  const handleRetry = useCallback(() => {
+    if (viewError) {
+      void handleViewFiles();
+    } else {
+      handleSave();
+    }
+  }, [viewError, handleViewFiles, handleSave]);
 
   const coverName = shareTitle || labels.shareDefaultName;
   const coverMeta =
@@ -339,9 +323,11 @@ export function ClipboardShareCard({
         ? formatShareMeta(itemCount, sizeBytes)
         : "";
 
-  const landedName = savedResult?.landedFolder?.name ?? target.name;
-  const landedId = savedResult?.landedFolder ? savedResult.landedFolder.id : target.id;
-  const unknownFolderId = savedResult?.landedFolder?.id ?? null;
+  const landedName = initialState?.landedFolder?.name ?? target.name;
+  const landedId = initialState?.landedFolder ? initialState.landedFolder.id : target.id;
+  const unknownFolderId = initialState?.landedFolder?.id ?? null;
+  const effectiveError = handOverError ?? viewError ?? failureReason;
+
   const titleText =
     phase === "unavailable"
       ? labels.shareUnavailableTitle
@@ -352,43 +338,43 @@ export function ClipboardShareCard({
           : phase === "unknown"
             ? labels.shareUnknownTitle
             : phase === "partial"
-              ? labels.sharePartialSaved(savedResult?.savedCount ?? 0, savedResult?.failedCount ?? 0)
-              : phase === "saved"
-                ? savedResult?.moveFailed
-                  ? labels.shareMoveFailed(landedName, target.name)
-                  : labels.shareSavedAt(landedName)
+              ? labels.sharePartialSaved(initialState?.savedCount ?? 0, initialState?.failedCount ?? 0)
+              : phase === "move_failed"
+                ? labels.shareMoveFailed(landedName, target.name)
                 : labels.shareTitle;
   const subtitleText =
     phase === "unavailable" && unavailableReason
       ? unavailableReasonText(unavailableReason)
       : phase === "open_failed"
-        ? failureReason ?? labels.shareOpenFailedFallback
-        : viewError
-          ? viewError
-          : phase === "failed" || phase === "partial"
-            ? failureReason ?? labels.shareSaveFailed
-            : phase === "unknown"
-              ? labels.shareUnknownHint(PACK_FROM_SHARED_NAME)
-              : null;
+        ? effectiveError ?? labels.shareOpenFailedFallback
+        : handOverError
+          ? handOverError
+          : viewError
+            ? viewError
+            : phase === "failed" || phase === "partial"
+              ? effectiveError ?? labels.shareSaveFailed
+              : phase === "unknown"
+                ? labels.shareUnknownHint(PACK_FROM_SHARED_NAME)
+                : null;
   const subtitleTone =
     phase === "unavailable"
     || phase === "open_failed"
     || phase === "failed"
     || phase === "partial"
     || viewError !== null
+    || handOverError !== null
       ? "error"
       : "default";
   const showFolderRow =
-    phase === "reading" || phase === "passcode" || phase === "known" || phase === "saving" || phase === "failed";
+    phase === "reading" || phase === "passcode" || phase === "known" || phase === "failed";
 
   return (
     <>
       <div className="mp-clipboard-link-card" data-state={phase}>
         <ClipboardCardCover
-          phase={phase === "saved" || phase === "partial" || phase === "unknown" ? "result" : phase === "saving" ? "submitting" : "confirm"}
+          phase={phase === "partial" || phase === "unknown" || phase === "move_failed" ? "result" : "confirm"}
           draggable={draggable}
-          busyLabel={saving ? labels.shareSaving : null}
-          onClose={saving ? undefined : dismiss}
+          onClose={dismiss}
           closeLabel={zhCN.common.close}
           veil={
             <>
@@ -408,8 +394,9 @@ export function ClipboardShareCard({
             || phase === "failed"
             || phase === "partial"
             || phase === "unknown"
-            || phase === "saved"
+            || phase === "move_failed"
             || viewError !== null
+            || handOverError !== null
           }
         />
       </div>
@@ -426,7 +413,7 @@ export function ClipboardShareCard({
               setPasscode(value);
               if (passcodeError) setPasscodeError(null);
             }}
-            onEnter={() => { void handleSave(); }}
+            onEnter={() => { handleSave(); }}
           />
         </div>
       ) : null}
@@ -450,21 +437,7 @@ export function ClipboardShareCard({
               {zhCN.common.close}
             </Button>
           </>
-        ) : phase === "saved" ? (
-          <>
-            <Button
-              data-dialog-confirm
-              variant="primary"
-              className="mp-clipboard-share-open-folder"
-              onClick={() => onOpenFolder(landedId, landedName)}
-            >
-              {labels.shareOpenFolder}
-            </Button>
-            <Button variant="ghost" className="mp-clip-popup-close" onClick={dismiss}>
-              {autoClose ? labels.popupCloseCountdown(shownCountdown) : zhCN.common.close}
-            </Button>
-          </>
-        ) : phase === "partial" || phase === "unknown" ? (
+        ) : phase === "partial" || phase === "unknown" || phase === "move_failed" ? (
           <>
             <Button
               data-dialog-confirm
@@ -487,14 +460,7 @@ export function ClipboardShareCard({
               data-dialog-confirm
               variant="primary"
               className="mp-clipboard-share-retry"
-              pending={saving || viewBusy}
-              onClick={() => {
-                if (viewError) {
-                  void handleViewFiles();
-                } else {
-                  void handleSave();
-                }
-              }}
+              onClick={handleRetry}
             >
               {labels.popupRetry}
             </Button>
@@ -502,7 +468,7 @@ export function ClipboardShareCard({
               variant="secondary"
               className="mp-clipboard-share-view"
               pending={viewBusy}
-              disabled={saving || viewBusy}
+              disabled={viewBusy}
               onClick={() => { void handleViewFiles(); }}
             >
               {labels.shareViewFiles}
@@ -514,9 +480,8 @@ export function ClipboardShareCard({
               data-dialog-confirm
               variant="primary"
               className="mp-clipboard-share-save"
-              pending={saving}
-              disabled={saving || viewBusy || passcodeMissing || phase === "reading"}
-              onClick={() => { void handleSave(); }}
+              disabled={passcodeMissing || phase === "reading"}
+              onClick={handleSave}
             >
               {labels.shareSaveAction}
             </Button>
@@ -524,7 +489,7 @@ export function ClipboardShareCard({
               variant="secondary"
               className="mp-clipboard-share-view"
               pending={viewBusy}
-              disabled={saving || viewBusy || passcodeMissing || phase === "reading"}
+              disabled={viewBusy || passcodeMissing || phase === "reading"}
               onClick={() => { void handleViewFiles(); }}
             >
               {labels.shareViewFiles}
@@ -538,7 +503,7 @@ export function ClipboardShareCard({
           target={target}
           label={labels.shareTargetFolder}
           variant="plain"
-          canChoose={Boolean(listFolders) && !saving && !viewBusy}
+          canChoose={Boolean(listFolders) && !viewBusy}
           onChoose={() => setChoosingTarget(true)}
         />
       ) : null}

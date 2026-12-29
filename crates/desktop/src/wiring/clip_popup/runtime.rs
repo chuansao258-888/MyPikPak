@@ -158,6 +158,30 @@ pub trait ClipboardPopupHost: Send + Sync {
     fn close_popup(&self, label: &str);
 }
 
+/// LC-124 R6: a save order handed from a popup window to the workspace. Kept
+/// in memory only (FIFO) until the workspace drains it; deliberately without
+/// `Debug` so neither passcodes nor grants are formatted into logs.
+#[derive(Clone)]
+pub enum ClipPopupSaveOrder {
+    Links {
+        session_id: String,
+        hits: Vec<ClipboardMagnetHit>,
+        target_folder_id: Option<String>,
+        target_folder_name: String,
+    },
+    Share {
+        session_id: String,
+        share: ClipPopupShare,
+        title: Option<String>,
+        item_count: Option<u32>,
+        size_bytes: Option<u64>,
+        passcode: Option<String>,
+        target_folder_id: Option<String>,
+        target_folder_name: String,
+        stay_in_shared: bool,
+    },
+}
+
 /// Process-wide popup state: the single 12 h de-dupe, the label sequence, the
 /// payloads each popup reads, the share grants, and the injected host.
 #[derive(Default)]
@@ -169,6 +193,8 @@ pub struct ClipPopupRuntime {
     /// Per-link popup labels in open order (oldest first), capped at
     /// `MAX_POPUP_LINKS`; `remove_payload` frees a closed window's slot.
     open_links: Mutex<VecDeque<String>>,
+    /// LC-124 R6: save orders queued for the workspace until it listens and takes them.
+    pending_save_orders: Mutex<VecDeque<ClipPopupSaveOrder>>,
     /// LC-115 R3: sequence number written by this instance (0 = none).
     own_sequence: AtomicU32,
     host: Mutex<Option<Arc<dyn ClipboardPopupHost>>>,
@@ -238,5 +264,29 @@ impl ClipPopupRuntime {
     /// closes its window.
     pub fn evict_oldest_link(&self) -> Option<String> {
         lock(&self.open_links).pop_front()
+    }
+
+    pub fn push_save_order(&self, order: ClipPopupSaveOrder) -> Result<(), DomainError> {
+        let mut pending = lock(&self.pending_save_orders);
+        if pending.len() >= crate::limits::MAX_PENDING_SAVE_ORDERS {
+            return Err(DomainError::RateLimited);
+        }
+        pending.push_back(order);
+        Ok(())
+    }
+
+    pub fn take_save_orders(&self, session_id: &str) -> Vec<ClipPopupSaveOrder> {
+        let mut pending = lock(&self.pending_save_orders);
+        let mut taken = Vec::new();
+        while let Some(order) = pending.pop_front() {
+            let order_session = match &order {
+                ClipPopupSaveOrder::Links { session_id, .. }
+                | ClipPopupSaveOrder::Share { session_id, .. } => session_id.as_str(),
+            };
+            if order_session == session_id {
+                taken.push(order);
+            }
+        }
+        taken
     }
 }

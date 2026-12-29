@@ -543,7 +543,8 @@ fn lc115_a_right_password_is_kept_for_the_save() {
         let sid = drive_session(&workspace).await;
         let sid_str = sid.as_str().unwrap().to_owned();
         let state = app.state::<AppState>();
-        let share = state.issue_clip_share("clip-popup-1", &sid_str, "DEMO-password".into(), None);
+        let share =
+            state.seed_clip_share_popup("clip-popup-1", &sid_str, "DEMO-password".into(), None);
         assert!(!share.has_passcode);
 
         // No passcode yet -> passcode_required.
@@ -569,12 +570,53 @@ fn lc115_a_right_password_is_kept_for_the_save() {
         assert_eq!(opened["status"], "ok");
         assert!(opened["itemCount"].as_u64().unwrap() > 0);
 
-        // Save omits the passcode and reuses the remembered one.
-        let saved = call(
+        // LC-124 R6: clip_share_save is workspace-only; popup hands over its grant.
+        acl_denied(
+            "clip_share_save",
+            call(
+                &popup,
+                &sid,
+                "clip_share_save",
+                json!({"grantId": share.grant_id, "targetFolderId": null, "requestId": "clip-save-popup"}),
+            )
+            .await
+            .unwrap_err(),
+        );
+
+        let hand_over = invoke(
             &popup,
+            "clip_popup_hand_over",
+            json!({"input": {
+                "expectedSessionId": sid,
+                "targetFolderId": null,
+                "targetFolderName": "Pack From Shared",
+                "stayInShared": true,
+                "title": "Test",
+                "itemCount": 1
+            }}),
+        )
+        .await;
+        assert!(hand_over.is_ok(), "hand_over: {hand_over:?}");
+        let orders = invoke(
+            &workspace,
+            "clip_popup_take_save_orders",
+            json!({"input": {"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        let orders = orders.as_array().unwrap();
+        assert_eq!(orders.len(), 1);
+        assert_eq!(orders[0]["kind"], "share");
+        let ws_grant = orders[0]["share"]["grantId"].as_str().unwrap().to_owned();
+        assert_ne!(ws_grant, share.grant_id);
+        assert_eq!(orders[0]["share"]["hasPasscode"], true);
+
+        // Save from workspace omits the passcode and reuses the remembered one.
+        let saved = call(
+            &workspace,
             &sid,
             "clip_share_save",
-            json!({"grantId": share.grant_id, "targetFolderId": null, "requestId": "clip-save-1"}),
+            json!({"grantId": ws_grant, "targetFolderId": null, "requestId": "clip-save-1"}),
         )
         .await
         .unwrap();
@@ -610,13 +652,21 @@ fn lc115_only_the_owner_window_may_use_the_grant() {
         );
 
         // Another popup and workspace cannot use the owner popup's grant.
+        // LC-124 R6: clip_share_save is also denied to popups by ACL.
+        acl_denied(
+            "clip_share_save",
+            call(
+                &other,
+                &sid,
+                "clip_share_save",
+                json!({"grantId": share.grant_id, "targetFolderId": null, "requestId": "r"}),
+            )
+            .await
+            .unwrap_err(),
+        );
         for foreign in [&other, &workspace] {
             for (cmd, body) in [
                 ("clip_share_open", json!({"grantId": share.grant_id})),
-                (
-                    "clip_share_save",
-                    json!({"grantId": share.grant_id, "targetFolderId": null, "requestId": "r"}),
-                ),
                 ("clip_share_view", json!({"grantId": share.grant_id})),
             ] {
                 let err = call(foreign, &sid, cmd, body).await.unwrap_err();
@@ -628,6 +678,15 @@ fn lc115_only_the_owner_window_may_use_the_grant() {
                 );
             }
         }
+        let cross_save = call(
+            &workspace,
+            &sid,
+            "clip_share_save",
+            json!({"grantId": share.grant_id, "targetFolderId": null, "requestId": "r"}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(cross_save["code"], "invalid_input");
 
         // The owner popup succeeds.
         let opened = call(

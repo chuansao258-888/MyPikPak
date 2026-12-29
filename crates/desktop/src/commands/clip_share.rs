@@ -159,7 +159,7 @@ pub async fn clip_share_save<R: Runtime>(
     state: State<'_, AppState>,
     input: ClipShareSaveInputDto,
 ) -> Result<ShareSavedDto, IpcError> {
-    require_scope(&window, WindowScope::WorkspaceOrClipPopup)?;
+    require_scope(&window, WindowScope::Workspace)?;
     timed_command(&state, SHARE_SAVE_OPERATION, |error| error, async {
         let map_resolve =
             |error| IpcError::share(error, SHARE_RESOLVE_OPERATION, "share.resolve_failed");

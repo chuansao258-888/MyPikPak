@@ -33,7 +33,7 @@ import {
   type UploadDraft,
   type UploadRecord,
 } from "./uploadRecords";
-import { useStepAsideNotice, type StepAsideWithdraw } from "./useStepAsideNotice";
+import { useStepAsideNotice, type StepAsidePublish, type StepAsideWithdraw } from "./useStepAsideNotice";
 
 export type UploadFeedbackPublish = (
   message: string,
@@ -56,6 +56,7 @@ interface UseUploadFlowOptions {
   currentFilesFolderId: string | null;
   announceApp: (text: string) => void;
   publishFeedback?: UploadFeedbackPublish;
+  publishWhenFree?: StepAsidePublish;
   withdrawFeedback?: StepAsideWithdraw;
   openSegment: OpenSegment;
   showSegment: TransferSegmentControl["showSegment"];
@@ -75,6 +76,7 @@ export function useUploadFlow({
   currentFilesFolderId,
   announceApp,
   publishFeedback,
+  publishWhenFree,
   withdrawFeedback,
   openSegment,
   showSegment,
@@ -105,6 +107,7 @@ export function useUploadFlow({
     publishFeedback: publishFeedback
       ? (message, icon, action) => publishFeedback(message, icon, action)
       : undefined,
+    publishWhenFree,
     withdrawFeedback,
   });
   const publishFeedbackRef = useRef(publishFeedback);

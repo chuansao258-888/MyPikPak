@@ -12,6 +12,8 @@ pub const MAX_CLIPBOARD_TEXT_CHARS: usize = 4096;
 pub const CLIPBOARD_MARSHAL_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long clipboard listener startup waits for the listener thread id.
 pub const CLIPBOARD_READY_TIMEOUT: Duration = Duration::from_secs(2);
+/// Upper bound on queued popup save orders waiting for the workspace to drain them.
+pub const MAX_PENDING_SAVE_ORDERS: usize = 32;
 
 // Diagnostics
 

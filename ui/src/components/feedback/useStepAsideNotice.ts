@@ -25,6 +25,8 @@ export interface StepAsideAttentionInput {
 
 export interface UseStepAsideNoticeOptions {
   publishFeedback?: StepAsidePublish;
+  /** Late successes wait here until a notice with 「撤销」 is gone. */
+  publishWhenFree?: StepAsidePublish;
   withdrawFeedback?: StepAsideWithdraw;
   sessionId?: string;
 }
@@ -45,6 +47,7 @@ export interface StepAsideNotice {
  */
 export function useStepAsideNotice({
   publishFeedback,
+  publishWhenFree,
   withdrawFeedback,
   sessionId,
 }: UseStepAsideNoticeOptions = {}): StepAsideNotice {
@@ -56,6 +59,8 @@ export function useStepAsideNotice({
   activeSessionRefHolder.current = activeSessionIdRef;
   const publishRef = useRef(publishFeedback);
   publishRef.current = publishFeedback;
+  const whenFreeRef = useRef(publishWhenFree);
+  whenFreeRef.current = publishWhenFree;
   const withdrawRef = useRef(withdrawFeedback);
   withdrawRef.current = withdrawFeedback;
   const feedbackRef = useRef(feedback);
@@ -89,7 +94,7 @@ export function useStepAsideNotice({
     if (startKey !== undefined) {
       withdrawRef.current?.(startKey);
     }
-    publishRef.current?.(message, icon, action);
+    (whenFreeRef.current ?? publishRef.current)?.(message, icon, action);
   }, []);
 
   const attention = useCallback((input: StepAsideAttentionInput): number | undefined => {

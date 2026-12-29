@@ -46,8 +46,10 @@ test("CLIP-3d modal dialog saves a share without exposing code or password", asy
   expect(leaked).toBeNull();
 
   await dialog.getByRole("button", { name: "转存到网盘", exact: true }).click();
-  await expect(dialog).toContainText("已保存到「Pack From Shared」");
-  await expect(dialog.getByRole("button", { name: "查看文件夹", exact: true })).toBeVisible();
+  // LC-124: the dialog closes immediately and the result arrives as a toast notice.
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".mp-toast")).toContainText("已保存到「Pack From Shared」", { timeout: 5_000 });
+  await expect(page.locator(".mp-toast").getByRole("button", { name: "查看文件夹", exact: true })).toBeVisible();
 });
 
 test("CLIP-3d closing the share card suppresses the same hit on refocus", async ({ page }) => {

@@ -18,6 +18,7 @@ interface CollectionPickerHostProps {
   onClose(): void;
   onReopen?: (entryIds: string[], restore?: CollectionPickerRestore) => void;
   onPublishFeedback?: StepAsidePublish;
+  publishWhenFree?: StepAsidePublish;
 }
 
 /** COL-R09: the single collections picker dialog instance, owned at the app
@@ -31,8 +32,9 @@ export function CollectionPickerHost({
   onClose,
   onReopen,
   onPublishFeedback,
+  publishWhenFree,
 }: CollectionPickerHostProps) {
-  const notices = useStepAsideNotice({ publishFeedback: onPublishFeedback, sessionId });
+  const notices = useStepAsideNotice({ publishFeedback: onPublishFeedback, publishWhenFree, sessionId });
 
   const handleSubmit = (submission: CollectionPickerSubmission) => {
     void runCollectionPickerSave({

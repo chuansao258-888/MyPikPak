@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useClipboardShareDetect,
   useExternalMagnetHandoff,
   type ClipboardPort,
 } from "../../features/clipboard";
-import { shareHitKey, type ClipPopupShare, type ClipboardMagnetHit } from "../../domain/clipboard";
+import { shareHitKey, type ClipPopupSaveOrder, type ClipPopupShare, type ClipboardMagnetHit } from "../../domain/clipboard";
 
 export function useClipboardWorkflow({
   enabled,
@@ -17,6 +17,7 @@ export function useClipboardWorkflow({
   appendCloudGrant,
   onOpenShare,
   onOpenFolder,
+  onSaveOrder,
 }: {
   enabled: boolean;
   sessionId: string | null;
@@ -29,9 +30,14 @@ export function useClipboardWorkflow({
   appendCloudGrant: (grant: { grantId: string; displayName: string; kind?: "magnet" | "url" }) => void;
   onOpenShare?: (input: { shareCode: string; passcode: string | null }) => void;
   onOpenFolder?: (input: { folderId: string | null; folderName: string }) => void;
+  onSaveOrder?: (order: ClipPopupSaveOrder) => void;
 }) {
   const [clipboardHit, setClipboardHit] = useState<ClipPopupShare | null>(null);
   const [magnetHit, setMagnetHit] = useState<ClipboardMagnetHit | null>(null);
+  const onSaveOrderRef = useRef(onSaveOrder);
+  onSaveOrderRef.current = onSaveOrder;
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
 
   // LC-115 R2: focus read stays as a fallback for shares copied before start/sign-in.
   useClipboardShareDetect({
@@ -62,6 +68,25 @@ export function useClipboardWorkflow({
       queueMicrotask(() => onOpenFolder(input));
     });
   }, [enabled, sessionId, clipboardPort, onOpenFolder]);
+  // LC-124 R6: popup save orders are queued in Rust until drained in FIFO order.
+  // Keep `onSaveOrder` in a ref so re-renders never cancel an in-flight drain.
+  useEffect(() => {
+    if (!enabled || !sessionId || !clipboardPort?.takeSaveOrders) return;
+    const drain = () => {
+      void clipboardPort.takeSaveOrders?.({ expectedSessionId: sessionId }).then(
+        (orders) => {
+          if (sessionIdRef.current !== sessionId) return;
+          for (const order of orders) onSaveOrderRef.current?.(order);
+        },
+        () => undefined,
+      );
+    };
+    const unsubscribe = clipboardPort.subscribeSaveOrder?.(drain);
+    drain();
+    return () => {
+      unsubscribe?.();
+    };
+  }, [enabled, sessionId, clipboardPort]);
   // R-CLD1: download-link detection moved to the native listener in Rust; the
   // workspace only subscribes to the in-page hit event now.
   useEffect(() => {

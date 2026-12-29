@@ -20,6 +20,8 @@ pub fn notification_copy(summary: &NotificationSummary) -> (String, String) {
         NotificationTopic::Cloud => ("云端任务", "任务"),
         NotificationTopic::LibraryWrite => ("刮削", "部"),
         NotificationTopic::LibrarySubtitle => return subtitle_copy(done, none, failed),
+        NotificationTopic::ShareSave => return share_save_copy(done, failed),
+        NotificationTopic::CloudAdd => return cloud_add_copy(done, failed),
     };
     let title = format!("{name}{}", if failed == 0 { "完成" } else { "结束" });
     let body = if topic == NotificationTopic::LibraryWrite {
@@ -57,6 +59,32 @@ fn subtitle_copy(done: u32, none: u32, failed: u32) -> (String, String) {
         parts.join("，")
     };
     ("字幕".to_owned(), body)
+}
+
+fn share_save_copy(done: u32, failed: u32) -> (String, String) {
+    if failed == 0 {
+        ("转存完成".to_owned(), format!("已保存 {done} 项"))
+    } else if done > 0 {
+        (
+            "转存没有成功".to_owned(),
+            format!("{done} 项已保存，{failed} 项失败"),
+        )
+    } else {
+        ("转存没有成功".to_owned(), format!("{failed} 项失败"))
+    }
+}
+
+fn cloud_add_copy(done: u32, failed: u32) -> (String, String) {
+    if failed == 0 {
+        ("已加入云下载".to_owned(), format!("{done} 个任务"))
+    } else if done > 0 {
+        (
+            "没有加入云下载".to_owned(),
+            format!("{done} 个已加入，{failed} 个失败"),
+        )
+    } else {
+        ("没有加入云下载".to_owned(), format!("{failed} 个失败"))
+    }
 }
 
 /// Desktop notification adapter backed by `tauri-plugin-notification` (Rust-only;
