@@ -25,6 +25,10 @@ export const library = {
     },
   },
   scrape: {
+    writeNotice: (written: number) => `刮削完成 · 已写入 ${formatCount(written)} 部`,
+    writeNoticeFailed: (written: number, failed: number) => `刮削结束 · ${formatCount(written)} 部已写入，${formatCount(failed)} 部失败`,
+    subtitleNotice: (found: number, none: number) => found && none ? `字幕 · 已找到 ${formatCount(found)} 部，${formatCount(none)} 部没有` : found ? (found === 1 ? "字幕 · 已找到" : `字幕 · 已找到 ${formatCount(found)} 部`) : (none === 1 ? "字幕 · 没有找到" : `字幕 · ${formatCount(none)} 部没有找到`),
+    subtitleNoticeFailed: (found: number, failed: number) => found ? `字幕 · 已找到 ${formatCount(found)} 部，${formatCount(failed)} 部失败` : "字幕 · 查找失败",
     start: "刮削", again: "重新刮削", all: "刮削全部未刮削", panel: "刮削预览",
     selected: (count: number) => `已选 ${formatCount(count)} 部`,
     progress: (ready: number, total: number) => `${formatCount(ready)} / ${formatCount(total)}`,

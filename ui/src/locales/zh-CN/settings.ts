@@ -35,8 +35,8 @@ export const settings = {
     "transfer.global_rate_limit_kib": "全局下载限速",
     "download.default_directory": "默认下载目录",
     "transfer.ask_before_download": "下载前询问保存位置",
-    "notifications.task_completed": "云下载任务和上传完成时通知",
-    "notifications.task_failed": "任务失败时通知",
+    "notifications.task_completed": "上传、云下载、刮削和字幕查找结束时通知",
+    "notifications.task_failed": "传输、刮削或字幕查找出错时通知",
     "network.proxy": "代理设置",
   } as const,
   recoveredNotice: (keys: string[]) => {
@@ -128,9 +128,9 @@ export const settings = {
   notifications: {
     sectionAlerts: "任务提醒",
     taskCompletedTitle: "任务完成时通知",
-    taskCompletedDesc: "云下载任务和上传完成时通知。",
+    taskCompletedDesc: "上传、云下载、刮削和字幕查找结束时通知。",
     taskFailedTitle: "任务失败时通知",
-    taskFailedDesc: "传输出现错误需要处理时发送系统通知。",
+    taskFailedDesc: "传输、刮削或字幕查找出错时通知。",
     permissionDenied: "系统通知权限未开启，开启偏好后可能仍无法收到提醒。",
     clearCacheTitle: "清理本地搜索索引缓存",
     clearCacheDesc: "仅清理当前账号的可重建本地搜索索引，不影响偏好设置、历史记录、任务或凭据。",

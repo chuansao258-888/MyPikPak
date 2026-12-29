@@ -72,11 +72,17 @@ export interface ScrapeJobOptions {
   folderName?: (folderId: string) => Promise<string>;
   /** D5: goes to the page that lists the look-up. */
   showResults?: () => void;
+  publishNotice?: (message: string, icon: "check" | "alert") => void;
 }
 
 /** D1: `state` is a new object only when a part of it changed; `actions` are the closures of this render. */
 // reuse-ignore: this keeps the state of the job; LibraryScrapePort is the port that it calls.
-export function useScrapeJob({ port, sessionId: expectedSessionId, library, subtitles, firstReads = atOnce, folderName, showResults }: ScrapeJobOptions) {
+export function useScrapeJob({ port, sessionId: expectedSessionId, library, subtitles, firstReads = atOnce, folderName, showResults, publishNotice }: ScrapeJobOptions) {
+  const notice = useRef(publishNotice);
+  notice.current = publishNotice;
+  const writeClicks = useRef<Array<Set<string>>>([]);
+  const subtitleRun = useRef(new Map<string, LibrarySubtitleStatus["state"]>());
+  const subtitleNoticeQueued = useRef(false);
   const session = { expectedSessionId };
   const site = useSiteCheck(expectedSessionId);
   const siteCheck = site.state;
@@ -324,8 +330,25 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
 
   function receiveSubtitle(event: LibrarySubtitleChanged) {
     if (event.sessionId !== expectedSessionId) return;
+    const old = subtitleStatesRef.current[event.status.folderId];
     noteSubtitle(event.status.folderId);
     setSubtitleStates((current) => ({ ...current, [event.status.folderId]: event.status }));
+    const { folderId, state } = event.status;
+    if (state === "pending" || state === "running" || old?.state !== state) subtitleRun.current.set(folderId, state);
+    if (!subtitleNoticeQueued.current) {
+      subtitleNoticeQueued.current = true;
+      queueMicrotask(() => {
+        subtitleNoticeQueued.current = false;
+        if (!alive.current || Object.values(subtitleStatesRef.current).some((item) => item.state === "pending" || item.state === "running")) return;
+        const states = [...subtitleRun.current.values()];
+        subtitleRun.current.clear();
+        const found = states.filter((item) => item === "done").length;
+        const none = states.filter((item) => item === "none").length;
+        const failed = states.filter((item) => item === "failed").length;
+        if (failed) notice.current?.(text.subtitleNoticeFailed(found, failed), "alert");
+        else if (found || none) notice.current?.(text.subtitleNotice(found, none), "check");
+      });
+    }
     if (event.status.state === "done") library.current.refreshWork?.(event.status.folderId);
   }
 
@@ -925,6 +948,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     const chosen = rowsRef.current.filter((row) => wanted.has(row.work.folderId) && eligible(row) && !open.has(row.work.folderId));
     if (!jobId || !chosen.length) return Promise.resolve();
     const ids = new Set(chosen.map((row) => row.work.folderId));
+    writeClicks.current.push(ids);
     const options = { jobId, overwriteCover: overwrite, withSubtitles };
     const goesOn = idsIn(writesRef.current, "waiting", "writing").length > 0;
     setBatch((current) => new Set([...(goesOn ? current : []), ...ids]));
@@ -1035,7 +1059,23 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       running.current = undefined;
       if (!alive.current) return;
       await Promise.all([refreshOps(), library.current.reload().catch(() => undefined)]);
-      if (alive.current) endJobWhenEmpty();
+      if (alive.current) {
+        const clicks = writeClicks.current.splice(0);
+        for (const ids of clicks) {
+          if ([...ids].some((id) => {
+            const state = writesRef.current.get(id)?.state;
+            return state === "waiting" || state === "writing";
+          })) {
+            writeClicks.current.push(ids);
+            continue;
+          }
+          const written = [...ids].filter((id) => writesRef.current.get(id)?.state === "written").length;
+          const failed = [...ids].filter((id) => opsRef.current.some((op) => workOf(op) === id && failedWrite(op))).length;
+          if (failed) notice.current?.(text.writeNoticeFailed(written, failed), "alert");
+          else if (written) notice.current?.(text.writeNotice(written), "check");
+        }
+        endJobWhenEmpty();
+      }
     });
     return running.current;
   }

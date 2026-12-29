@@ -417,7 +417,8 @@ function WorkspaceApp({
     {libraryPort && !isRestoring ? <ScrapeJobHost key={session.sessionId} store={scrapeJob} libraryPort={libraryPort}
       sessionId={session.sessionId} accountKey={accountKey}
       folderName={drivePort.getEntry ? async (entryId) => (await drivePort.getEntry!({ entryId, expectedSessionId: session.sessionId, localOnly: true })).name : undefined}
-      openResults={() => openSegment("scrape")} /> : null}
+      openResults={() => openSegment("scrape")}
+      notice={{ publish: publishNotice, pageShown: activePage === "transfers" && transferSegment.segment === "scrape" }} /> : null}
     <ScrapeAppShell summary={transfers.queueSummary}
       wallpaperSrc={prefs.wallpaperSrc}
       wallpaperStyle={prefs.wallpaperStyle}

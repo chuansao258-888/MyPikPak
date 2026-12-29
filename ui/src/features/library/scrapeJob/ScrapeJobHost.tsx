@@ -12,6 +12,7 @@ interface Props {
   folderName?: (folderId: string) => Promise<string>;
   /** D5: goes to the page that lists the look-up. */
   openResults?: () => void;
+  notice?: { publish: (message: string, icon: "check" | "alert") => void; pageShown: boolean };
 }
 
 /** SCRX R13: default checked; remembered per account. */
@@ -38,10 +39,12 @@ function whenIdle(run: () => void) {
   return () => window.clearTimeout(timer);
 }
 
-function RunningJob({ store, libraryPort, sessionId, accountKey, folderName, openResults }: Props) {
+function RunningJob({ store, libraryPort, sessionId, accountKey, folderName, openResults, notice }: Props) {
   const subtitles = useScrapeSubtitles(accountKey);
   const { state, actions } = useScrapeJob({
-    port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName, showResults: openResults,
+    port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName, showResults: openResults, publishNotice: (message, icon) => {
+      if (document.hasFocus() && !notice?.pageShown) notice?.publish(message, icon);
+    },
   });
   // UX-01: published before the paint, so a click shows its result in the same frame.
   useLayoutEffect(() => { store.publish(state, actions); });
