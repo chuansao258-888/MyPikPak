@@ -176,7 +176,10 @@ pub(crate) const UPLOAD_PARTS_MAX: u64 = 10_000;
 pub(crate) const CREATE_RESEND_MS: [u64; 3] = [1_000, 2_000, 4_000];
 pub(crate) const COMPLETE_RESEND_MS: [u64; 2] = [1_000, 2_000];
 pub(crate) const RECEIPT_RETRY_MS: [u64; 3] = [1_000, 2_000, 4_000];
-pub(crate) const UPLOAD_POLL_INITIAL_MS: u64 = 300;
+/// LC-105 R5, measured 2026-12-29 with 90 files of 64 KB at ten a time: 300 ms
+/// 12.5 files/s, 200 ms 13.6, 150 ms 14.1, 100 ms 13.7 and four times the repeats.
+pub(crate) const UPLOAD_POLL_INITIAL_MS: u64 = 150;
+pub(crate) const UPLOAD_POLL_SECOND_MS: u64 = 600;
 pub(crate) const UPLOAD_POLL_MAX_MS: u64 = 5_000;
 pub(crate) const UPLOAD_POLL_TOTAL_MS: u64 = 600_000;
 pub(crate) const MIN_CHUNK_BYTES: usize = 256 * 1024;

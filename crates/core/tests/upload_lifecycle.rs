@@ -10,7 +10,7 @@ mod upload_common;
 use std::sync::atomic::Ordering::Relaxed;
 
 use mypikpak_core::transfers::{
-    ControlAction, ports::UploadPlan, state::UPLOAD_AUTO_RETRY_DELAY_MS,
+    ControlAction, ports::UploadPlan, scheduler::TransferKind, state::UPLOAD_AUTO_RETRY_DELAY_MS,
 };
 use mypikpak_domain::{error::DomainError, transfers::TransferState};
 use upload_common::{UploadFixture, id, wait_state};
@@ -59,13 +59,18 @@ async fn pause_waits_for_current_part_and_resume_uses_only_the_live_checkpoint()
 }
 
 #[tokio::test]
-async fn download_and_uploads_share_slots_cancel_is_local_and_reopen_probes_again() {
+async fn uploads_fill_their_own_slots_cancel_is_local_and_reopen_probes_again() {
     let mut fixture = UploadFixture::new(UploadPlan::Parts { part_bytes: 2 }).await;
+    fixture
+        .service
+        .set_max_concurrent_for(TransferKind::Upload, 2)
+        .await
+        .unwrap();
     let mut stream = fixture.subscribe().await;
     let (download_entered, download_release) = fixture.gate_download();
     fixture.download("download").await.unwrap();
     download_entered.await.unwrap();
-    // The first two uploads may claim the remaining slots. The third must queue.
+    // TRF-S01: the download takes no upload slot. Two uploads fill theirs, the third must queue.
     let (entered, release) = fixture.provider.gate_part();
     let first = id(&fixture.admit("first", &["one"]).await.unwrap());
     entered.await.unwrap();

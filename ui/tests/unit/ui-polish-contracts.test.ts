@@ -148,7 +148,8 @@ it("mo_01_css_uses_motion_tokens", () => {
     }
   }
   const viewerCss = readFileSync(path.join(sourceRoot, "features/viewer/viewer.css"), "utf8");
-  expect(viewerCss).toMatch(/\/\* VWR-B04 requires an exact 120 ms cross-fade and image entrance\. \*\/\r?\n  transition: opacity var\(--motion-duration-fade-in\) var\(--motion-ease-standard\);/);
+  // VWR-B04b: nothing fades out; the original waits unseen and enters over the opaque small picture.
+  expect(viewerCss).toMatch(/\.mp-viewer-image--waiting \{\r?\n  opacity: 0;\r?\n\}/);
   expect(viewerCss).toContain("animation: mp-viewer-image-fade-in var(--motion-duration-fade-in) var(--motion-ease-standard) both;");
 });
 

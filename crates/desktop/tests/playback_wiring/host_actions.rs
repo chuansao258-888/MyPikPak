@@ -165,6 +165,7 @@ fn host_actions_follow_capabilities() {
                 "rename",
                 "moveToTrash",
                 "openDefaultApp",
+                "saveShared",
                 "keepLongEdge",
             ],
         ),

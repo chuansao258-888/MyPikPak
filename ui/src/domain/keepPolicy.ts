@@ -70,6 +70,7 @@ const planFromKeepIds = (
   };
 };
 
+// reuse-ignore: puts the choice of the user on top of selectKeepEntries, which it calls
 export function resolveGroupChoice(
   entries: readonly DuplicateEntry[],
   state: GroupChoiceState,
@@ -103,6 +104,7 @@ const nextAvailableKeep = (
   }) ?? selection.keepIds[0];
 };
 
+// reuse-ignore: answers one click with a new choice; the rules stay in selectKeepEntries, which it calls
 export function toggleCopy(
   entries: readonly DuplicateEntry[],
   state: GroupChoiceState,

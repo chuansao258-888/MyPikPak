@@ -255,15 +255,13 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
         client,
         file,
         task_id,
-        delay: UPLOAD_POLL_INITIAL_MS
-            .saturating_mul(2)
-            .min(UPLOAD_POLL_MAX_MS),
+        delay: crate::transport::tuning::UPLOAD_POLL_SECOND_MS,
         elapsed: first,
         poll: 0,
         outcome: None,
     };
     // The poller driver owns stop/cancellation (a dropped future cancels);
-    // pacing stays on the injected Sleeper seam so the 300 ms..5 s schedule keeps
+    // pacing stays on the injected Sleeper seam so the 150 ms..5 s schedule keeps
     // its deterministic test clock.
     let spec = PollSpec::new(0);
     let _ = run_poller_with_state(

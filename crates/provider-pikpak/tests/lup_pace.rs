@@ -240,7 +240,7 @@ async fn lup_b22_lup_b23_upload_reads_report_retry_after_and_stop_when_cut() {
     let sent = whole(&h, "op-1", &target(""), 3, vec![1, 2, 3]).await;
     assert_eq!(sent.err(), Some(DomainError::OutcomeUnknown));
     assert_eq!(h.api.count(), 3);
-    assert_eq!(*h.delays.lock().unwrap(), vec![300]);
+    assert_eq!(*h.delays.lock().unwrap(), vec![150]);
     assert_eq!(pace.view().reason, Some(UploadPaceReason::Slowed));
     assert_eq!(pace.view().resumes_at_ms, Some(NOW + wait_120s));
 

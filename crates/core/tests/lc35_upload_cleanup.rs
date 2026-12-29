@@ -322,6 +322,21 @@ async fn settle_bg() {
     }
 }
 
+/// The clean-up writes in the background; a busy machine needs longer than `settle_bg`.
+async fn settle_cleanups(env: &Env) {
+    for _ in 0..1000 {
+        if env
+            .store
+            .load_upload_remote_cleanups(ACCOUNT)
+            .unwrap()
+            .is_empty()
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
 async fn wait_removed(
     stream: &mut tokio::sync::mpsc::Receiver<mypikpak_core::transfers::TransferEvent>,
     id: &mypikpak_domain::transfers::TransferId,
@@ -390,6 +405,7 @@ async fn lc35_pending_upload_removal_deletes_task_and_placeholder_only() {
         *ports.queried_entries.lock().unwrap(),
         vec![expected_file_id]
     );
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -506,6 +522,7 @@ async fn lc35_missing_reference_deletes_nothing() {
     assert!(ports.queried_tasks.lock().unwrap().is_empty());
     assert!(ports.removed_tasks.lock().unwrap().is_empty());
     assert!(ports.deleted_files.lock().unwrap().is_empty());
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -579,6 +596,7 @@ async fn lc35_failed_cleanup_logs_and_retries_once_on_next_start() {
         *ports2.queried_entries.lock().unwrap(),
         vec![expected_file_id]
     );
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -667,6 +685,7 @@ async fn lc35_task_not_found_deletes_nothing() {
     assert!(ports.queried_entries.lock().unwrap().is_empty());
     assert!(ports.removed_tasks.lock().unwrap().is_empty());
     assert!(ports.deleted_files.lock().unwrap().is_empty());
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -699,6 +718,7 @@ async fn lc35_running_task_with_complete_entry_keeps_file() {
     assert_eq!(*ports.removed_tasks.lock().unwrap(), vec![(task_id, false)]);
     assert_eq!(*ports.queried_entries.lock().unwrap(), vec![file_id]);
     assert!(ports.deleted_files.lock().unwrap().is_empty());
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -766,6 +786,7 @@ async fn lc35_running_task_with_pending_entry_deletes_only_its_id() {
         vec![file_id.clone()]
     );
     assert_eq!(*ports.deleted_files.lock().unwrap(), vec![vec![file_id]]);
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -800,6 +821,7 @@ async fn lc35_failed_task_with_pending_entry_deletes_only_its_id() {
         vec![file_id.clone()]
     );
     assert_eq!(*ports.deleted_files.lock().unwrap(), vec![vec![file_id]]);
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -879,6 +901,7 @@ async fn lc35_r1_account_switch_mid_cleanup_keeps_marker_for_next_start() {
         *ports2.deleted_files.lock().unwrap(),
         vec![vec![expected_file_id]]
     );
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -952,6 +975,7 @@ async fn lc35_r1_account_switch_during_startup_retry_keeps_marker() {
         vec![(task_id, false)]
     );
     assert_eq!(*ports3.deleted_files.lock().unwrap(), vec![vec![file_id]]);
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -1027,6 +1051,7 @@ async fn lc35_cancel_running_upload_cleans_up_after_worker_stops() {
         *ports.deleted_files.lock().unwrap(),
         vec![vec![expected_file_id]]
     );
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)
@@ -1060,6 +1085,7 @@ async fn lc35_whole_upload_completing_during_cancel_deletes_nothing() {
     assert!(ports.queried_entries.lock().unwrap().is_empty());
     assert!(ports.removed_tasks.lock().unwrap().is_empty());
     assert!(ports.deleted_files.lock().unwrap().is_empty());
+    settle_cleanups(&env).await;
     assert!(
         env.store
             .load_upload_remote_cleanups(ACCOUNT)

@@ -36276,15 +36276,15 @@
       "kind": "ts-function",
       "name": "resolveGroupChoice",
       "path": "ui/src/domain/keepPolicy.ts",
-      "line": 73,
+      "line": 74,
       "signature": "export function resolveGroupChoice( entries: readonly DuplicateEntry[], state: GroupChoiceState, rules: readonly KeepRule[], context: KeepFolderContext = EMPTY_KEEP_FOLDER_CONTEXT, ): GroupChoicePlan",
-      "doc": ""
+      "doc": "reuse-ignore: puts the choice of the user on top of selectKeepEntries, which it calls"
     },
     {
       "kind": "ts-const",
       "name": "groupBoxState",
       "path": "ui/src/domain/keepPolicy.ts",
-      "line": 84,
+      "line": 85,
       "signature": "export const groupBoxState = ( entries: readonly DuplicateEntry[], state: GroupChoiceState, rules: readonly KeepRule[], context: KeepFolderContext = EMPTY_KEEP_FOLDER_CONTEXT, ): GroupBoxState =>",
       "doc": ""
     },
@@ -36292,15 +36292,15 @@
       "kind": "ts-function",
       "name": "toggleCopy",
       "path": "ui/src/domain/keepPolicy.ts",
-      "line": 106,
+      "line": 108,
       "signature": "export function toggleCopy( entries: readonly DuplicateEntry[], state: GroupChoiceState, entryId: string, rules: readonly KeepRule[], context: KeepFolderContext = EMPTY_KEEP_FOLDER_CONTEXT, ): GroupChoiceState",
-      "doc": ""
+      "doc": "reuse-ignore: answers one click with a new choice; the rules stay in selectKeepEntries, which it calls"
     },
     {
       "kind": "ts-function",
       "name": "toggleGroupBox",
       "path": "ui/src/domain/keepPolicy.ts",
-      "line": 138,
+      "line": 140,
       "signature": "export function toggleGroupBox( entries: readonly DuplicateEntry[], state: GroupChoiceState, checked: boolean, ): GroupChoiceState",
       "doc": ""
     },
