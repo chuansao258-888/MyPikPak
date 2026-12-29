@@ -125,3 +125,38 @@ test.describe("DUP-10 every copy can be chosen for the trash", () => {
     });
   }
 });
+
+test.describe("LC-123 stopping a duplicate search", () => {
+  for (const [width, height] of [[1440, 900], [980, 720]] as const) {
+    test(`${width}x${height}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/?scenario=duplicates&duplicatesDelayMs=60000&chrome=hidden");
+      await page.getByRole("button", { name: "使用 Google 登录" }).click({ timeout: 5_000 });
+      await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible({ timeout: 5_000 });
+      await page.getByRole("option", { name: /重复视频 A.mp4/ }).click({ timeout: 5_000 });
+      await page.getByRole("option", { name: /重复视频 B.mp4/ }).click({ modifiers: ["Control"], timeout: 5_000 });
+      await page.getByRole("button", { name: "查找重复" }).click({ timeout: 5_000 });
+
+      await expect(page.getByRole("heading", { name: "重复文件" })).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByText("正在查找重复文件…", { exact: true })).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByRole("button", { name: "停止", exact: true })).toBeVisible({ timeout: 5_000 });
+      await page.screenshot({
+        path: testInfo.outputPath(`lc123-${width}x${height}-searching.png`),
+        animations: "disabled",
+      });
+
+      await page.getByRole("button", { name: "停止", exact: true }).click({ timeout: 5_000 });
+      await expect(page.getByText("已停止查找", { exact: true })).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByRole("button", { name: "重新查找", exact: true })).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByText("查找重复文件失败")).toHaveCount(0);
+      await page.screenshot({
+        path: testInfo.outputPath(`lc123-${width}x${height}-stopped.png`),
+        animations: "disabled",
+      });
+
+      await page.getByRole("button", { name: "重新查找", exact: true }).click({ timeout: 5_000 });
+      await expect(page.getByText(/共 1 组 · 可释放/)).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByRole("region", { name: "重复文件" }).getByText("重复视频 A.mp4", { exact: true })).toBeVisible({ timeout: 5_000 });
+    });
+  }
+});

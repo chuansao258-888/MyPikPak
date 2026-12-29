@@ -10,6 +10,7 @@
     "allow-drive-force-sync",
     "allow-play-history-snapshot",
     "allow-duplicates-find",
+    "allow-duplicates-cancel",
     "allow-duplicates-verify",
     "allow-duplicates-keep-rules-get",
     "allow-duplicates-keep-rules-set",

@@ -221,9 +221,15 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
               <SelectAllButton ids={groupKeys} selectedIds={includedKeys} onChange={includeGroups}
                 label={(all) => (all ? t.clearAllGroups : t.selectAllGroups)} />
             ) : null}
-            <IconButton size="sm" label={t.rescan} shortcut={PAGE_KEYS.refresh} className="mp-glass mp-lit mp-press" disabled={query.loading} onClick={query.reload}>
-              <Icon name="refresh" size={15} />
-            </IconButton>
+            {query.loading && query.result ? (
+              <Button variant="secondary" size="sm" onClick={query.stop}>
+                {t.stopSearch}
+              </Button>
+            ) : (
+              <IconButton size="sm" label={t.rescan} shortcut={PAGE_KEYS.refresh} className="mp-glass mp-lit mp-press" disabled={query.loading} onClick={query.reload}>
+                <Icon name="refresh" size={15} />
+              </IconButton>
+            )}
             {compact ? (
               <SortMenu
                 label={t.filterAriaLabel}
@@ -303,7 +309,12 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         </p>
       ) : null}
 
-      {query.loading && !query.result ? <LoadingState label={t.searching} /> : null}
+      {query.loading && !query.result ? (
+        <div className="mp-duplicates-loading">
+          <LoadingState inline delayMs={0} label={t.searching} showLabel />
+          <Button variant="secondary" size="sm" onClick={query.stop}>{t.stop}</Button>
+        </div>
+      ) : null}
       {query.error ? (query.result ? (
         <ErrorState variant="inline" title={t.findFailed} description={query.error}
           retryLabel={t.retry} onRetry={query.reload} retrying={query.loading} />
@@ -311,6 +322,14 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         <ErrorState title={query.error} description={t.findFailedDescription}
           retryLabel={t.retry} onRetry={query.reload} retrying={query.loading} />
       )) : null}
+      {!query.loading && query.stopped && !query.result && !query.error ? (
+        <EmptyState
+          icon="search"
+          title={t.searchStopped}
+          description={t.stoppedDescription}
+          action={<Button variant="primary" size="sm" onClick={query.reload}>{t.searchAgain}</Button>}
+        />
+      ) : null}
       {!query.loading && query.result && groups.length === 0 ? (
         <EmptyState icon="search" title={t.emptyTitle} description={t.emptyDescription} />
       ) : null}

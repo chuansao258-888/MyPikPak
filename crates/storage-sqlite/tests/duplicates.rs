@@ -6,7 +6,7 @@
     clippy::panic
 )]
 use mypikpak_core::{
-    duplicates::{DuplicateRulesStore, DuplicatesStore},
+    duplicates::{CancelFlag, DuplicateRulesStore, DuplicatesStore},
     search::ports::{IndexedEntry, SearchIndexStore},
 };
 use mypikpak_domain::{
@@ -114,7 +114,7 @@ fn dup_02_coverage_reported() {
         ],
     );
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     assert_eq!(result.generation, Some(generation));
     assert_eq!(result.coverage.files, 2);
@@ -212,7 +212,7 @@ fn dup_03_groups_exact_only() {
         ],
     );
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     assert_eq!(result.groups.len(), 1);
     assert_eq!(result.groups[0].content_hash, "same");
@@ -287,6 +287,7 @@ fn dup_03_folder_scope_recursive() {
                 id: EntryId("root".into()),
                 recursive: true,
             }),
+            &CancelFlag::new(),
         )
         .unwrap();
     assert_eq!(result.groups.len(), 1);
@@ -351,13 +352,15 @@ fn dup_03_category_and_min_size_filter() {
     let mut filtered = query(DuplicateScope::All);
     filtered.categories = vec![EntryCategory::Image];
     filtered.min_size_bytes = 50;
-    let result = store.duplicates(ACCOUNT, &filtered).unwrap();
+    let result = store
+        .duplicates(ACCOUNT, &filtered, &CancelFlag::new())
+        .unwrap();
     assert_eq!(result.groups.len(), 1);
     assert_eq!(result.groups[0].content_hash, "img");
     filtered.min_size_bytes = 101;
     assert!(
         store
-            .duplicates(ACCOUNT, &filtered)
+            .duplicates(ACCOUNT, &filtered, &CancelFlag::new())
             .unwrap()
             .groups
             .is_empty()
@@ -410,7 +413,7 @@ fn dup_03_order_and_cursor_stable() {
         ],
     );
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     assert_eq!(
         result
@@ -431,7 +434,7 @@ fn dup_03_order_and_cursor_stable() {
     assert_eq!(
         result,
         store
-            .duplicates(ACCOUNT, &query(DuplicateScope::All))
+            .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
             .unwrap()
     );
 }
@@ -466,7 +469,7 @@ fn dup_03_collection_counts_are_aggregated() {
     let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
     conn.execute("INSERT INTO local_collection_items(account_scope,collection_id,entry_id,added_at) VALUES (?1,'c1','a',0),(?1,'c2','a',0)", params![ACCOUNT]).unwrap();
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     assert_eq!(result.groups[0].entries[0].in_collections, 2);
 }
@@ -526,7 +529,7 @@ fn dup_05_generation_choice_during_rebuild() {
         )
         .unwrap();
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     assert_eq!(result.generation, Some(generation));
     assert!(result.coverage.building);
@@ -560,7 +563,7 @@ fn dup_03_1m_rows_under_budget() {
     let store = SqliteTransferStore::open(&path).unwrap();
     let started = std::time::Instant::now();
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     let elapsed = started.elapsed();
     assert_eq!(result.groups.len(), 20_000);
@@ -727,7 +730,7 @@ fn duplicates_path_resolution_avoids_full_generation_scan() {
         ],
     );
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     let group = result
         .groups
@@ -764,7 +767,11 @@ fn duplicates_entries_scope_large_id_list_succeeds() {
         .map(|row| EntryId(row.entry_id.clone()))
         .collect();
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::Entries(ids)))
+        .duplicates(
+            ACCOUNT,
+            &query(DuplicateScope::Entries(ids)),
+            &CancelFlag::new(),
+        )
         .unwrap();
     assert_eq!(result.groups.len(), 1);
     assert_eq!(result.groups[0].entries.len(), 1_200);
@@ -813,7 +820,7 @@ fn duplicates_groups_are_not_fragmented() {
     ];
     activate(&store, generation, &rows);
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     assert_eq!(result.groups.len(), 2);
     for group in result.groups {
@@ -885,7 +892,7 @@ fn lc110_folders_carry_parent_work_and_single_file() {
     )
     .unwrap();
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     assert_eq!(result.groups.len(), 1);
     assert_eq!(
@@ -986,7 +993,7 @@ fn lc110_a_parent_circle_ends() {
         ],
     );
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     assert_eq!(result.groups.len(), 1);
     assert_eq!(
@@ -1043,7 +1050,7 @@ fn lc110_an_invisible_work_is_no_work() {
     )
     .unwrap();
     let result = store
-        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
         .unwrap();
     let folder = result
         .folders
@@ -1100,4 +1107,98 @@ fn lc110_an_unreadable_row_gives_the_default() {
     drop(conn);
     let reopened = SqliteTransferStore::open(&dir.path().join("duplicates.sqlite3")).unwrap();
     assert_eq!(reopened.keep_rules(ACCOUNT).unwrap(), default_keep_rules());
+}
+
+fn seed_duplicate_groups(store: &SqliteTransferStore, generation: i64, groups: usize) {
+    let mut entries = Vec::with_capacity(groups * 2);
+    for group in 0..groups {
+        let hash = format!("lc123-hash-{group:05}");
+        entries.push(item(
+            &format!("lc123-a-{group:05}"),
+            None,
+            Some(&hash),
+            Some(1024 + group as u64),
+            EntryKind::File,
+            EntryCategory::Video,
+            Some(group as i64),
+        ));
+        entries.push(item(
+            &format!("lc123-b-{group:05}"),
+            None,
+            Some(&hash),
+            Some(1024 + group as u64),
+            EntryKind::File,
+            EntryCategory::Video,
+            Some(group as i64 + 1),
+        ));
+    }
+    activate(store, generation, &entries);
+}
+
+#[test]
+fn lc123_a_stopped_search_ends_soon() {
+    let (_dir, store, generation) = setup();
+    seed_duplicate_groups(&store, generation, 100);
+
+    // Pre-cancelled flag returns immediately without reading.
+    let pre = CancelFlag::new();
+    pre.cancel();
+    let started = std::time::Instant::now();
+    assert_eq!(
+        store.duplicates(ACCOUNT, &query(DuplicateScope::All), &pre),
+        Err(mypikpak_domain::error::DomainError::Cancelled)
+    );
+    assert!(started.elapsed() < Duration::from_millis(200));
+
+    // Mid-flight cancel stops the query via the SQLite progress handler.
+    let (_big_dir, big_store, big_gen) = setup();
+    seed_duplicate_groups(&big_store, big_gen, 8_000);
+    let mid = CancelFlag::new();
+    let trigger = mid.clone();
+    let cancel_thread = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1));
+        trigger.cancel();
+    });
+    let mid_started = std::time::Instant::now();
+    let outcome = big_store.duplicates(ACCOUNT, &query(DuplicateScope::All), &mid);
+    cancel_thread.join().unwrap();
+    assert!(
+        mid_started.elapsed() < Duration::from_secs(2),
+        "stopped search took too long: {:?}",
+        mid_started.elapsed()
+    );
+    assert_eq!(outcome, Err(mypikpak_domain::error::DomainError::Cancelled));
+}
+
+#[test]
+fn lc123_the_connection_works_after_a_stop() {
+    let (_dir, store, generation) = setup();
+    seed_duplicate_groups(&store, generation, 50);
+
+    let cancel = CancelFlag::new();
+    cancel.cancel();
+    assert_eq!(
+        store.duplicates(ACCOUNT, &query(DuplicateScope::All), &cancel),
+        Err(mypikpak_domain::error::DomainError::Cancelled)
+    );
+
+    // Exercise every connection in the read pool concurrently afterwards.
+    let pool_size = mypikpak_domain::limits::STORE_READ_POOL_SIZE;
+    let store = std::sync::Arc::new(store);
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(pool_size));
+    let mut handles = Vec::with_capacity(pool_size);
+    for _ in 0..pool_size {
+        let store = store.clone();
+        let barrier = barrier.clone();
+        handles.push(std::thread::spawn(move || {
+            barrier.wait();
+            let result = store
+                .duplicates(ACCOUNT, &query(DuplicateScope::All), &CancelFlag::new())
+                .unwrap();
+            assert_eq!(result.groups.len(), 50);
+        }));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
 }

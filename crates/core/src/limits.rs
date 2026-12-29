@@ -49,6 +49,7 @@ pub const WRITE_LEDGER_CAPACITY: usize = 512;
 // duplicates
 pub const VERIFY_BATCH_SIZE: usize = 8;
 pub const DUPLICATE_KEEP_RULES_MAX: usize = 20;
+pub const DUPLICATE_PENDING_CANCELS_MAX: usize = 64;
 
 // library
 /// L10: a patch burst is coalesced before one parents sync runs.
