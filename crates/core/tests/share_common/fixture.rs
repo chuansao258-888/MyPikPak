@@ -20,6 +20,7 @@ impl Fixture {
             (LOGIN_OPERATION, AdapterKind::Fake),
             (LIST_OPERATION, AdapterKind::Fake),
             (GET_OPERATION, AdapterKind::Fake),
+            (MOVE_OPERATION, AdapterKind::Fake),
         ];
         wired.extend(SHARE_OPERATIONS.map(|operation| (operation, AdapterKind::Fake)));
         let caps = Arc::new(

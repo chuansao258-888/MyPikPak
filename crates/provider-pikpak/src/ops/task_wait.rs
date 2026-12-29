@@ -54,6 +54,7 @@ struct TaskWaitState<'a, T: ApiTransport, S: Sleeper> {
     delay: u64,
     elapsed: u64,
     outcome: Option<TaskOutcome>,
+    task: Option<TaskWire>,
 }
 
 /// PV-08: poll `GET /drive/v1/tasks/{id}` at 300 ms doubling to 5 s within a
@@ -68,12 +69,21 @@ pub(crate) async fn wait_for_task<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
     task_id: &str,
 ) -> TaskOutcome {
+    wait_for_task_with_wire(client, task_id).await.0
+}
+
+// reuse-ignore: waits for one server task on top of run_poller_with_state; wait_for_task is its short form
+pub(crate) async fn wait_for_task_with_wire<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    task_id: &str,
+) -> (TaskOutcome, Option<TaskWire>) {
     let mut state = TaskWaitState {
         client,
         task_id,
         delay: POLL_INITIAL_DELAY_MS,
         elapsed: 0,
         outcome: None,
+        task: None,
     };
     // The poller driver owns stop/cancellation (a dropped future cancels);
     // pacing stays on the injected Sleeper seam so the exact 300 ms..5 s
@@ -96,6 +106,7 @@ pub(crate) async fn wait_for_task<T: ApiTransport, S: Sleeper>(
                         let phase = task.as_ref().and_then(|t| t.phase);
                         if phase == Some(TaskPhase::Complete) {
                             state.outcome = Some(TaskOutcome::Completed);
+                            state.task = task;
                             return PollTick::Stop;
                         }
                         if phase == Some(TaskPhase::Error) {
@@ -135,7 +146,7 @@ pub(crate) async fn wait_for_task<T: ApiTransport, S: Sleeper>(
         },
     )
     .await;
-    state.outcome.unwrap_or(TaskOutcome::TimedOut)
+    (state.outcome.unwrap_or(TaskOutcome::TimedOut), state.task)
 }
 
 #[cfg(test)]

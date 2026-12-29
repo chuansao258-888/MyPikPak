@@ -100,6 +100,8 @@ pub struct ShareSaveInputDto {
     #[serde(deserialize_with = "required_nullable")]
     #[specta(type = Option<String>)]
     pub target_folder_id: Option<String>,
+    #[serde(default)]
+    pub stay_in_shared: bool,
     pub request_id: String,
     pub expected_session_id: String,
 }
@@ -304,10 +306,42 @@ impl TryFrom<ResolvedShare> for ShareResolveDto {
 }
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct LandedFolderDto {
+    pub id: Option<String>,
+    pub name: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct ShareSavedDto {
     pub results: Vec<BatchItemResultDto>,
     pub saved_count: u32,
     pub target_path_label: String,
+    pub created_ids: Vec<String>,
+    pub landed_folder: Option<LandedFolderDto>,
+    pub move_failed: bool,
+}
+
+impl From<mypikpak_core::share::SavedShare> for ShareSavedDto {
+    // reuse-ignore: IPC form of the finished result; place_saved moves the files and builds that result
+    fn from(saved: mypikpak_core::share::SavedShare) -> Self {
+        let saved_count = saved
+            .results
+            .iter()
+            .filter(|item| item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded)
+            .count() as u32;
+        Self {
+            results: super::common::batch_results(saved.results),
+            saved_count,
+            target_path_label: saved.target_label,
+            created_ids: saved.created_ids.into_iter().map(|id| id.0).collect(),
+            landed_folder: saved.landed.map(|folder| LandedFolderDto {
+                id: folder.id.map(|id| id.0),
+                name: folder.name,
+            }),
+            move_failed: saved.move_failed,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -315,6 +349,35 @@ mod tests {
     use super::{ShareListPageDto, ShareRecordDto};
     use mypikpak_domain::share::{ShareId, ShareListLink, ShareListPage, ShareRecord, ShareStatus};
     use std::collections::HashMap;
+
+    #[test]
+    fn lc117_the_command_answers_where_the_files_are() {
+        let input: super::ShareSaveInputDto = serde_json::from_str(
+            r#"{"shareCode":"demo","itemIds":[],"targetFolderId":null,"requestId":"r","expectedSessionId":"s"}"#,
+        )
+        .unwrap();
+        assert!(!input.stay_in_shared);
+        let input: super::ShareSaveInputDto = serde_json::from_str(
+            r#"{"shareCode":"demo","itemIds":[],"targetFolderId":null,"stayInShared":true,"requestId":"r","expectedSessionId":"s"}"#,
+        )
+        .unwrap();
+        assert!(input.stay_in_shared);
+        let dto = super::ShareSavedDto::from(mypikpak_core::share::SavedShare {
+            results: vec![],
+            created_ids: vec![mypikpak_domain::drive::EntryId("new".into())],
+            landed: Some(mypikpak_core::share::LandedFolder {
+                id: Some(mypikpak_domain::drive::EntryId("folder".into())),
+                name: "Pack From Shared".into(),
+            }),
+            move_failed: true,
+            target_label: "target".into(),
+        });
+        let json = serde_json::to_value(dto).unwrap();
+        assert_eq!(json["createdIds"][0], "new");
+        assert_eq!(json["landedFolder"]["id"], "folder");
+        assert_eq!(json["landedFolder"]["name"], "Pack From Shared");
+        assert_eq!(json["moveFailed"], true);
+    }
 
     #[test]
     fn share_snapshot_dto_never_serializes_list_links() {

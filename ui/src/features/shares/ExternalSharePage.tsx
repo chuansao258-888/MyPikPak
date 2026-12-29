@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { BackButton, BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, LoadingState, PageHeader, SpaceNotice, SpaceShortfallHint } from "../../components";
+import { BackButton, BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, InlineNotice, LoadingState, PageHeader, SpaceNotice, SpaceShortfallHint } from "../../components";
 import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { driveSpaceCode, knownTotalBytes } from "../../domain/driveSpace";
 import { formatByteSize } from "../../domain/format";
 import { newRequestId } from "../../domain/id";
 import { batchResultLabels, resolveMessage, zhCN } from "../../locales/zh-CN";
 import { shares as copy } from "../../locales/zh-CN/shares";
-import type { BatchItemResult, DrivePortError } from "../files";
+import type { BatchItemResult, DrivePort, DrivePortError } from "../files";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
-import { useOptionalFeedback } from "../../components";
+import { useSavedNotice } from "./hooks/useSavedNotice";
 import type { ResolveShare, SessionChanged, ShareFolderList, SharePort } from "./state/types";
 
 interface ExternalShareProps {
@@ -19,6 +19,8 @@ interface ExternalShareProps {
   port: SharePort;
   listFolders?: ShareFolderList;
   onBack: () => void;
+  onOpenFolder?: (folderId: string | null, name: string) => void;
+  moveEntries?: DrivePort["moveEntries"];
   onContentRevision: () => void;
   onSessionChanged?: SessionChanged;
   /** §2.2/§9: the shell owns transient T2 feedback; this page never owns a toast timer. */
@@ -28,11 +30,13 @@ interface ExternalShareProps {
 interface Batch {
   key: number;
   target: string | null;
+  targetName: string;
   results: BatchItemResult[];
   receipt: string | null;
+  landed?: { id: string | null; name: string } | null;
 }
 
-export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port, listFolders, onBack, onContentRevision, onSessionChanged, onPublishFeedback }: ExternalShareProps) {
+export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port, listFolders, onBack, onOpenFolder, moveEntries, onContentRevision, onSessionChanged, onPublishFeedback }: ExternalShareProps) {
   const [resolved, setResolved] = useState<ResolveShare | null>(null);
   const [passcode, setPasscode] = useState(initialPasscode ?? "");
   const [acceptedPasscode, setAcceptedPasscode] = useState<string | null>(null);
@@ -46,13 +50,13 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
   const running = useRef(false);
   const scope = useRef(0);
   const batchKey = useRef(0);
-  const feedback = useOptionalFeedback();
-
-  const publishSaved = (message: string) => {
-    const action = { label: zhCN.files.viewAction, onClick: onBack };
-    if (onPublishFeedback) onPublishFeedback(message, action);
-    else feedback?.publish({ kind: "success", tone: "success", message, action });
-  };
+  const notice = useSavedNotice({
+    sessionId,
+    onOpenFolder,
+    publish: onPublishFeedback,
+    moveEntries,
+    onContentRevision,
+  });
 
   const showResolved = (value: ResolveShare) => {
     setResolved(value);
@@ -105,7 +109,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
 
   const items = resolved?.status === "ok" ? resolved.snapshot.items : [];
 
-  const save = async (itemIds: string[], target: string | null, previous: BatchItemResult[] = []) => {
+  const save = async (itemIds: string[], target: string | null, previous: BatchItemResult[] = [], targetName: string = copy.external.picker.rootLabel) => {
     if (!port.save || !itemIds.length || running.current || batch?.receipt) return;
     const expected = scope.current;
     running.current = true;
@@ -120,10 +124,11 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       const succeededIds = new Set(result.results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId));
       if (succeededIds.size > 0) setSelected((current) => current.filter((id) => !succeededIds.has(id)));
       const receipt = results.find((item) => item.outcome === "unknown" && item.operationId)?.operationId ?? null;
-      setBatch(results.some((item) => item.outcome !== "succeeded") ? { key: ++batchKey.current, target, results, receipt } : null);
+      setBatch(results.some((item) => item.outcome !== "succeeded") ? { key: ++batchKey.current, target, targetName, results, receipt, landed: result.landedFolder } : null);
       if (result.savedCount > 0) onContentRevision();
       if (results.every((item) => item.outcome === "succeeded")) {
-        publishSaved(copy.external.savedFeedback);
+        if (result.moveFailed) notice.setFailed({ landing: result.landedFolder, target: { id: target, name: targetName }, ids: result.createdIds });
+        else notice.show(result.landedFolder);
         setSelected([]);
       }
     } catch (failure) {
@@ -136,7 +141,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
             entryId: item.id, name: item.name, outcome: "unknown" as const, operationId: parsed.operationId,
           })),
         ];
-        setBatch({ key: ++batchKey.current, target, results, receipt: parsed.operationId });
+        setBatch({ key: ++batchKey.current, target, targetName, results, receipt: parsed.operationId });
       } else setError(parsed);
     } finally {
       if (scope.current === expected) { running.current = false; setPending(false); }
@@ -161,7 +166,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       setBatch(unresolved || hasFailures ? { ...batch, results, receipt: unresolved ? batch.receipt : null } : null);
       if (outcome.results.some((item) => item.outcome === "succeeded")) onContentRevision();
       if (!unresolved && !hasFailures) {
-        publishSaved(copy.external.reconciledFeedback);
+        notice.showReconciled(batch.landed ?? null);
         setSelected([]);
       }
     } catch (failure) {
@@ -172,7 +177,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
   };
 
   const canSave = resolved?.status === "ok" && Boolean(listFolders && port.save);
-  const cannotSaveNow = !selected.length || pending || Boolean(batch);
+  const cannotSaveNow = !selected.length || pending || notice.pending || Boolean(batch);
   const refusalCode = driveSpaceCode(error);
   const batchCode = batch
     ? batch.results.map((item) => driveSpaceCode(item.code)).find((code) => code !== null) ?? null
@@ -223,6 +228,8 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
         </Button>
       </li>)}
     </ul> : null}
+    {notice.failed ? <InlineNotice tone="warning" message={notice.warning!}
+      action={notice.failed.ids.length && moveEntries ? <Button variant="secondary" pending={notice.pending} disabled={notice.pending} onClick={() => void notice.retry()}>{copy.external.retryMove}</Button> : notice.failed.landing && onOpenFolder ? <Button variant="secondary" onClick={() => onOpenFolder(notice.failed!.landing!.id, notice.failed!.landing!.name)}>{copy.external.openFolder}</Button> : undefined} /> : null}
     {refusalCode ? <SpaceNotice code={refusalCode} labels={zhCN.driveSpace} fullWidth
       undone={selected.length > 0 ? zhCN.driveSpace.undone.saved(selected.length) : undefined} /> : null}
     {!refusalCode ? <ShareFeedback error={error} onReload={() => { onContentRevision(); onBack(); }} /> : null}
@@ -232,7 +239,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
     {picker && listFolders ? <FolderPickerDialog open mode="copy" sourceIds={selected} sessionId={sessionId}
       labels={copy.external.picker} listFolders={listFolders} originElement={picker.origin}
       onClose={() => setPicker(null)}
-      onConfirm={(target) => void save(selected, target.id)} /> : null}
+      onConfirm={(target) => void save(selected, target.id, [], target.name)} /> : null}
     {batchCode ? (
       <SpaceNotice key={`space-${batch?.key}`} code={batchCode} labels={zhCN.driveSpace} fullWidth
         undone={zhCN.driveSpace.undone.saved(unsaved)} />
@@ -240,7 +247,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
     {batch ? <BatchResultNotice key={batch.key} results={batch.results} {...batchResultLabels}
       closeLabel={copy.external.close}
       onRetryFailed={!pending && !batch.receipt && !batch.results.some((item) => item.outcome === "unknown")
-        ? (failed) => void save(failed.map((item) => item.entryId), batch.target, batch.results) : undefined}
+        ? (failed) => void save(failed.map((item) => item.entryId), batch.target, batch.results, batch.targetName) : undefined}
       onReconcile={batch.receipt && !pending ? () => void reconcile() : undefined}
       onClose={() => { if (!batch.results.some((item) => item.outcome === "unknown")) setBatch(null); else onBack(); }} /> : null}
     {pageMenu}

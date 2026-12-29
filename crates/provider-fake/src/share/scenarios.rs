@@ -11,6 +11,7 @@ pub enum ShareScenario {
     CreateTimeoutUnknown,
     UpdateTimeoutUnknown,
     SavePartialFail,
+    SaveNoMap,
     SaveTimeoutUnknown,
     ResolveOk,
     ResolvePasscodeRequired,

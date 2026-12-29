@@ -369,8 +369,7 @@ impl<T: ApiTransport, S: Sleeper> ShareRemote for PikPakDrive<T, S> {
         code: &'a str,
         passcode: Option<&'a str>,
         ids: &'a [String],
-        target: Option<&'a EntryId>,
-    ) -> ShareFuture<'a, Vec<BatchItemResult>> {
-        Box::pin(async move { self.share_save(code, passcode, ids, target).await })
+    ) -> ShareFuture<'a, mypikpak_domain::share::SharedSave> {
+        Box::pin(async move { self.share_save(code, passcode, ids).await })
     }
 }

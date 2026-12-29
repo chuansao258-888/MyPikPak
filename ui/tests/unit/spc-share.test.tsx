@@ -30,7 +30,7 @@ function renderShare(items: SharedFile[], save: ReturnType<typeof refusingSave>,
 async function saveSelected() {
   fireEvent.click(await screen.findByRole("button", { name: "保存到网盘" }));
   const picker = within(await screen.findByRole("dialog", { name: "保存到网盘" }));
-  fireEvent.click(picker.getByRole("option", { name: "我的云盘" }));
+  fireEvent.click(picker.getByRole("option", { name: "全部文件" }));
   fireEvent.click(picker.getByRole("button", { name: "保存到此处" }));
 }
 
@@ -40,7 +40,7 @@ function refusingSave() {
       entryId, name: huge.name, outcome: "failed" as const, code: "drive_space_full",
     })),
     savedCount: 0,
-    targetPathLabel: "我的云盘",
+    targetPathLabel: "全部文件", createdIds: [], landedFolder: null, moveFailed: false,
   }));
 }
 
@@ -62,7 +62,7 @@ it("spc_b03_share_partial_save_keeps_only_failed_entries_selected", async () => 
       ? { entryId, name: huge.name, outcome: "succeeded" as const }
       : { entryId, name: folder.name, outcome: "failed" as const, code: "drive_space_full" }),
     savedCount: itemIds.includes("a") ? 1 : 0,
-    targetPathLabel: "我的云盘",
+    targetPathLabel: "全部文件", createdIds: [], landedFolder: null, moveFailed: false,
   }));
   renderShare([huge, folder], save as unknown as ReturnType<typeof refusingSave>);
   fireEvent.click(await screen.findByRole("button", { name: /大文件/ }));

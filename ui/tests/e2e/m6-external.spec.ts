@@ -27,7 +27,7 @@ test("external passcode gate and targeted partial retry use new request IDs", as
   await selectAndSave(page);
   await expect(page.getByText("失败 1 项")).toBeVisible();
   await page.getByRole("button", { name: "仅重试失败项" }).click();
-  await expect(page.getByText("已保存到网盘")).toBeVisible();
+  await expect(page.getByText("已保存到「旅行照片」")).toBeVisible();
   const calls = await page.evaluate(() => window.previewShareCalls?.save);
   expect(calls?.map((call) => call.itemIds)).toEqual([["item-1", "item-2"], ["item-2"]]);
   expect(calls?.[0]?.requestId).not.toEqual(calls?.[1]?.requestId);

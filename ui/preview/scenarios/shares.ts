@@ -150,20 +150,24 @@ export function createSyntheticShare(
             outcome: "failed" as const, code: "drive_space_full",
           })),
           savedCount: 0,
-          targetPathLabel: "我的云盘",
+          targetPathLabel: "全部文件", createdIds: [], landedFolder: null, moveFailed: false,
         };
       }
       saveAttempts++;
+      const firstAttemptSucceeds = mode === "move-failed" || mode === "normal-save";
       const results: BatchItemResult[] = itemIds.map((id, index) => ({
         entryId: id, name: externalItems.find((item) => item.id === id)!.name,
-        outcome: saveAttempts === 1 && index === 1 ? "failed" : "succeeded",
+        outcome: !firstAttemptSucceeds && saveAttempts === 1 && index === 1 ? "failed" : "succeeded",
       }));
       if (mode === "save-timeout" && saveAttempts === 1) {
         reconciliation = { status: "resolved", results };
         throw failUnknown();
       }
       return { results, savedCount: results.filter((item) => item.outcome === "succeeded").length,
-        targetPathLabel: targetFolderId ? "我的云盘 / 旅行照片" : "我的云盘" };
+        targetPathLabel: targetFolderId ? "旅行照片" : "全部文件",
+        createdIds: results.filter((item) => item.outcome === "succeeded").map((item) => `new-${item.entryId}`),
+        landedFolder: mode === "move-failed" ? { id: "landing", name: "Pack From Shared" } : { id: targetFolderId, name: targetFolderId ? "旅行照片" : "全部文件" },
+        moveFailed: mode === "move-failed" };
     },
   };
   if (snapshotOptions.netSnapshots) {

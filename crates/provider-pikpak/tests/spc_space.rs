@@ -385,15 +385,10 @@ async fn spc_b02_share_save_keeps_the_reason() {
         resp(200, failed_task(json!("file_space_not_enough"))),
     ]);
     let (d, _delays) = drive(fake.clone());
-    let results = timed(d.save(
-        &scope(),
-        "SHAREID1234SHAREID1234",
-        None,
-        &["f1".to_owned()],
-        Some(&EntryId("dst".into())),
-    ))
-    .await
-    .unwrap();
+    let results = timed(d.save(&scope(), "SHAREID1234SHAREID1234", None, &["f1".to_owned()]))
+        .await
+        .unwrap()
+        .results;
     assert_eq!(results[0].outcome, MutationOutcome::Failed);
     assert_eq!(results[0].code.as_deref(), Some("drive_space_full"));
 }
@@ -648,15 +643,10 @@ async fn spc_b03_share_save_later_ambiguous_portion_stays_unknown() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let ids: Vec<String> = (0..count).map(|index| format!("f{index}")).collect();
-    let results = timed(d.save(
-        &scope(),
-        "SHAREID1234SHAREID1234",
-        None,
-        &ids,
-        Some(&EntryId("dst".into())),
-    ))
-    .await
-    .unwrap();
+    let results = timed(d.save(&scope(), "SHAREID1234SHAREID1234", None, &ids))
+        .await
+        .unwrap()
+        .results;
     assert_eq!(results.len(), count);
     assert!(
         results[..batch]
@@ -704,15 +694,10 @@ async fn spc_b03_share_save_portion_stops_at_a_quota_refusal() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let ids: Vec<String> = (0..count).map(|index| format!("f{index}")).collect();
-    let results = timed(d.save(
-        &scope(),
-        "SHAREID1234SHAREID1234",
-        None,
-        &ids,
-        Some(&EntryId("dst".into())),
-    ))
-    .await
-    .unwrap();
+    let results = timed(d.save(&scope(), "SHAREID1234SHAREID1234", None, &ids))
+        .await
+        .unwrap()
+        .results;
     let batch = mypikpak_provider_pikpak::WRITE_BATCH_IDS_MAX;
     assert_eq!(results.len(), count);
     assert_eq!(

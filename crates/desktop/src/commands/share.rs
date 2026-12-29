@@ -3,7 +3,7 @@ use mypikpak_core::share::{
     SHARE_REVOKE_OPERATION, SHARE_SAVE_OPERATION, SHARE_UPDATE_OPERATION,
 };
 use mypikpak_domain::{
-    drive::{EntryId, MutationOutcome},
+    drive::EntryId,
     error::DomainError,
     share::{ShareId, ShareListQuery, ShareSort, ShareStatusFilter},
 };
@@ -383,7 +383,14 @@ pub async fn share_save<R: Runtime>(
                 &input.share_code,
                 input.passcode.as_deref(),
                 input.item_ids,
-                input.target_folder_id.map(EntryId),
+                if input.stay_in_shared {
+                    mypikpak_domain::share::SaveTarget::Landing
+                } else {
+                    input
+                        .target_folder_id
+                        .map(|id| mypikpak_domain::share::SaveTarget::Folder(EntryId(id)))
+                        .unwrap_or(mypikpak_domain::share::SaveTarget::Root)
+                },
             )
             .await
             .map_err(|error| {
@@ -395,16 +402,7 @@ pub async fn share_save<R: Runtime>(
                     &input.request_id,
                 )
             })?;
-        let saved_count = saved
-            .results
-            .iter()
-            .filter(|item| item.outcome == MutationOutcome::Succeeded)
-            .count() as u32;
-        Ok(ShareSavedDto {
-            results: batch_results(saved.results),
-            saved_count,
-            target_path_label: saved.target_label,
-        })
+        Ok(ShareSavedDto::from(saved))
     })
     .await
 }

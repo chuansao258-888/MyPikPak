@@ -1,7 +1,8 @@
 pub use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
     drive::{
-        DriveFuture, DriveRemote, DriveService, GET_OPERATION, LIST_OPERATION, ReconcileOutcome,
+        DriveFuture, DriveRemote, DriveService, GET_OPERATION, LIST_OPERATION, MOVE_OPERATION,
+        ReconcileOutcome,
     },
     session::{
         AuthLaunchTicket, AuthRemote, CredentialStore, LOGIN_OPERATION, LogoutInput, PortResult,
@@ -17,9 +18,9 @@ pub use mypikpak_domain::{
     error::DomainError::*,
     session::{AccountScope, AttemptId},
     share::{
-        CreatedShare, ExternalShareSnapshot, ResolveOutcome, ShareDetail, ShareExpiration, ShareId,
-        ShareListPage, ShareListQuery, SharePresetDays, ShareRecord, ShareSort, ShareStatus,
-        ShareStatusFilter, SharedFileItem,
+        CreatedShare, ExternalShareSnapshot, ResolveOutcome, SaveTarget, ShareDetail,
+        ShareExpiration, ShareId, ShareListPage, ShareListQuery, SharePresetDays, ShareRecord,
+        ShareSort, ShareStatus, ShareStatusFilter, SharedFileItem, SharedSave,
     },
     time::CalendarDate,
 };

@@ -503,6 +503,12 @@ function WorkspaceApp({
             initialPasscode={passcode ?? undefined}
             port={sharePort!}
             listFolders={drivePort.listFolders}
+            moveEntries={drivePort.moveEntries}
+            onOpenFolder={(folderId, folderName) => {
+              setFilesSearchOrigin({ folderId });
+              if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); setActivePage("files"); return; }
+              filesNav.handleOpenExtractFolder(folderId, folderName);
+            }}
             onBack={onBack}
             onContentRevision={() => setContentRevision((n) => n + 1)}
             onSessionChanged={sessionLife.handleSessionChanged}

@@ -239,12 +239,44 @@ impl ShareCreateWire {
 /// `POST /drive/v1/share/restore` answer (SHR-11). `restore_status` values
 /// are not proven (C2 recorded only that the field exists), so only the
 /// task id drives the outcome.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct ShareRestoreWire {
+    #[serde(default)]
+    pub params: Option<Value>,
     #[serde(default)]
     pub restore_task_id: Option<String>,
     #[serde(default)]
     pub restore_status: Option<String>,
+}
+
+impl std::fmt::Debug for ShareRestoreWire {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShareRestoreWire")
+            .field("restore_task_id", &"[REDACTED]")
+            .field("params", &"[REDACTED]")
+            .finish()
+    }
+}
+
+pub fn restore_map(params: Option<&Value>) -> Vec<(String, mypikpak_domain::drive::EntryId)> {
+    let map = match params.and_then(|value| value.get("trace_file_ids")) {
+        Some(Value::Object(map)) => map.clone(),
+        Some(Value::String(text)) => {
+            let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text) else {
+                return Vec::new();
+            };
+            map
+        }
+        _ => return Vec::new(),
+    };
+    map.into_iter()
+        .filter_map(|(key, value)| {
+            value
+                .as_str()
+                .filter(|v| !v.is_empty())
+                .map(|v| (key, mypikpak_domain::drive::EntryId(v.to_owned())))
+        })
+        .collect()
 }
 
 impl ShareRestoreWire {
@@ -569,5 +601,36 @@ mod tests {
             "7天后过期"
         );
         assert_eq!(sanitize_status_text(Some("  ")), None);
+    }
+}
+
+#[cfg(test)]
+mod lc117_tests {
+    use super::restore_map;
+    use serde_json::json;
+
+    #[test]
+    fn lc117_a_broken_map_is_empty() {
+        for value in [
+            json!({}),
+            json!({"trace_file_ids": ""}),
+            json!({"trace_file_ids": "broken"}),
+            json!({"trace_file_ids": "{\"id\": 123}"}),
+        ] {
+            assert!(restore_map(Some(&value)).is_empty());
+        }
+        assert!(restore_map(None).is_empty());
+    }
+
+    #[test]
+    fn lc117_a_direct_map_is_read() {
+        let value = json!({"trace_file_ids": {"old": "new"}});
+        assert_eq!(
+            restore_map(Some(&value)),
+            vec![(
+                "old".to_owned(),
+                mypikpak_domain::drive::EntryId("new".to_owned())
+            )]
+        );
     }
 }

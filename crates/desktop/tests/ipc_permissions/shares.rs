@@ -318,7 +318,32 @@ fn write_timeouts_reconcile_read_only_through_share_and_drive() {
             assert_eq!(result["results"][0]["outcome"], "succeeded");
             if mode == ShareScenario::SaveTimeoutUnknown {
                 assert_eq!(result["results"][1]["outcome"], "failed");
-                let drive = call(
+                let root = call(&workspace, &session, "drive_list", json!({"parentId":null}))
+                    .await
+                    .unwrap();
+                let landing_id = root["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|entry| entry["name"] == "Pack From Shared")
+                    .and_then(|entry| entry["id"].as_str())
+                    .expect("restored files keep the shared landing folder");
+                let landing = call(
+                    &workspace,
+                    &session,
+                    "drive_list",
+                    json!({"parentId":landing_id}),
+                )
+                .await
+                .unwrap();
+                assert!(
+                    landing["items"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|entry| entry["name"] == "行程计划.pdf")
+                );
+                let target = call(
                     &workspace,
                     &session,
                     "drive_list",
@@ -327,7 +352,7 @@ fn write_timeouts_reconcile_read_only_through_share_and_drive() {
                 .await
                 .unwrap();
                 assert!(
-                    drive["items"]
+                    !target["items"]
                         .as_array()
                         .unwrap()
                         .iter()
@@ -416,6 +441,10 @@ fn external_resolve_and_save_preserve_discriminants_and_partial_results() {
             .await
             .unwrap();
         assert_eq!(result["savedCount"], 1);
+        assert_eq!(result["createdIds"].as_array().unwrap().len(), 1);
+        assert_eq!(result["landedFolder"]["id"], Value::Null);
+        assert_eq!(result["landedFolder"]["name"], "全部文件");
+        assert_eq!(result["moveFailed"], false);
         assert_eq!(result["results"][1]["outcome"], "failed");
         assert_eq!(
             call(&workspace, &session, "share_save", input)

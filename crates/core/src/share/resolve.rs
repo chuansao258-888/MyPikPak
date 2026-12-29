@@ -111,14 +111,7 @@ impl ShareService {
                 }
                 reconcile_results(vec![item])
             }
-            (
-                result,
-                Observation::Save {
-                    target,
-                    before,
-                    mut items,
-                },
-            ) => {
+            (result, Observation::Save { before, mut items }) => {
                 match result {
                     Ok(Settlement::Saved(saved)) => items = saved.results,
                     Err(DomainError::MutationUnknown) => {}
@@ -130,7 +123,7 @@ impl ShareService {
                 {
                     return Err(DomainError::OperationNotFound);
                 }
-                let observed = self.observe_target(session, epoch, target).await?;
+                let observed = self.observe_landing(session, epoch).await?;
                 let original = items.clone();
                 for item in &mut items {
                     if item.outcome != MutationOutcome::Unknown {

@@ -3,8 +3,16 @@ use super::*;
 #[derive(Default)]
 pub struct Probe {
     pub writes: AtomicUsize,
+    pub moves: AtomicUsize,
+    pub listed_parents: Mutex<Vec<Option<EntryId>>>,
+    pub no_map: AtomicBool,
+    pub move_fail: AtomicBool,
+    pub same_name: AtomicBool,
+    pub fail_get: AtomicBool,
     pub lists: AtomicUsize,
     pub gets: AtomicUsize,
+    pub drive_gets: AtomicUsize,
+    pub new_parent: Mutex<Option<String>>,
     pub unknown: AtomicBool,
     pub ambiguous: AtomicBool,
     pub blank_name: AtomicBool,
@@ -20,11 +28,24 @@ impl DriveRemote for Probe {
     fn list_directory<'a>(
         &'a self,
         _: &'a AccountScope,
-        _: &'a DriveListQuery,
+        query: &'a DriveListQuery,
     ) -> DriveFuture<'a, DrivePage> {
-        Box::pin(async {
+        Box::pin(async move {
+            self.listed_parents
+                .lock()
+                .unwrap()
+                .push(query.parent_id.clone());
+            let items = if query.parent_id.is_none() {
+                let mut folder = drive_item("landing", "Pack From Shared");
+                folder.kind = EntryKind::Folder;
+                vec![folder]
+            } else if query.parent_id == Some(EntryId("landing".into())) {
+                self.saved.lock().unwrap().clone()
+            } else {
+                vec![]
+            };
             Ok(DrivePage {
-                items: self.saved.lock().unwrap().clone(),
+                items,
                 next_cursor: None,
             })
         })
@@ -35,14 +56,53 @@ impl DriveRemote for Probe {
         id: &'a EntryId,
     ) -> DriveFuture<'a, DriveEntryDetail> {
         Box::pin(async {
+            self.drive_gets.fetch_add(1, SeqCst);
+            if self.fail_get.load(SeqCst) {
+                return Err(MutationUnknown);
+            }
             Ok(DriveEntryDetail {
-                entry: drive_item(&id.0, "照片"),
-                location_path: vec![],
+                entry: {
+                    let mut entry = drive_item(&id.0, "照片");
+                    entry.kind = EntryKind::Folder;
+                    entry
+                },
+                location_path: if id.0.starts_with("new-") {
+                    self.new_parent
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .map(|id| {
+                            vec![mypikpak_domain::drive::DriveAncestor {
+                                id: Some(EntryId(id.clone())),
+                                name: "Pack From Shared".into(),
+                            }]
+                        })
+                        .unwrap_or_default()
+                } else {
+                    vec![]
+                },
                 created_at: None,
                 folder_stats: None,
                 add_source: None,
                 source_link: None,
             })
+        })
+    }
+    fn move_entries<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        ids: &'a [EntryId],
+        _: Option<&'a EntryId>,
+    ) -> DriveFuture<'a, Vec<BatchItemResult>> {
+        Box::pin(async move {
+            self.moves.fetch_add(1, SeqCst);
+            if self.move_fail.load(SeqCst) {
+                return Err(MutationUnknown);
+            }
+            Ok(ids
+                .iter()
+                .map(|id| result(&id.0, "", MutationOutcome::Succeeded))
+                .collect())
         })
     }
 }
@@ -209,8 +269,7 @@ impl ShareRemote for Probe {
         _: &'a str,
         _: Option<&'a str>,
         ids: &'a [String],
-        _: Option<&'a EntryId>,
-    ) -> ShareFuture<'a, Vec<BatchItemResult>> {
+    ) -> ShareFuture<'a, SharedSave> {
         Box::pin(async move {
             self.writes.fetch_add(1, SeqCst);
             let unknown = self.unknown.load(SeqCst);
@@ -218,16 +277,38 @@ impl ShareRemote for Probe {
             for (index, id) in ids.iter().enumerate() {
                 if !unknown || index == 0 {
                     saved.push(drive_item(&format!("new-{id}"), id));
+                    if self.ambiguous.load(SeqCst) {
+                        saved.push(drive_item(&format!("other-{id}"), id));
+                    }
                 }
             }
             if unknown {
                 return Err(MutationUnknown);
             }
             let blank = self.blank_name.load(SeqCst);
-            Ok(ids
-                .iter()
-                .map(|id| result(id, if blank { "" } else { id }, MutationOutcome::Succeeded))
-                .collect())
+            let same_name = self.same_name.load(SeqCst);
+            Ok(SharedSave {
+                results: ids
+                    .iter()
+                    .map(|id| {
+                        let name = if blank {
+                            ""
+                        } else if same_name {
+                            "same"
+                        } else {
+                            id.as_str()
+                        };
+                        result(id, name, MutationOutcome::Succeeded)
+                    })
+                    .collect(),
+                created: if self.no_map.load(SeqCst) {
+                    vec![]
+                } else {
+                    ids.iter()
+                        .map(|id| (id.clone(), EntryId(format!("new-{id}"))))
+                        .collect()
+                },
+            })
         })
     }
 }

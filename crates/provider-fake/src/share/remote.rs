@@ -7,7 +7,7 @@ use mypikpak_domain::{
     share::{
         CreatedShare, ResolveOutcome, ShareDetail, ShareExpiration, ShareId, ShareListCounts,
         ShareListLink, ShareListPage, ShareListQuery, ShareRecord, ShareSort, ShareStatus,
-        ShareStatusFilter,
+        ShareStatusFilter, SharedSave,
     },
 };
 use std::sync::atomic::Ordering::Relaxed;
@@ -248,8 +248,7 @@ impl ShareRemote for FakeShare {
         code: &'a str,
         passcode: Option<&'a str>,
         ids: &'a [String],
-        target: Option<&'a EntryId>,
-    ) -> ShareFuture<'a, Vec<BatchItemResult>> {
+    ) -> ShareFuture<'a, SharedSave> {
         Box::pin(async move {
             self.writes.fetch_add(1, Relaxed);
             let ResolveOutcome::Ok(snapshot) = self.external(code, passcode)? else {
@@ -257,13 +256,38 @@ impl ShareRemote for FakeShare {
             };
             let mut tree = sync::lock(&self.tree);
             let nodes = tree.get_mut(account).ok_or(DomainError::DriveNotFound)?;
-            if target.is_some_and(|target| {
-                nodes
-                    .get(&target.0)
-                    .is_none_or(|node| node.entry.kind != EntryKind::Folder)
-            }) {
-                return Err(DomainError::DriveNotFound);
+            let landing = nodes
+                .values()
+                .find(|node| {
+                    node.parent.is_none()
+                        && node.entry.kind == EntryKind::Folder
+                        && node.entry.name == "Pack From Shared"
+                })
+                .map(|node| node.entry.id.0.clone())
+                .unwrap_or_else(|| "saved-shares-folder".into());
+            if !nodes.contains_key(&landing) {
+                nodes.insert(
+                    landing.clone(),
+                    Node {
+                        parent: None,
+                        pending: false,
+                        entry: DriveEntry {
+                            id: EntryId(landing.clone()),
+                            name: "Pack From Shared".into(),
+                            kind: EntryKind::Folder,
+                            category: EntryCategory::Folder,
+                            width: None,
+                            height: None,
+                            size_bytes: None,
+                            content_hash: None,
+                            modified_at: Some(NOW.into()),
+                            created_at: Some(NOW.into()),
+                            starred: false,
+                        },
+                    },
+                );
             }
+            let mut created = Vec::new();
             let mut items = Vec::new();
             for (index, id) in ids.iter().enumerate() {
                 let item = snapshot
@@ -282,12 +306,12 @@ impl ShareRemote for FakeShare {
                 nodes.insert(
                     saved.clone(),
                     Node {
-                        parent: target.map(|id| id.0.clone()),
+                        parent: Some(landing.clone()),
                         pending: false,
                         entry: DriveEntry {
                             width: None,
                             height: None,
-                            id: EntryId(saved),
+                            id: EntryId(saved.clone()),
                             name: item.name.clone(),
                             kind: if folder {
                                 EntryKind::Folder
@@ -307,12 +331,19 @@ impl ShareRemote for FakeShare {
                         },
                     },
                 );
+                created.push((id.clone(), EntryId(saved)));
                 items.push(result(id, &item.name, None));
             }
             if self.scenario == ShareScenario::SaveTimeoutUnknown {
                 return Err(DomainError::MutationUnknown);
             }
-            Ok(items)
+            if self.scenario == ShareScenario::SaveNoMap {
+                created.clear();
+            }
+            Ok(SharedSave {
+                results: items,
+                created,
+            })
         })
     }
 }

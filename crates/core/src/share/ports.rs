@@ -4,7 +4,7 @@ use mypikpak_domain::{
     session::AccountScope,
     share::{
         CreatedShare, ResolveOutcome, ShareDetail, ShareExpiration, ShareId, ShareListPage,
-        ShareListQuery,
+        ShareListQuery, SharedSave,
     },
     time::CalendarDate,
 };
@@ -52,6 +52,5 @@ pub trait ShareRemote: Send + Sync {
         code: &'a str,
         pass: Option<&'a str>,
         ids: &'a [String],
-        target: Option<&'a EntryId>,
-    ) -> ShareFuture<'a, Vec<BatchItemResult>>;
+    ) -> ShareFuture<'a, SharedSave>;
 }

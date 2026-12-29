@@ -3,7 +3,7 @@
 use mypikpak_domain::{
     drive::{EntryId, MutationOutcome},
     error::DomainError,
-    share::ResolveOutcome,
+    share::{ResolveOutcome, SaveTarget},
 };
 
 use crate::share::SavedShare;
@@ -26,13 +26,13 @@ impl ShareService {
         code: &str,
         passcode: Option<&str>,
         ids: Vec<String>,
-        target: Option<EntryId>,
+        target: SaveTarget,
     ) -> Result<SavedShare, DomainError> {
         let remote = self.remote(SHARE_SAVE_OPERATION)?;
         let code = normalize_code(code)?;
         validate_passcode(passcode)?;
         let ids = normalize_ids(ids)?;
-        if let Some(id) = &target {
+        if let SaveTarget::Folder(id) = &target {
             validate_text(&id.0)?;
         }
         let digest = Digest::Save(
@@ -74,23 +74,31 @@ impl ShareService {
                 MutationOutcome::Unknown,
             ));
         }
-        let target_label = if let Some(id) = &target {
+        let (target_label, target_name) = if let SaveTarget::Folder(id) = &target {
             match self.drive.get_entry(session, id).await {
                 Ok(detail) if detail.entry.kind == mypikpak_domain::drive::EntryKind::Folder => {
-                    detail
+                    let name = detail.entry.name.clone();
+                    let label = detail
                         .location_path
                         .into_iter()
                         .map(|ancestor| ancestor.name)
                         .chain([detail.entry.name])
                         .collect::<Vec<_>>()
-                        .join(" / ")
+                        .join(" / ");
+                    (label, name)
                 }
                 Ok(_) => return Err(DomainError::InvalidInput),
-                Err(DomainError::UnsupportedCapability) => "所选文件夹".into(),
+                Err(DomainError::UnsupportedCapability) => {
+                    ("所选文件夹".into(), "所选文件夹".into())
+                }
                 Err(error) => return Err(error),
             }
+        } else if target == SaveTarget::Landing {
+            let name = super::placement::SAVED_SHARES_FOLDER.into();
+            (name, super::placement::SAVED_SHARES_FOLDER.into())
         } else {
-            "我的云盘".into()
+            let name = "全部文件".into();
+            (name, "全部文件".into())
         };
         // PV3-09 (PV-18): adapter results may arrive with blank names;
         // settle them against the names the resolve snapshot captured above.
@@ -99,7 +107,7 @@ impl ShareService {
             .map(|item| (item.entry_id.clone(), item.name.clone()))
             .collect();
         let before = self
-            .observe_target(session, epoch, target.clone())
+            .observe_landing(session, epoch)
             .await?
             .map(|entries| entries.into_iter().map(|entry| entry.id).collect());
         let receipt = self.reserve(
@@ -108,32 +116,41 @@ impl ShareService {
             request,
             digest,
             Observation::Save {
-                target: target.clone(),
-                before,
+                before: before.clone(),
                 items,
             },
         )?;
-        let result = remote
-            .save(&account, &code, passcode, &ids, target.as_ref())
-            .await
-            .map(|mut results| {
-                for item in &mut results {
+        let result = match remote.save(&account, &code, passcode, &ids).await {
+            Ok(mut saved) => {
+                for item in &mut saved.results {
                     if item.outcome == MutationOutcome::Unknown {
                         item.receipt = Some(receipt.clone());
                     }
                     if item.name.is_empty()
                         && let Some((_, name)) = captured
                             .iter()
-                            .find(|(entry_id, name)| *entry_id == item.entry_id && !name.is_empty())
+                            .find(|(id, name)| *id == item.entry_id && !name.is_empty())
                     {
                         item.name = name.clone();
                     }
                 }
-                Settlement::Saved(SavedShare {
-                    results,
-                    target_label,
-                })
-            });
+                self.place_saved(
+                    session,
+                    epoch,
+                    super::placement::Placement {
+                        request,
+                        target: &target,
+                        label: target_label,
+                        name: target_name,
+                        before,
+                    },
+                    saved,
+                )
+                .await
+                .map(Settlement::Saved)
+            }
+            Err(error) => Err(error),
+        };
         match self.settle(session, epoch, request, result)? {
             Settlement::Saved(saved) => Ok(saved),
             _ => Err(DomainError::StorageFailed),

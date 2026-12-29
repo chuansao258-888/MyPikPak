@@ -2,8 +2,8 @@ use mypikpak_domain::{
     drive::{BatchItemResult, EntryId, MutationOutcome, MutationReceiptId},
     error::DomainError,
     share::{
-        CreatedShare, ShareDetail, ShareExpiration, ShareId, ShareListLink, ShareListQuery,
-        ShareRecord,
+        CreatedShare, SaveTarget, ShareDetail, ShareExpiration, ShareId, ShareListLink,
+        ShareListQuery, ShareRecord,
     },
 };
 use std::collections::{HashMap, VecDeque};
@@ -17,7 +17,7 @@ use crate::limits::MAX_TICKETS;
 pub(super) enum Digest {
     Create(Vec<String>, ShareExpiration, bool),
     Update(ShareId, ShareExpiration),
-    Save(Vec<String>, Option<EntryId>, String),
+    Save(Vec<String>, SaveTarget, String),
     Revoke,
 }
 
@@ -37,6 +37,15 @@ pub struct ResolvedShare {
 pub struct SavedShare {
     pub results: Vec<BatchItemResult>,
     pub target_label: String,
+    pub created_ids: Vec<EntryId>,
+    pub landed: Option<LandedFolder>,
+    pub move_failed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LandedFolder {
+    pub id: Option<EntryId>,
+    pub name: String,
 }
 
 #[derive(Clone)]
@@ -48,7 +57,6 @@ pub(super) enum Observation {
         before: Option<Vec<ShareId>>,
     },
     Save {
-        target: Option<EntryId>,
         before: Option<Vec<EntryId>>,
         items: Vec<BatchItemResult>,
     },
@@ -67,6 +75,7 @@ pub(super) struct LedgerEntry {
 #[derive(Default)]
 pub(super) struct ShareState {
     pub session: String,
+    pub landing_id: Option<EntryId>,
     sequence: u64,
     ledger: VecDeque<(String, LedgerEntry)>,
     tickets: VecDeque<(String, Vec<ShareId>)>,

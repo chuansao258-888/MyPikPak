@@ -1903,6 +1903,18 @@ export type KeepRuleFolderDto = {
 
 export type KeepRuleKind = "keepWork" | "keepFolder" | "keepOldest" | "keepNewest" | "keepDeepest" | "deleteRoot" | "deleteSingle" | "deleteFolder" | "deleteCopyName";
 
+export type LandedFolderDto = LandedFolderDto_Serialize | LandedFolderDto_Deserialize;
+
+export type LandedFolderDto_Deserialize = {
+	id?: string | null,
+	name: string,
+};
+
+export type LandedFolderDto_Serialize = {
+	id: string | null,
+	name: string,
+};
+
 export type LibraryActorPhotoChangeDto = {
 	entityId: number,
 	photoAt: number,
@@ -4222,6 +4234,7 @@ export type ShareSaveInputDto_Deserialize = {
 	passcode?: string | null,
 	itemIds: string[],
 	targetFolderId: string | null,
+	stayInShared?: boolean,
 	requestId: string,
 	expectedSessionId: string,
 };
@@ -4231,6 +4244,7 @@ export type ShareSaveInputDto_Serialize = {
 	passcode: string | null,
 	itemIds: string[],
 	targetFolderId: string | null,
+	stayInShared: boolean,
 	requestId: string,
 	expectedSessionId: string,
 };
@@ -4241,12 +4255,18 @@ export type ShareSavedDto_Deserialize = {
 	results: BatchItemResultDto_Deserialize[],
 	savedCount: number,
 	targetPathLabel: string,
+	createdIds: string[],
+	landedFolder?: LandedFolderDto_Deserialize | null,
+	moveFailed: boolean,
 };
 
 export type ShareSavedDto_Serialize = {
 	results: BatchItemResultDto_Serialize[],
 	savedCount: number,
 	targetPathLabel: string,
+	createdIds: string[],
+	landedFolder: LandedFolderDto_Serialize | null,
+	moveFailed: boolean,
 };
 
 export type ShareSnapshotInputDto = ShareSnapshotInputDto_Serialize | ShareSnapshotInputDto_Deserialize;

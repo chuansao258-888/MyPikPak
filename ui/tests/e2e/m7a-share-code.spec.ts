@@ -67,6 +67,6 @@ test("a valid code routes to the 155 preview and the save flow completes (deskto
   const picker = page.getByRole("dialog", { name: "保存到网盘" });
   await picker.getByRole("option", { name: /旅行照片/ }).click();
   await picker.getByRole("button", { name: "保存到此处" }).click();
-  await expect(page.getByText("已保存到网盘")).toBeVisible();
+  await expect(page.getByText("已保存到「旅行照片」")).toBeVisible();
   expect(await page.evaluate(() => window.previewShareCalls?.save.length ?? 0)).toBe(1);
 });

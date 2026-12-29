@@ -185,13 +185,7 @@ async fn writes_never_send_twice_for_shares() {
         ]);
         let (d, _delays) = drive(fake.clone());
         let error = d
-            .save(
-                &scope(),
-                "SHAREID1234SHAREID1234",
-                None,
-                &["f1".to_owned()],
-                None,
-            )
+            .save(&scope(), "SHAREID1234SHAREID1234", None, &["f1".to_owned()])
             .await
             .expect_err(&format!("save must be ambiguous on {label}"));
         assert_eq!(error, DomainError::MutationUnknown, "save {label}");

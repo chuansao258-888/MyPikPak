@@ -44,26 +44,27 @@ fn write_count(fake: &Fake, method: &str, path: &str) -> usize {
 }
 
 #[tokio::test]
-async fn save_resolves_then_restores_with_fresh_token() {
+async fn lc117_the_restore_sends_no_folder_and_asks_for_the_new_ids() {
     let fake = Fake::ok(vec![
         opened_ok(),
         resp(
             200,
-            json!({"restore_task_id": "T1", "restore_status": "synthetic"}),
+            json!({"restore_task_id": "T1", "restore_status": "synthetic", "params": {"trace_file_ids": "{\"f1\":\"new-f1\"}"}}),
         ),
         resp(200, json!({"id": "T1", "phase": "PHASE_TYPE_COMPLETE"})),
     ]);
     let (d, delays) = drive(fake.clone());
-    let results = d
+    let saved = d
         .save(
             &scope(),
             SHARE_ID,
             None,
             &["f1".to_owned(), "f2".to_owned()],
-            Some(&EntryId("dst".into())),
         )
         .await
         .unwrap();
+    assert_eq!(saved.created, vec![("f1".into(), EntryId("new-f1".into()))]);
+    let results = saved.results;
     let requests = fake.requests();
     assert_eq!(requests[0].path, "/drive/v1/share");
     assert_eq!(requests[1].method, "POST");
@@ -71,7 +72,7 @@ async fn save_resolves_then_restores_with_fresh_token() {
     assert_eq!(
         requests[1].body,
         Some(json!({"share_id": SHARE_ID, "pass_code_token": "PT-9",
-                    "file_ids": ["f1", "f2"], "folder_id": "dst"}))
+                    "file_ids": ["f1", "f2"], "params": {"trace_file_ids": "f1,f2"}}))
     );
     assert_eq!(requests[2].path, "/drive/v1/tasks");
     assert_eq!(requests[2].segments, vec!["T1".to_owned()]);
@@ -97,18 +98,19 @@ async fn save_waits_for_the_restore_task() {
     ]);
     let (d, delays) = drive(fake.clone());
     let results = d
-        .save(&scope(), SHARE_ID, None, &["f1".to_owned()], None)
+        .save(&scope(), SHARE_ID, None, &["f1".to_owned()])
         .await
-        .unwrap();
+        .unwrap()
+        .results;
     assert_eq!(delays.lock().unwrap().as_slice(), &[300]);
     assert_eq!(results[0].outcome, MutationOutcome::Succeeded);
-    // Root target stays an explicit empty folder_id (SHR-11).
+    // Restore always lands in the shared-files folder.
     let restore = fake
         .requests()
         .into_iter()
         .find(|request| request.path == "/drive/v1/share/restore")
         .expect("restore sent");
-    assert_eq!(restore.body.as_ref().unwrap()["folder_id"], json!(""));
+    assert!(restore.body.as_ref().unwrap().get("folder_id").is_none());
 }
 
 #[tokio::test]
@@ -125,9 +127,10 @@ async fn save_poll_auth_expired_is_unknown() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let results = d
-        .save(&scope(), SHARE_ID, None, &["f1".to_owned()], None)
+        .save(&scope(), SHARE_ID, None, &["f1".to_owned()])
         .await
-        .unwrap();
+        .unwrap()
+        .results;
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].outcome, MutationOutcome::Unknown);
     assert_eq!(results[0].name, "一.mkv");
@@ -143,7 +146,7 @@ async fn save_restore_5xx_is_unknown_and_sent_once() {
     ]);
     let (d, delays) = drive(fake.clone());
     let error = d
-        .save(&scope(), SHARE_ID, None, &["f1".to_owned()], None)
+        .save(&scope(), SHARE_ID, None, &["f1".to_owned()])
         .await
         .expect_err("PV-17: a 5xx restore is ambiguous");
     assert_eq!(error, DomainError::MutationUnknown);
@@ -161,7 +164,7 @@ async fn save_wrong_passcode_sends_no_write() {
     )]);
     let (d, _delays) = drive(fake.clone());
     let error = d
-        .save(&scope(), SHARE_ID, Some("0000"), &["f1".to_owned()], None)
+        .save(&scope(), SHARE_ID, Some("0000"), &["f1".to_owned()])
         .await
         .expect_err("a wrong passcode fails before any write");
     assert_eq!(error, DomainError::PasscodeInvalid);
@@ -185,9 +188,10 @@ async fn save_reads_only_the_first_page() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let results = d
-        .save(&scope(), SHARE_ID, None, &["f1".to_owned()], None)
+        .save(&scope(), SHARE_ID, None, &["f1".to_owned()])
         .await
-        .unwrap();
+        .unwrap()
+        .results;
     assert_eq!(results[0].outcome, MutationOutcome::Succeeded);
     assert_eq!(results[0].name, "一.mkv");
     // No follow-up GET for token F1: exactly open + restore + one poll.
@@ -214,9 +218,10 @@ async fn save_without_task_id_keeps_items_unknown() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let results = d
-        .save(&scope(), SHARE_ID, None, &["f1".to_owned()], None)
+        .save(&scope(), SHARE_ID, None, &["f1".to_owned()])
         .await
-        .unwrap();
+        .unwrap()
+        .results;
     assert_eq!(results[0].outcome, MutationOutcome::Unknown);
     assert_eq!(results[0].code.as_deref(), Some("ambiguous"));
     assert_eq!(fake.count(), 2);
@@ -237,9 +242,49 @@ async fn save_own_share_400_file_restore_own_maps_to_own_error() {
     ]);
     let (d, _delays) = drive(fake.clone());
     let error = d
-        .save(&scope(), SHARE_ID, None, &["f1".to_owned()], None)
+        .save(&scope(), SHARE_ID, None, &["f1".to_owned()])
         .await
         .expect_err("400 file_restore_own must fail");
     assert_eq!(error, DomainError::ShareRestoreOwn);
     assert_eq!(write_count(&fake, "POST", "/drive/v1/share/restore"), 1);
+}
+
+#[tokio::test]
+async fn lc117_the_map_comes_from_the_finished_task() {
+    let fake = Fake::ok(vec![
+        opened_ok(),
+        resp(
+            200,
+            json!({"restore_task_id":"T", "params":{"trace_file_ids":"{\"f1\":\"answer\"}"}}),
+        ),
+        resp(
+            200,
+            json!({"phase":"PHASE_TYPE_COMPLETE", "params":{"trace_file_ids":"{\"f1\":\"task\"}"}}),
+        ),
+    ]);
+    let (drive, _) = drive(fake);
+    let saved = drive
+        .save(&scope(), SHARE_ID, None, &["f1".into()])
+        .await
+        .unwrap();
+    assert_eq!(saved.created, vec![("f1".into(), EntryId("task".into()))]);
+}
+
+#[tokio::test]
+async fn save_uses_the_answer_map_without_a_task() {
+    let fake = Fake::ok(vec![
+        opened_ok(),
+        resp(
+            200,
+            json!({"params":{"trace_file_ids":"{\"f1\":\"new-f1\"}"}}),
+        ),
+    ]);
+    let (drive, _) = drive(fake.clone());
+    let saved = drive
+        .save(&scope(), SHARE_ID, None, &["f1".into()])
+        .await
+        .unwrap();
+    assert_eq!(saved.results[0].outcome, MutationOutcome::Succeeded);
+    assert_eq!(saved.created, vec![("f1".into(), EntryId("new-f1".into()))]);
+    assert_eq!(fake.count(), 2);
 }

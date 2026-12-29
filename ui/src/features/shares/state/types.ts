@@ -43,6 +43,20 @@ export interface ShareDetail {
   passcode: string | null;
 }
 
+export interface LandedFolder {
+  id: string | null;
+  name: string;
+}
+
+export interface ShareSaved {
+  results: BatchItemResult[];
+  savedCount: number;
+  targetPathLabel: string;
+  createdIds: string[];
+  landedFolder: LandedFolder | null;
+  moveFailed: boolean;
+}
+
 interface SessionInput { expectedSessionId: string }
 interface WriteInput extends SessionInput { requestId: string }
 interface ResolveInput extends SessionInput { shareCode: string; passcode?: string | null }
@@ -77,9 +91,7 @@ export interface SharePort {
   revoke?(input: SessionInput & { confirmationToken: string }): Promise<{ results: BatchItemResult[] }>;
   reconcile(input: SessionInput & { mutationReceiptId: string }): Promise<ReconcileResult>;
   resolve?(input: ResolveInput): Promise<ResolveShare>;
-  save?(input: ResolveInput & WriteInput & { itemIds: string[]; targetFolderId: string | null }): Promise<{
-    results: BatchItemResult[]; savedCount: number; targetPathLabel: string;
-  }>;
+  save?(input: ResolveInput & WriteInput & { itemIds: string[]; targetFolderId: string | null; stayInShared?: boolean }): Promise<ShareSaved>;
 }
 
 export type ShareFolderList = (input: DriveListFoldersInput) => Promise<{

@@ -1,4 +1,29 @@
-use crate::{drive::EntryKind, time::CalendarDate};
+use crate::{
+    drive::{BatchItemResult, EntryId, EntryKind},
+    time::CalendarDate,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SaveTarget {
+    Landing,
+    Root,
+    Folder(EntryId),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SharedSave {
+    pub results: Vec<BatchItemResult>,
+    pub created: Vec<(String, EntryId)>,
+}
+
+impl std::fmt::Debug for SharedSave {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SharedSave")
+            .field("results", &self.results.len())
+            .field("created", &"[REDACTED]")
+            .finish()
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShareId(pub String);

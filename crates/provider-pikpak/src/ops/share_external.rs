@@ -6,16 +6,19 @@ use std::collections::BTreeSet;
 use mypikpak_domain::{
     drive::{BatchItemResult, EntryId, MutationOutcome},
     error::DomainError,
-    share::{ExternalShareSnapshot, ExternalUnavailableReason, ResolveOutcome, SharedFileItem},
+    share::{
+        ExternalShareSnapshot, ExternalUnavailableReason, ResolveOutcome, SharedFileItem,
+        SharedSave,
+    },
 };
 use serde_json::json;
 
 use crate::ops::client::{WRITE_BATCH_IDS_MAX, definite_error_code, failed_item, request};
-use crate::ops::task_wait::{TaskOutcome, wait_for_task};
+use crate::ops::task_wait::{TaskOutcome, wait_for_task_with_wire};
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::FileWire;
 use crate::wire::share::{
-    ShareStatusCode, decode_share_open, decode_share_restore, phrase_share_id,
+    ShareStatusCode, decode_share_open, decode_share_restore, phrase_share_id, restore_map,
 };
 
 use super::drive_read::PikPakDrive;
@@ -236,8 +239,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         code: &str,
         passcode: Option<&str>,
         ids: &[String],
-        target: Option<&EntryId>,
-    ) -> Result<Vec<BatchItemResult>, DomainError> {
+    ) -> Result<SharedSave, DomainError> {
         let Some((share_id, opened)) = self.open_code(code, passcode, false).await? else {
             return Err(DomainError::ShareNotFound);
         };
@@ -269,13 +271,14 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         };
         let entries: Vec<EntryId> = ids.iter().map(|id| EntryId(id.clone())).collect();
         let mut results = Vec::with_capacity(ids.len());
+        let mut created = Vec::new();
         let mut chunks = entries.chunks(WRITE_BATCH_IDS_MAX);
         while let Some(chunk) = chunks.next() {
             let body = json!({
                 "share_id": share_id,
                 "pass_code_token": pass_code_token,
                 "file_ids": chunk.iter().map(|entry| entry.0.clone()).collect::<Vec<_>>(),
-                "folder_id": target.map(|id| id.0.clone()).unwrap_or_default(),
+                "params": { "trace_file_ids": chunk.iter().map(|entry| entry.0.as_str()).collect::<Vec<_>>().join(",") },
             });
             let response = match self
                 .client
@@ -337,14 +340,21 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             // saved, so the portion is a definite failure with the reason and
             // the later portions are never sent.
             match restore.task_id() {
-                Some(task_id) => match wait_for_task(&self.client, task_id).await {
-                    TaskOutcome::Completed => {
+                Some(task_id) => match wait_for_task_with_wire(&self.client, task_id).await {
+                    (TaskOutcome::Completed, task) => {
+                        let task_params = task.as_ref().and_then(|task| task.params.as_ref());
+                        let from_task = restore_map(task_params);
+                        created.extend(if from_task.is_empty() {
+                            restore_map(restore.params.as_ref())
+                        } else {
+                            from_task
+                        });
                         results.extend(chunk.iter().map(|entry| {
                             save_item(&entry.0, name_of(&entry.0), MutationOutcome::Succeeded)
                         }));
                         continue;
                     }
-                    TaskOutcome::Failed { error: Some(error) } => {
+                    (TaskOutcome::Failed { error: Some(error) }, _) => {
                         results.extend(
                             chunk
                                 .iter()
@@ -356,9 +366,12 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                         }
                         break;
                     }
-                    TaskOutcome::Failed { error: None }
-                    | TaskOutcome::TimedOut
-                    | TaskOutcome::RateLimited(_) => {
+                    (
+                        TaskOutcome::Failed { error: None }
+                        | TaskOutcome::TimedOut
+                        | TaskOutcome::RateLimited(_),
+                        _,
+                    ) => {
                         results.extend(chunk.iter().map(|entry| {
                             save_item(&entry.0, name_of(&entry.0), MutationOutcome::Unknown)
                         }));
@@ -370,6 +383,17 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     }
                 },
                 None => {
+                    let answer_map = restore_map(restore.params.as_ref());
+                    if chunk
+                        .iter()
+                        .all(|entry| answer_map.iter().any(|(shared, _)| shared == &entry.0))
+                    {
+                        created.extend(answer_map);
+                        results.extend(chunk.iter().map(|entry| {
+                            save_item(&entry.0, name_of(&entry.0), MutationOutcome::Succeeded)
+                        }));
+                        continue;
+                    }
                     results.extend(chunk.iter().map(|entry| {
                         save_item(&entry.0, name_of(&entry.0), MutationOutcome::Unknown)
                     }));
@@ -380,7 +404,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 }
             }
         }
-        Ok(results)
+        Ok(SharedSave { results, created })
     }
 }
 
