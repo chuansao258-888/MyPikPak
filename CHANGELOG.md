@@ -10,9 +10,9 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 - **Upload folders open.** Every folder that is being uploaded can be opened to see the progress of each file, what waits, what is done and why a file failed.
 - **Files of a share open directly.** Folders can be entered level by level, and pictures and videos open without saving the share first.
-- **A copied share link opens a small window at once.** There is no need to switch to the app first, and the field for the password is in that window.
+- **A copied share link opens a small window at once.** There is no need to switch to the app first, and the field for the password is in that window. The small window has a button in the taskbar.
 - **Use as wallpaper.** Right-click a picture in the drive to make it the wallpaper of the app.
-- **Choose which duplicates go.** Every copy has a checkbox. An ordered list of rules decides which copy stays, and folders can be named to keep or to clear first.
+- **Choose which duplicates go.** Every copy has a checkbox, and any number may go or stay; the page tells you first when none would stay. An ordered list of rules decides which copy stays, and folders can be named to keep or to clear first.
 - **Uploads and downloads have a number each.** Up to 10 uploads and up to 5 downloads at once, both 5 by default.
 - The transfer page has "Start all".
 - "Pack From Shared" and "My Pack" are pinned from the start and can be unpinned.
@@ -22,7 +22,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - **Fewer notifications.** Uploads, downloads, cloud downloads, look-ups and subtitle searches send one notice when everything has ended, with the numbers that worked and failed. Nothing is sent while the window is in front.
 - The same tag from different sites has one name. Existing tags are updated.
 - All files, Recently added, Starred and the play history stay at the same place after a visit to another page.
-- When an upload folder is paused, the next one starts at once.
+- When an upload folder is paused, the next one starts at once, and continuing the first one no longer stops it.
 
 ### Fixed
 
@@ -32,6 +32,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - Performers without a photo are also looked up by name. Photos that an older version fetched are looked up once more.
 - A look-up that was written no longer reports "Operation failed, please try again".
 - A picture no longer flashes when the original has loaded.
+- "Retry failed" on the duplicates page leaves out the copies marked to stay.
 - The cards of the duplicates page look the same before and after scrolling.
 - Going back to a folder you have just seen shows its thumbnails at once. They no longer flash now and then.
 
