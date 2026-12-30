@@ -43,7 +43,13 @@ const matchesGroup = (verification: DuplicateVerification | undefined, group: Du
       && verification.sizeBytes === group.sizeBytes,
   );
 
-export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onFinished: () => void, active = true) {
+export function useDuplicateCleanup(
+  port: DuplicatesPort,
+  sessionId: string,
+  onFinished: () => void,
+  active = true,
+  onRestored?: (restored: ReadonlySet<string>, missing: ReadonlySet<string>) => void,
+) {
   const { mountedRef, activeRef, failAway } = useAwayNotice(active);
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState(false);
@@ -243,7 +249,10 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
       const remaining = notice.succeeded.filter((id) => !restored.has(id));
       if (remaining.length) setNotice({ ...notice, succeeded: remaining });
       else setNotice(null);
-      if (restored.size) onFinished();
+      if (restored.size) {
+        if (onRestored) onRestored(restored, new Set(remaining));
+        else onFinished();
+      }
     } finally {
       busyRef.current = false;
       setProgress(null);

@@ -25,10 +25,10 @@ import { Truncate } from "../../components/Truncate";
 import { useThumbnails } from "../../components/useThumbnails";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { formatByteSize } from "../../domain/format";
-import type { DuplicateCategory, DuplicateEntry, DuplicateGroup, DuplicateScope, DuplicatesPort } from "../../domain/duplicates";
+import type { DuplicateCategory, DuplicateEntry, DuplicateGroup, DuplicateScope, DuplicatesPort, DuplicatesResult } from "../../domain/duplicates";
 import { buildKeepFolderContext, defaultKeepRules, type KeepRule } from "../../domain/keepRules";
 import { resolveGroupChoice, toggleCopy, toggleGroupBox, type GroupChoiceState, type ManualChoice } from "../../domain/keepPolicy";
-import { useDuplicates } from "./hooks/useDuplicates";
+import { sameDuplicateScope, useDuplicates } from "./hooks/useDuplicates";
 import { useDuplicateCleanup } from "./hooks/useDuplicateCleanup";
 import { GroupCard } from "./components/GroupCard";
 import { DuplicatesToolbar } from "./components/DuplicatesToolbar";
@@ -57,8 +57,8 @@ type DuplicateDrivePort = ThumbnailPort & {
   listFolders?(input: { expectedSessionId: string; parentId: string | null; cursor?: string | null }): Promise<{ items: { id: string; name: string }[]; nextCursor: string | null }>;
 };
 
-export function DuplicatesView({ port, drivePort, sessionId, scope, active = true, onBack, onOpenFolder, onContentRevision }: {
-  port: DuplicatesPort; drivePort: DuplicateDrivePort; sessionId: string; scope: DuplicateScope; active?: boolean; onBack: () => void;
+export function DuplicatesView({ port, drivePort, sessionId, scope, openToken = 0, active = true, onBack, onOpenFolder, onContentRevision }: {
+  port: DuplicatesPort; drivePort: DuplicateDrivePort; sessionId: string; scope: DuplicateScope; openToken?: number; active?: boolean; onBack: () => void;
   onOpenFolder?: (entry: DuplicateEntry) => void; onContentRevision: () => void;
 }) {
   const initialFolderScopeRef = useRef<DuplicateScope | null>(scope.kind === "folder" ? scope : null);
@@ -123,7 +123,37 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
     [groups, keepPlanByGroup],
   );
 
-  const cleanup = useDuplicateCleanup(port, sessionId, () => { onContentRevision(); query.reload(); }, active);
+  const beforeCleanupRef = useRef<DuplicatesResult | null>(null);
+  const cleanup = useDuplicateCleanup(
+    port,
+    sessionId,
+    () => { onContentRevision(); query.reload(); },
+    active,
+    (_restored, missing) => {
+      onContentRevision();
+      const saved = beforeCleanupRef.current;
+      if (missing.size === 0) beforeCleanupRef.current = null;
+      if (saved) {
+        const restoredGroups = saved.groups
+          .map((group) => ({ ...group, entries: group.entries.filter((entry) => !missing.has(entry.id)) }))
+          .filter((group) => group.entries.length >= 2);
+        query.restoreResult({ ...saved, groups: restoredGroups });
+      }
+    },
+  );
+  const lastOpenTokenRef = useRef(openToken);
+  useEffect(() => {
+    if (openToken === lastOpenTokenRef.current) return;
+    lastOpenTokenRef.current = openToken;
+    initialFolderScopeRef.current = scope.kind === "folder" ? scope : null;
+    if (!sameDuplicateScope(viewScope, scope)) {
+      beforeCleanupRef.current = null;
+      setViewScope(scope);
+      setVisibleLimit(PAGE_STEP);
+    } else if (!query.loading) {
+      query.reload();
+    }
+  }, [openToken, query.loading, query.reload, scope, viewScope]);
   useEffect(() => { setSkippedOpen(false); }, [cleanup.notice]);
   const visibleGroups = useMemo(() => groups.slice(0, visibleLimit), [groups, visibleLimit]);
   const thumbnails = useThumbnails({ sessionId, drivePort, scope: query.result?.generation ?? 0 });
@@ -284,7 +314,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
               compact={compact}
               scope={viewScope}
               folderScope={initialFolderScopeRef.current}
-              onScope={(next) => { setViewScope(next); setVisibleLimit(PAGE_STEP); }}
+              onScope={(next) => { beforeCleanupRef.current = null; setViewScope(next); setVisibleLimit(PAGE_STEP); }}
               minSize={minSize}
               onMinSize={(next) => { setMinSize(next); setVisibleLimit(PAGE_STEP); }}
               ruleCount={rules.length}
@@ -389,7 +419,10 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
             action={
               <span className="mp-duplicate-notice-actions">
                 {cleanup.notice.retryIds.length ? (
-                  <Button variant="secondary" size="sm" pending={cleanup.pending} onClick={() => void cleanup.cleanup(groups, keepIds, cleanup.notice!.retryIds)}>
+                  <Button variant="secondary" size="sm" pending={cleanup.pending} onClick={() => {
+                    if (!cleanup.notice?.succeeded.length) beforeCleanupRef.current = query.result;
+                    void cleanup.cleanup(groups, keepIds, cleanup.notice!.retryIds);
+                  }}>
                     {t.retryFailed}
                   </Button>
                 ) : null}
@@ -453,6 +486,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         onConfirm={() => {
           const targetIds = singleGroupTarget ? singleGroupTarget.ids : deleteIds;
           setSingleGroupTarget(null);
+          if (!cleanup.notice?.succeeded.length) beforeCleanupRef.current = query.result;
           void cleanup.cleanup(groups, keepIds, targetIds);
         }}
       />

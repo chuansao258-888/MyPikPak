@@ -10,12 +10,34 @@ interface ActiveSearch {
   searchId: string;
 }
 
+const SCOPE_STALE_RESULT_MS = 200;
+
+export function sameDuplicateScope(a: DuplicateScope, b: DuplicateScope): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "all") return true;
+  if (a.kind === "folder" && b.kind === "folder") return a.id === b.id && a.recursive === b.recursive;
+  if (a.kind === "entries" && b.kind === "entries") {
+    return a.ids.length === b.ids.length && a.ids.every((id, index) => id === b.ids[index]);
+  }
+  return false;
+}
+
+function duplicateScopeKey(scope: DuplicateScope): string {
+  if (scope.kind === "all") return "all";
+  if (scope.kind === "folder") return `folder:${scope.id}:${scope.recursive ? "1" : "0"}`;
+  return `entries:${scope.ids.join(",")}`;
+}
+
 export function useDuplicates(port: DuplicatesPort, sessionId: string, scope: DuplicateScope, categories: DuplicateCategory[], minSizeBytes: number) {
   const [result, setResult] = useState<DuplicatesResult | null>(null);
   const [rules, setRules] = useState<KeepRule[] | null>(null);
   const confirmedRules = useRef<KeepRule[] | null>(null);
   const saveRevision = useRef(0);
   const activeSearch = useRef<ActiveSearch | null>(null);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const scopeKey = duplicateScopeKey(scope);
+  const resultScopeRef = useRef<DuplicateScope | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [stopped, setStopped] = useState(false);
@@ -30,6 +52,7 @@ export function useDuplicates(port: DuplicatesPort, sessionId: string, scope: Du
 
   const load = useCallback(async () => {
     cancelActive();
+    const requestedScope = scopeRef.current;
     // Unique over all pages: the host remembers a stop that came before its search.
     const searchId = newRequestId();
     activeSearch.current = { sessionId, searchId };
@@ -42,11 +65,12 @@ export function useDuplicates(port: DuplicatesPort, sessionId: string, scope: Du
         ? port.keepRules({ expectedSessionId: sessionId })
         : Promise.resolve(defaultKeepRules());
       const [next, nextRules] = await Promise.all([
-        port.find({ expectedSessionId: sessionId, searchId, scope, categories, minSizeBytes }),
+        port.find({ expectedSessionId: sessionId, searchId, scope: requestedScope, categories, minSizeBytes }),
         rulesRequest,
       ]);
       if (activeSearch.current?.searchId !== searchId) return;
       activeSearch.current = null;
+      resultScopeRef.current = requestedScope;
       setResult(next);
       if (readRevision === saveRevision.current) {
         confirmedRules.current = nextRules;
@@ -64,9 +88,20 @@ export function useDuplicates(port: DuplicatesPort, sessionId: string, scope: Du
       }
       setError(t.findFailed);
     }
-  }, [cancelActive, categories, minSizeBytes, port, scope, sessionId]);
+  }, [cancelActive, categories, minSizeBytes, port, scopeKey, sessionId]);
 
   useEffect(() => { void load(); }, [load, reloadKey]);
+
+  // LC-137 R2: never leave another scope's result standing past 200 ms.
+  useEffect(() => {
+    if (!loading || !result || !resultScopeRef.current) return;
+    if (sameDuplicateScope(resultScopeRef.current, scopeRef.current)) return;
+    const timer = window.setTimeout(() => {
+      resultScopeRef.current = null;
+      setResult(null);
+    }, SCOPE_STALE_RESULT_MS);
+    return () => window.clearTimeout(timer);
+  }, [loading, result, scopeKey]);
 
   // Stop only on unmount or session switch; hiding a kept-alive page does not unmount.
   useEffect(() => () => { cancelActive(); }, [cancelActive, sessionId]);
@@ -77,6 +112,17 @@ export function useDuplicates(port: DuplicatesPort, sessionId: string, scope: Du
     setStopped(true);
     setError(null);
   }, [cancelActive]);
+
+  const restoreResult = useCallback((next: DuplicatesResult) => {
+    cancelActive();
+    setLoading(false);
+    setStopped(false);
+    setError(null);
+    resultScopeRef.current = scopeRef.current;
+    setResult(next);
+  }, [cancelActive]);
+
+  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
   const saveRules = async (next: KeepRule[]): Promise<boolean | null> => {
     const revision = ++saveRevision.current;
@@ -101,7 +147,8 @@ export function useDuplicates(port: DuplicatesPort, sessionId: string, scope: Du
     loading,
     stopped,
     stop,
-    reload: () => setReloadKey((key) => key + 1),
+    reload,
+    restoreResult,
     setResult,
     saveRules,
   };

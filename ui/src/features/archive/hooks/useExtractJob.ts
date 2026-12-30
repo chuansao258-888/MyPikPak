@@ -88,6 +88,12 @@ export function useExtractJob({
     };
   }, []);
 
+  // LC-139: there is nothing to confirm while nothing is chosen, so the panel goes with the choice.
+  const nothingChosen = selected.size === 0;
+  useEffect(() => {
+    if (nothingChosen) setConfirmOpen(false);
+  }, [nothingChosen, confirmOpen]);
+
   const applyPolledStatus = (prev: ExtractJob, next: ExtractStatus): ExtractJob => {
     const nextProgress = normalizeProgress(next.progress);
     const now = Date.now();
@@ -162,7 +168,7 @@ export function useExtractJob({
   };
 
   const confirmExtract = async () => {
-    if (!target || startingRef.current) return;
+    if (!target || nothingChosen || startingRef.current) return;
     startingRef.current = true;
     const submittedSession = sessionId;
     const submittedTarget = target;

@@ -1,5 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { dropThumbnailImage, keepThumbnailImage } from "./thumbnailImageKeeper";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { dropThumbnailImage, isThumbnailImageKept, keepThumbnailImage } from "./thumbnailImageKeeper";
 
 export interface ThumbImageState {
   imgRef: RefObject<HTMLImageElement | null>;
@@ -13,7 +13,8 @@ export interface ThumbImageState {
 /**
  * Tracks thumbnail load/error state while skipping the 140ms fade when the
  * browser already has the decoded image in cache on mount/URL change (THC-B05).
- * With `keep`, a picture that has loaded is held for the next visit (THC-B20).
+ * With `keep`, a picture that has loaded is held for the next visit (THC-B20)
+ * and shown immediately without fading again (LC-138).
  */
 export function useThumbImageState(
   url: string | null,
@@ -42,16 +43,35 @@ export function useThumbImageState(
   useLayoutEffect(() => {
     setFailed(false);
     const img = imgRef.current;
-    if (url && img && img.complete && img.naturalWidth > 0) {
+    const complete = Boolean(url && img && img.complete && img.naturalWidth > 0);
+    const kept = Boolean(keep && url && isThumbnailImageKept(url));
+    if (complete || kept) {
       setLoaded(true);
       setCached(true);
-      hold();
-      fire();
+      if (complete) {
+        hold();
+        fire();
+      }
     } else {
       setLoaded(false);
       setCached(false);
     }
-  }, [url, fire, hold]);
+  }, [url, keep, fire, hold]);
+
+  // LC-138: remove the fade class once it ends or is cancelled so hiding and
+  // showing the page again never replays the animation.
+  useEffect(() => {
+    if (!loaded || cached) return;
+    const img = imgRef.current;
+    if (!img) return;
+    const finishFade = () => setCached(true);
+    img.addEventListener("animationend", finishFade);
+    img.addEventListener("animationcancel", finishFade);
+    return () => {
+      img.removeEventListener("animationend", finishFade);
+      img.removeEventListener("animationcancel", finishFade);
+    };
+  }, [loaded, cached, url]);
 
   const onLoad = useCallback(() => {
     setLoaded(true);
@@ -61,6 +81,7 @@ export function useThumbImageState(
 
   const onError = useCallback(() => {
     setFailed(true);
+    setLoaded(false);
     if (keptUrlRef.current) dropThumbnailImage(keptUrlRef.current);
   }, []);
 

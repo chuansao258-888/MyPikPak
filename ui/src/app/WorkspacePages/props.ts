@@ -34,6 +34,7 @@ export interface WorkspacePagesProps {
   collectionWorksPort?: CollectionWorksPort;
   duplicatesPort?: DuplicatesPort;
   duplicatesScope: DuplicateScope | null;
+  duplicatesOpenToken?: number;
   onOpenDuplicates: (scope: DuplicateScope) => void;
   onBackDuplicates: () => void;
   /** COL-R09: the App-owned shared collections picker (single dialog owner). */

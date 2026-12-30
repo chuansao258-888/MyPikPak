@@ -16,6 +16,7 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     || prev.collectionWorksPort !== next.collectionWorksPort
     || prev.duplicatesPort !== next.duplicatesPort
     || prev.duplicatesScope !== next.duplicatesScope
+    || prev.duplicatesOpenToken !== next.duplicatesOpenToken
     || prev.onOpenDuplicates !== next.onOpenDuplicates
     || prev.onBackDuplicates !== next.onBackDuplicates
     || prev.onRevealCollectionEntry !== next.onRevealCollectionEntry
