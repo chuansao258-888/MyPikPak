@@ -1,4 +1,5 @@
 import { driveSpace } from "./driveSpace";
+import { shareErrors } from "./shares";
 
 export const clipboard = {
   shareDetected: "检测到分享链接",
@@ -76,6 +77,7 @@ export const clipboard = {
     share_not_found: "分享无效或已失效",
     share_expired: "分享已过期",
     share_revoked: "分享已取消",
+    share_restore_own: shareErrors["share.restore_own"]!,
   } as Readonly<Record<string, string>>,
   shareBadge: "分享",
   fileCount: (count: number) => `${count} 个文件`,

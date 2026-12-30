@@ -645,6 +645,7 @@
   --wall-ink-light: #ffffff;
   --wall-ink-light-accent: #a9d1ff;
   --wall-ink-light-shadow: 0 0 1px rgb(16 20 28 / 90%), 0 0 2px rgb(16 20 28 / 90%), 0 0 3px rgb(16 20 28 / 70%), 0 0 5px rgb(16 20 28 / 35%);
+  --wall-ink-dark-shadow: 0 0 1px rgb(255 255 255 / 95%), 0 0 2px rgb(255 255 255 / 95%), 0 0 3px rgb(255 255 255 / 80%), 0 0 5px rgb(255 255 255 / 45%);
   --wall-ink-light-hover: rgb(255 255 255 / 16%);
   --wall-ink-light-glass: rgb(20 24 32 / 34%);
   --wall-ink-light-float: rgb(20 24 32 / 55%);

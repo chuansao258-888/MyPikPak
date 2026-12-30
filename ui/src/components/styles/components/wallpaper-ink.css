@@ -80,7 +80,7 @@
     /* works, performers, series, studios, tags */
     .mp-library-shelf h2, .mp-work-poster-copy,
     .mp-lib-avatar, .mp-lib-actor-name, .mp-lib-entity-card-name, .mp-lib-entity-count, .mp-lib-photo-text,
-    .mp-lib-entity-header :is(h1, p), .mp-lib-tag-row, .mp-lib-trail,
+    .mp-lib-entity-header :is(h1, p), .mp-lib-tag-row, .mp-lib-tag-group-heading, .mp-lib-trail,
     /* collections */
     .mp-cinema-title :is(h1, h2), .mp-cinema-meta, .mp-collection-breadcrumb,
     .mp-collections-sidebar-head > span:first-child, .mp-collection-tree-name, .mp-collection-count-slot,
@@ -156,7 +156,7 @@
      the thin glass of the window's frame. */
   :root[data-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
     --glass-ink: var(--color-ink-primary);
-    --glass-ink-shadow: none;
+    --glass-ink-shadow: var(--wall-ink-dark-shadow);
     --glass-accent: var(--plain-accent-text);
   }
   :root[data-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
@@ -166,7 +166,7 @@
   }
   :root[data-panel-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-content-panel, .mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
     --glass-ink: var(--plain-ink-primary);
-    --glass-ink-shadow: none;
+    --glass-ink-shadow: var(--wall-ink-dark-shadow);
     --glass-accent: var(--plain-accent-text);
   }
   :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-content-panel, .mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
@@ -180,7 +180,7 @@
   }
   :root[data-glass-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
     --glass-ink: var(--plain-ink-primary);
-    --glass-ink-shadow: none;
+    --glass-ink-shadow: var(--wall-ink-dark-shadow);
   }
   :root[data-glass-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
     --glass-ink: var(--wall-ink-light);

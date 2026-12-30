@@ -687,6 +687,7 @@ function WorkspaceApp({
           collectionWorksPort={collectionWorksPort}
           duplicatesPort={duplicatesPort}
           duplicatesScope={duplicatesFlow.scope}
+          duplicatesOpenToken={duplicatesFlow.openToken}
           onOpenDuplicates={duplicatesFlow.open}
           onBackDuplicates={duplicatesFlow.back}
           openCollectionPicker={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined}
