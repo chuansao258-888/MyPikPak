@@ -31,7 +31,11 @@ function isSharedAllLaneFile(file) {
   return false;
 }
 
+// Generated from every symbol in crates/ and ui/; only the fast gates read it.
+const SYMBOL_CATALOGUE = 'tools/guards/reuse-catalog.json';
+
 function isCommonIgnored(file) {
+  if (file === SYMBOL_CATALOGUE) return true;
   if (isReleaseMetaDoc(file)) return true;
   if (ROOT_MD_RE.test(file)) return true;
   if (isCiToolsFile(file)) return true;

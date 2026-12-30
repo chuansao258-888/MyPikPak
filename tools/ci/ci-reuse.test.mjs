@@ -326,6 +326,18 @@ test('CRU-07 exception during reading falls back to running every lane', () => {
   assert.ok(logs.length > 0);
 });
 
+test('CRU-03 the symbol catalogue runs no lane and nothing but the guards reads it', () => {
+  for (const lane of LANES) {
+    assert.equal(laneIgnores(lane, 'tools/guards/reuse-catalog.json'), true, lane);
+  }
+  assert.equal(laneIgnores('rust', 'tools/guards/foundation-baseline.json'), false);
+  const readers = ['crates', 'ui/src', 'ui/preview', 'ui/tests', 'tools/api-probe', 'tools/visual']
+    .flatMap((dir) => walkFiles(path.join(ROOT, dir)))
+    .filter((file) => /\.(?:rs|toml|ts|tsx|mjs|js|json|ps1)$/.test(file))
+    .filter((file) => fs.readFileSync(file, 'utf8').includes('reuse-catalog'));
+  assert.deepEqual(readers, []);
+});
+
 test('O-1 unit does not ignore ui/tests/e2e files', () => {
   assert.equal(laneIgnores('unit', 'ui/tests/e2e/m2-browse.spec.ts'), false);
   assert.equal(laneIgnores('unit', 'ui/tests/unit/foo.test.ts'), false);
