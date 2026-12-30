@@ -14,9 +14,9 @@ async function addCloudTask(page: Page, fill: (dialog: ReturnType<Page["getByRol
   await page.clock.runFor(600);
   await dialog.getByRole("button", { name: "添加 1 个任务", exact: true }).click();
   await page.clock.runFor(300);
-  await expect(dialog.getByRole("region", { name: "提交结果" }).getByText("已创建", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "完成", exact: true }).click();
+  // UX-01: the dialog closes with the press and the result is a notice.
   await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".mp-toast")).toContainText("已加入云下载");
 }
 
 for (const width of [1440, 980] as const) {
@@ -125,8 +125,10 @@ for (const width of [1440, 980] as const) {
     await page.setViewportSize({ width, height: width === 980 ? 720 : 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/?scenario=share-external&chrome=hidden&shareMode=single-own", { timeout: 15_000 });
-    const item = page.getByRole("button", { name: /行程计划/ });
-    await expect(item).toHaveAttribute("aria-pressed", "true");
+    // LC-116 R4: without a selection the whole level is saved, so one item needs no click.
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await expect(page.getByRole("option", { name: /行程计划/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "保存到网盘" })).toBeEnabled();
     await shoot(page, `lc16-b-share-single-${width}.png`);
 
     await page.getByRole("button", { name: "保存到网盘" }).click();
@@ -135,7 +137,7 @@ for (const width of [1440, 980] as const) {
     await picker.getByRole("button", { name: "保存到此处" }).click();
     await expect(page.getByText("这是你自己的分享，文件已在你的云盘中。", { exact: true })).toBeVisible();
     const [list, notice] = await Promise.all([
-      page.locator(".mp-external-items").boundingBox(), page.locator(".mp-external-share .mp-inline-notice").boundingBox()]);
+      page.locator(".mp-external-body").boundingBox(), page.locator(".mp-external-share .mp-inline-notice").boundingBox()]);
     expect(notice!.y - (list!.y + list!.height)).toBeCloseTo(12, 0);
     await shoot(page, `lc16-b-share-notice-${width}.png`);
   });

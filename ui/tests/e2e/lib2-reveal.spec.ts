@@ -38,10 +38,14 @@ for (const width of [1440, 980]) {
     expect(Math.max(menu!.y - (button!.y + button!.height), button!.y - (menu!.y + menu!.height))).toBeGreaterThanOrEqual(3.5);
     if (process.env.SHOT_OUT) await page.screenshot({ path: `${process.env.SHOT_OUT}/ui85-menu-${width}.png` });
     await reveal.click();
-    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
-    const breadcrumbs = page.getByRole("navigation").filter({ hasText: "全部文件" }).first();
+    // The folder of the work itself opens, not the one around it.
+    await expect(page.getByRole("heading", { name: "电影作品 02", exact: true, level: 1 })).toBeVisible();
+    const breadcrumbs = page.getByRole("navigation", { name: "目录路径" });
     await expect(breadcrumbs).toBeVisible();
-    await expect(page.getByRole("listbox", { name: "文件与文件夹列表" }).getByRole("option", { name: /电影作品 02/ })).toHaveAttribute("aria-selected", "true");
+    await expect(breadcrumbs).toContainText("电影作品 02");
+    const files = page.getByRole("listbox", { name: "文件与文件夹列表" });
+    await expect(files.getByRole("option", { name: /第 1 集\.mp4/ })).toBeVisible();
+    await expect(files.getByRole("option", { name: /第 2 集\.mp4/ })).toBeVisible();
     expect(runtimeErrors).toEqual([]);
   });
 }

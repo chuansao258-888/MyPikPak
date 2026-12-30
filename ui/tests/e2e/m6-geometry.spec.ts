@@ -62,5 +62,6 @@ test("155 primary action geometry", async ({ page }) => {
   await page.goto("/?scenario=share-external&chrome=hidden");
   const save = page.getByRole("button", { name: "保存到网盘" });
   await expect(save).toBeVisible();
-  await box(save, 103.9, 32);
+  // CONS-R16: the shared button owns its size; the fixed 104 px of the page are gone.
+  await box(save, 91, 32);
 });

@@ -39,6 +39,9 @@ for (const viewport of VIEWPORTS) {
       await expect(dialog.getByRole("button", { name: "添加 2 个任务" })).toBeEnabled();
       await dialog.getByRole("button", { name: "添加 2 个任务" }).click();
 
+      // UX-01: the dialog closes with the press; the lasting notice brings it back with what was not sent.
+      await expect(dialog).toHaveCount(0);
+      await page.locator(".mp-feedback-region").getByRole("button", { name: "查看", exact: true }).click();
       await expect(dialog.getByText("云盘空间不足，已提交 1 个，1 个未提交")).toBeVisible();
       await expect(box).toHaveValue("https://example.com/spacefull");
       await expect(dialog).toContainText("下载到");
@@ -55,8 +58,9 @@ for (const viewport of VIEWPORTS) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/?scenario=share-external&chrome=hidden&shareMode=space-full&delayMs=0");
       await expect(page.getByText("分享链接 · 预览，不会自动转存")).toBeVisible();
-      const item = page.getByRole("button", { name: /行程计划/ });
+      const item = page.getByRole("option", { name: /行程计划/ });
       await item.click();
+      await expect(item).toHaveAttribute("aria-selected", "true");
       await expect(page.getByText("云盘剩余 60.0 GB，可能放不下全部文件。")).toBeVisible();
       await expect(page.getByRole("button", { name: "保存到网盘" })).toBeEnabled();
 
@@ -66,7 +70,7 @@ for (const viewport of VIEWPORTS) {
       await picker.getByRole("button", { name: "保存到此处" }).click();
 
       await expect(page.getByText("云盘空间不足，1 项未保存")).toBeVisible();
-      await expect(item).toHaveAttribute("aria-pressed", "true");
+      await expect(item).toHaveAttribute("aria-selected", "true");
       await page.getByRole("button", { name: "查看空间" }).click();
       await expect(page.getByRole("dialog", { name: "传输配额详情" })).toBeVisible();
       await page.keyboard.press("Escape");

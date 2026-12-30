@@ -143,7 +143,7 @@ export const WORKSPACE_PAGES: readonly WorkspacePage[] = [
     await signInAt(page, width, "duplicates");
     await page.getByRole("option", { name: /旅行照片/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "在此文件夹中查重" }).click();
-    await expect(page.getByText("旅行原片.jpg")).toBeVisible();
+    await expect(page.getByText("旅行原片.jpg", { exact: true })).toBeVisible();
   } },
   { name: "archive", open: async (page, width) => {
     await signInAt(page, width, "m5b");

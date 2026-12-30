@@ -200,8 +200,9 @@ for (const viewport of VIEWPORTS) {
     await page.screenshot({ path: path.join(SHOTS_DIR, `collections-loading-${width}.png`), animations: "disabled" });
 
     // A failed first 片单 read with nothing to show is the shared error state with 重试.
+    // From the start: the library reads the tree ahead when it opens, so a later switch comes too late.
+    await page.addInitScript(() => { globalThis.previewFailing = ["listTree"]; });
     await gotoScenario(page, viewport, "");
-    await failing(page, "listTree");
     await page.getByRole("group", { name: "影库分段" }).getByRole("button", { name: "片单", exact: true }).click();
     await expect(page.locator(".mp-error-state")).toBeVisible();
     await expect(page.locator(".mp-error-state")).toContainText("无法加载片单");

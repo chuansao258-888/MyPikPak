@@ -82,10 +82,12 @@ for (const width of [1440, 980] as const) {
     await expect(group).toBeChecked();
 
     await open("external-share");
-    const save = panel.getByRole("button", { name: "保存到网盘" });
-    await expect(save).toBeDisabled();
+    // LC-116 R4: 保存到网盘 works without a selection too, so the rows show what Ctrl+A did.
+    await expect(panel.getByRole("option").first()).toBeVisible();
+    await expect(panel.locator('[role="option"][aria-selected="true"]')).toHaveCount(0);
     await page.keyboard.press("Control+a");
-    await expect(save).toBeEnabled();
+    await expect(panel.locator('[role="option"][aria-selected="true"]')).toHaveCount(await panel.getByRole("option").count());
+    await expect(panel.getByRole("button", { name: "保存到网盘" })).toBeEnabled();
   });
 
   test(`KBD-1 a text field keeps Ctrl+A and Delete for its text, a hidden page is not touched at ${width}`, async ({ page }) => {

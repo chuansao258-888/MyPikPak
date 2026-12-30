@@ -29,11 +29,11 @@ for (const width of [1440, 980]) {
     await page.evaluate(() => window.__mpTestUploadDrop?.({ phase: "leave" }));
     await expect(ring).toHaveCount(0);
     await expect(pill).toHaveCount(0);
-    // Drop: both vanish and the 已添加 toast appears in the capsule's spot.
+    // Drop: both vanish and the 已加入上传队列 toast appears in the capsule's spot.
     await page.evaluate(() => window.__mpTestUploadDrop?.({ phase: "over" }));
     await expect(ring).toBeVisible();
     await page.evaluate(() => window.__mpTestUploadDrop?.({ drop: { count: 2 } }));
-    await expect(page.locator(".mp-toast")).toContainText("已添加 2 个上传");
+    await expect(page.locator(".mp-toast")).toContainText("已加入上传队列 2 项");
     await expect(ring).toHaveCount(0);
     await expect(pill).toHaveCount(0);
   });

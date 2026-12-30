@@ -46,8 +46,8 @@ test("G1: external share page uses shared PageHeader and file-list row geometry"
   const alignment = await page.evaluate(() => {
     const titleRow = document.querySelector<HTMLElement>(".mp-content-title-row")!.getBoundingClientRect();
     const save = document.querySelector<HTMLElement>(".mp-external-save")!.getBoundingClientRect();
-    const panel = document.querySelector<HTMLElement>(".mp-external-items")!.getBoundingClientRect();
-    const firstIcon = document.querySelector<HTMLElement>(".mp-external-items li:first-child svg")!.getBoundingClientRect();
+    const panel = document.querySelector<HTMLElement>(".mp-external-body [role=option]")!.getBoundingClientRect();
+    const firstIcon = document.querySelector<HTMLElement>(".mp-external-body [role=option] :is(svg, img)")!.getBoundingClientRect();
     const expectedSaveTop = titleRow.top + (titleRow.height - save.height) / 2;
     return {
       saveTopDelta: Math.abs(save.top - expectedSaveTop),
