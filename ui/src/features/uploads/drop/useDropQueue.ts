@@ -62,8 +62,9 @@ export function useDropQueue({
     idleAgainRef.current = false;
     const runSession = sessionIdRef.current;
     void onHandleDropRef.current(next.event, next.target, next.noticeKey).then((result) => {
-      drainingRef.current = false;
+      // Another session has already emptied the queue and may be handing over a drop of its own.
       if (sessionIdRef.current !== runSession) return;
+      drainingRef.current = false;
       if (result === "handled") {
         if (queueRef.current[0] === next) queueRef.current.shift();
         drainQueue();

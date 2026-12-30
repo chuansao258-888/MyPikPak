@@ -29,6 +29,7 @@ import { ShareFeedback, shareError } from "./components/ShareFeedback";
 import { SharedFiles, canPreviewSharedFile } from "./components/SharedFiles";
 import { useExternalShareSave, type ExternalShareSaveState } from "./hooks/useExternalShareSave";
 import { useSharedFolder } from "./hooks/useSharedFolder";
+import { explainSaveFailures } from "./state/saveFailures";
 import type { ResolveShare, SessionChanged, SharedFile, ShareFolderList, SharePort } from "./state/types";
 
 interface ExternalShareProps {
@@ -362,6 +363,7 @@ export function ExternalSharePage({
   const batchCode = batch
     ? batch.results.map((item) => driveSpaceCode(item.code)).find((code) => code !== null) ?? null
     : null;
+  const explained = batch ? explainSaveFailures(batch.results) : null;
   const unsaved = batch?.results.filter((item) => item.outcome !== "succeeded").length ?? 0;
   const chosenBytes = knownTotalBytes(items.filter((item) => effectiveSaveIds.includes(item.id))
     .map((item) => item.kind === "folder" ? null : item.sizeBytes));
@@ -474,9 +476,10 @@ export function ExternalSharePage({
       <SpaceNotice key={`space-${batch?.key}`} code={batchCode} labels={zhCN.driveSpace} fullWidth
         undone={zhCN.driveSpace.undone.saved(unsaved)} />
     ) : null}
-    {batch ? <BatchResultNotice key={batch.key} results={batch.results} {...batchResultLabels}
+    {batch && explained ? <BatchResultNotice key={batch.key} results={explained.results} {...batchResultLabels}
+      moreLabel={explained.moreLabel}
       closeLabel={copy.external.close}
-      onRetryFailed={!saveBusy && !batch.receipt && !batch.results.some((item) => item.outcome === "unknown")
+      onRetryFailed={explained.canRetry && !saveBusy && !batch.receipt && !batch.results.some((item) => item.outcome === "unknown")
         ? (failed) => save(failed.map((item) => item.entryId), batch.target, batch.results, batch.targetName) : undefined}
       onReconcile={batch.receipt && !saveBusy ? () => reconcile() : undefined}
       onClose={() => { if (!batch.results.some((item) => item.outcome === "unknown")) saveFlow.dismissBatch(); else onBack(); }} /> : null}

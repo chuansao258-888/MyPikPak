@@ -70,7 +70,7 @@ pub fn on_drag_drop<R: Runtime>(window: &tauri::Window<R>, event: &DragDropEvent
         }
         DragDropEvent::Drop { paths, .. } => {
             state.reset_upload_drag_throttle();
-            let Some(drop_token) = crate::platform::token::confirmation_token() else {
+            let Some(drop_token) = state.new_drop_token() else {
                 emit_upload_drag(window, "leave", None);
                 return;
             };

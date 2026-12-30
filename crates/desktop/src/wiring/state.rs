@@ -350,6 +350,11 @@ impl AppState {
         *lock(&self.upload_drag_throttle) = None;
     }
 
+    /// LC-134 R1: names one drop, so its answer finds the folder it was made in.
+    pub(crate) fn new_drop_token(&self) -> Option<String> {
+        crate::platform::token::confirmation_token()
+    }
+
     /// TRF-DD02 (UPL-PR-9): process one native drop on the workspace window.
     /// Without a committed session the drop is ignored (`None`, no event);
     /// otherwise the paths are scanned, issued as grants and parked for the
