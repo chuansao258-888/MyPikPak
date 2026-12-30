@@ -6,6 +6,30 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+### Added
+
+- **Scraping many works asks first.** With several works chosen, or with "scrape all unscraped", a small window asks whether to replace existing covers, download subtitles, and write to the drive as soon as a work is found. Writing by itself takes only works with a single match, is off at first and remembers your choice.
+- **One notice at the end of such a run** says how many works were written, wait for your choice or were not found. "Choose" leads to the works that wait. With writing by itself switched on, a work is written as soon as you have chosen.
+
+### Fixed
+
+- Scrolling right after a return to "Recently added" or "Starred" is no longer pulled back to the old place.
+- A subtitle that was just downloaded is there when the player opens for the first time, and one that is found while a video plays appears by itself. It never replaces a subtitle you chose.
+- The cards of series and studios show real covers only, without half-transparent frames over them.
+- With a transparent look, the text of lists stays readable on a wallpaper with light and dark parts.
+- A question without further text has the normal gap between its title and its buttons.
+
+### Live checks
+
+You confirmed the other items of beta.2, so only these six are left. The stable 0.13.0 follows only when all are confirmed.
+
+1. **Scrolling.** Scroll down in "Recently added", go to another page and back, and turn the wheel at once: the list keeps going down. Without the wheel it stands where it was.
+2. **Subtitles.** Find a subtitle for a work that has none and play it as soon as the notice says it was found: the subtitle is there the first time.
+3. **Series and studios.** Open "Series" in the library: a series with one or two works shows one or two whole covers and no white frames.
+4. **Lists.** With your own wallpaper and the transparency at 100, switch to the list view: names, sizes and times are readable.
+5. **Questions.** Clear the search history: there is a gap between the title and the buttons.
+6. **Scraping many works.** Choose several works and press "Scrape": the options come first. Switch on writing by itself and start: works that are found are written, and one notice comes at the end. If some wait for a choice, press "Choose"; after your choice the work is written.
+
 ## [0.13.0-beta.2] - 2026-12-30
 
 ### Fixed
