@@ -9,6 +9,7 @@ import {
   SCOPED_SPEC,
 } from './ci-reuse.mjs';
 import { defaultGetJobs, defaultListCiRuns } from './github-runs.mjs';
+import { RUST_PART_NAMES } from './rust-parts.mjs';
 import {
   isCiToolsFile,
   isPackagingSensitive,
@@ -274,6 +275,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           '\ne2e_scope=' + plan.e2eScope +
           '\ne2e_base=' + plan.e2eBase +
           '\nvisual_base=' + plan.visualBase +
+          '\nrust_parts_list=' + JSON.stringify(RUST_PART_NAMES) +
           '\n'
       );
       if (process.env.GITHUB_STEP_SUMMARY) {

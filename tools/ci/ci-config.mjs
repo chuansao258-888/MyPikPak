@@ -250,11 +250,26 @@ function checkWorkflowTop(content, lines, errors) {
 }
 
 function checkJobShapes(lines, map, errors) {
-  for (const jobName of ['fast', 'ui-unit', 'ui-visual', 'e2e', 'ui', 'rust', 'app', 'ci-required']) {
+  const expectedJobs = [
+    'plan',
+    'fast',
+    'ui-unit',
+    'ui-visual',
+    'e2e',
+    'ui',
+    'rust-lint',
+    'rust-tests',
+    'rust',
+    'app',
+    'ci-required',
+  ];
+  for (const jobName of expectedJobs) {
     if (!map.has(jobName)) errors.push(`workflow must define job ${jobName}`);
   }
+  const ubuntuJobs = new Set(['plan', 'ui', 'rust', 'ci-required']);
+  const noCheckoutJobs = new Set(['ui', 'rust', 'ci-required']);
   for (const [jobName, job] of map.entries()) {
-    const runner = jobName === 'ui' ? 'ubuntu-latest' : 'windows-2025';
+    const runner = ubuntuJobs.has(jobName) ? 'ubuntu-latest' : 'windows-2025';
     if (!new RegExp('^ *runs-on:\\s*' + escapeRegExp(runner) + '\\s*$', 'm').test(job.text)) {
       errors.push(`job ${jobName} must run on ${runner}`);
     }
@@ -267,10 +282,10 @@ function checkJobShapes(lines, map, errors) {
         errors.push(`job ${jobName} timeout-minutes must be between 1 and 120`);
       }
     }
-    if (jobName === 'fast') {
+    if (jobName === 'plan') {
       const permIndex = findKeyLine(lines, 'permissions', job.start, job.end);
       if (permIndex < 0) {
-        errors.push('fast job must declare permissions contents: read and actions: read');
+        errors.push('plan job must declare permissions contents: read and actions: read');
       } else {
         const permBlock = childBlock(lines, permIndex);
         const permLines = normalizeLines(permBlock.text)
@@ -278,13 +293,13 @@ function checkJobShapes(lines, map, errors) {
           .filter(Boolean)
           .sort();
         if (permLines.length !== 2 || permLines[0] !== 'actions: read' || permLines[1] !== 'contents: read') {
-          errors.push('fast job permissions must be exactly contents: read and actions: read');
+          errors.push('plan job permissions must be exactly contents: read and actions: read');
         }
       }
     } else if (findKeyLine(lines, 'permissions', job.start, job.end) >= 0) {
-      errors.push(`only fast job may declare a permissions block (found on ${jobName})`);
+      errors.push(`only plan job may declare a permissions block (found on ${jobName})`);
     }
-    if (jobName !== 'ci-required' && jobName !== 'ui') {
+    if (!noCheckoutJobs.has(jobName)) {
       if (!usesStep(job.text, 'actions/checkout')) {
         errors.push(`job ${jobName} must checkout the repository`);
       }
@@ -296,15 +311,15 @@ function checkJobShapes(lines, map, errors) {
       }
     }
   }
-  for (const fullJob of ['ui-unit', 'ui-visual', 'e2e', 'rust', 'app']) {
+  for (const fullJob of ['ui-unit', 'ui-visual', 'e2e', 'rust-lint', 'rust-tests', 'app']) {
     const job = map.get(fullJob);
     if (!job) continue;
     if (!/^ *timeout-minutes:\s*120\s*$/m.test(job.text)) {
       errors.push(`full job ${fullJob} must declare timeout-minutes: 120`);
     }
     const needsMatch = /^ *needs:\s*(.+)$/m.exec(job.text);
-    if (!needsMatch || !/\bfast\b/.test(needsMatch[1])) {
-      errors.push(`full job ${fullJob} must wait for fast via needs: fast`);
+    if (!needsMatch || !/\bplan\b/.test(needsMatch[1])) {
+      errors.push(`full job ${fullJob} must wait for plan via needs: plan`);
     }
   }
   for (const uiJobName of ['ui-unit', 'ui-visual', 'e2e']) {
@@ -317,7 +332,7 @@ function checkJobShapes(lines, map, errors) {
       errors.push(`${uiJobName} job must not install Rust, Tauri CLI or libmpv`);
     }
   }
-  for (const setupJob of ['rust', 'app']) {
+  for (const setupJob of ['rust-lint', 'rust-tests', 'app']) {
     const job = map.get(setupJob);
     if (!job) continue;
     if (!usesStep(job.text, './.github/actions/setup')) {
@@ -333,7 +348,7 @@ function checkJobShapes(lines, map, errors) {
     if (!needsMatch) {
       errors.push('ci-required must depend on the CI jobs');
     } else {
-      for (const dep of ['fast', 'ui', 'rust', 'app']) {
+      for (const dep of ['plan', 'fast', 'ui', 'rust', 'app']) {
         if (!new RegExp('\\b' + dep + '\\b').test(needsMatch[1])) {
           errors.push(`ci-required needs ${dep}`);
         }
@@ -353,19 +368,26 @@ function checkJobShapes(lines, map, errors) {
   }
 }
 
-function checkFastJob(job, lines, errors) {
+function checkPlanJob(job, lines, errors) {
   if (!job) return;
   const text = job.text;
+  if (!/^ *name:\s*Plan\s*$/m.test(text)) {
+    errors.push('plan job must be named Plan');
+  }
   if (!/tools\/ci\/ci-base\.mjs/.test(text)) {
-    errors.push('fast job must resolve base SHA with tools/ci/ci-base.mjs');
+    errors.push('plan job must resolve base SHA with tools/ci/ci-base.mjs');
   }
   if (!/INPUT_BASE:\s*\$\{\{\s*inputs\.base\s*\}\}/.test(text)) {
-    errors.push('fast job must pass INPUT_BASE from inputs.base');
+    errors.push('plan job must pass INPUT_BASE from inputs.base');
+  }
+  if (/npm\s+--prefix|\bcache:\s*npm\b/.test(text)) {
+    errors.push('plan job must not run npm or cache npm');
   }
   if (!/^ *outputs:\s*$/m.test(text) || !/base_sha:/.test(text)) {
-    errors.push('fast job must expose the resolved base SHA as an output');
+    errors.push('plan job must expose the resolved base SHA as an output');
   }
   for (const output of [
+    'tier',
     'package',
     'e2e_shards',
     'e2e_shards_list',
@@ -376,24 +398,52 @@ function checkFastJob(job, lines, errors) {
     'e2e_scope',
     'e2e_base',
     'visual_base',
+    'rust_parts_list',
   ]) {
     if (!new RegExp('^ *' + output + ':\\s*\\$\\{\\{\\s*steps\\.base\\.outputs\\.' + output + '\\s*\\}\\}\\s*$', 'm').test(text)) {
-      errors.push(`fast job must expose ${output} as an output`);
+      errors.push(`plan job must expose ${output} as an output`);
     }
   }
-  const fastSteps = stepBlocks(lines, job.start, job.end);
-  const tokenSteps = fastSteps.filter((step) => /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/.test(step.text));
+  const planSteps = stepBlocks(lines, job.start, job.end);
+  const tokenSteps = planSteps.filter((step) => /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/.test(step.text));
   if (tokenSteps.length !== 1 || !/tools\/ci\/ci-tier\.mjs plan/.test(tokenSteps[0].text)) {
-    errors.push('fast job must pass GH_TOKEN only on the plan step');
+    errors.push('plan job must pass GH_TOKEN only on the plan step');
   }
-  const planUpload = fastSteps.find((step) => /name:\s*ci-plan-\$\{\{\s*github\.run_attempt\s*\}\}/.test(step.text));
+  const planUpload = planSteps.find((step) => /name:\s*ci-plan-\$\{\{\s*github\.run_attempt\s*\}\}/.test(step.text));
   if (!planUpload) {
-    errors.push('fast job must upload ci-plan-${{ github.run_attempt }} on every event');
+    errors.push('plan job must upload ci-plan-${{ github.run_attempt }} on every event');
   } else {
-    if (!/^ *path:\s*ci-plan\.json\s*$/m.test(planUpload.text)) errors.push('fast job ci-plan artifact must upload ci-plan.json');
-    if (!/^ *retention-days:\s*30\s*$/m.test(planUpload.text)) errors.push('fast job ci-plan artifact must retain 30 days');
-    if (!/^ *if-no-files-found:\s*error\s*$/m.test(planUpload.text)) errors.push('fast job ci-plan artifact must fail when missing');
-    if (/^ *if:\s*/m.test(planUpload.text)) errors.push('fast job ci-plan artifact must upload on every event including workflow_call');
+    if (!/^ *path:\s*ci-plan\.json\s*$/m.test(planUpload.text)) errors.push('plan job ci-plan artifact must upload ci-plan.json');
+    if (!/^ *retention-days:\s*30\s*$/m.test(planUpload.text)) errors.push('plan job ci-plan artifact must retain 30 days');
+    if (!/^ *if-no-files-found:\s*error\s*$/m.test(planUpload.text)) errors.push('plan job ci-plan artifact must fail when missing');
+    if (/^ *if:\s*/m.test(planUpload.text)) errors.push('plan job ci-plan artifact must upload on every event including workflow_call');
+  }
+  if (!usesStep(text, 'actions/setup-node')) errors.push('plan job must setup Node');
+  if (!/^ *node-version:\s*['"]?24['"]?\s*$/m.test(text)) errors.push('plan job must use Node 24');
+}
+
+// The temporary folder of the runner lies on the slow system drive; database and Git tests live in it.
+function checkTempOnWorkDrive(text, jobName, errors) {
+  for (const name of ['TEMP', 'TMP']) {
+    if (!text.includes(`"${name}=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV`)) {
+      errors.push(`${jobName} job must put ${name} on the work drive (RUNNER_TEMP)`);
+    }
+  }
+}
+
+function checkFastJob(job, _lines, errors) {
+  if (!job) return;
+  const text = job.text;
+  const needsMatch = /^ *needs:\s*(.+)$/m.exec(text);
+  if (!needsMatch || !/\bplan\b/.test(needsMatch[1])) {
+    errors.push('fast job must wait for plan via needs: plan');
+  }
+  checkTempOnWorkDrive(text, 'fast', errors);
+  if (/GH_TOKEN:/.test(text)) {
+    errors.push('fast job must not receive GH_TOKEN');
+  }
+  if (!/BASE_SHA:\s*\$\{\{\s*needs\.plan\.outputs\.base_sha\s*\}\}/.test(text)) {
+    errors.push('fast job must pass BASE_SHA from needs.plan.outputs.base_sha');
   }
   if (!/node tools\/guards\/run-all\.mjs --check --base\b/.test(text)) {
     errors.push('fast job must run node tools/guards/run-all.mjs --check --base SHA');
@@ -420,8 +470,8 @@ function checkUiUnitJob(job, _lines, errors) {
   ]) {
     if (!pattern.test(text)) errors.push(`ui-unit job must run ${label}`);
   }
-  if (!/^ *if:\s*needs\.fast\.outputs\.run_unit\s*==\s*'true'\s*$/m.test(text)) {
-    errors.push("ui-unit job must run only when needs.fast.outputs.run_unit == 'true'");
+  if (!/^ *if:\s*needs\.plan\.outputs\.run_unit\s*==\s*'true'\s*$/m.test(text)) {
+    errors.push("ui-unit job must run only when needs.plan.outputs.run_unit == 'true'");
   }
   if (!usesStep(text, './.github/actions/ui-browser')) {
     errors.push('ui-unit job must use ./.github/actions/ui-browser');
@@ -452,8 +502,8 @@ function checkUiVisualJob(job, lines, errors) {
   if (!/^ *name:\s*UI visual\s*$/m.test(text)) {
     errors.push('ui-visual job must be named UI visual');
   }
-  if (!/^ *if:\s*needs\.fast\.outputs\.run_visual\s*==\s*'true'\s*$/m.test(text)) {
-    errors.push("ui-visual job must run only when needs.fast.outputs.run_visual == 'true'");
+  if (!/^ *if:\s*needs\.plan\.outputs\.run_visual\s*==\s*'true'\s*$/m.test(text)) {
+    errors.push("ui-visual job must run only when needs.plan.outputs.run_visual == 'true'");
   }
   if (!usesStep(text, './.github/actions/ui-browser')) {
     errors.push('ui-visual job must use ./.github/actions/ui-browser');
@@ -467,8 +517,8 @@ function checkUiVisualJob(job, lines, errors) {
   if (!/node tools\/visual\/compare\.mjs \$env:VISUAL_BASE/.test(text)) {
     errors.push('ui-visual job must run node tools/visual/compare.mjs $env:VISUAL_BASE');
   }
-  if (!/VISUAL_BASE:\s*\$\{\{\s*needs\.fast\.outputs\.visual_base\s*\}\}/.test(text)) {
-    errors.push('ui-visual job must pass VISUAL_BASE from fast');
+  if (!/VISUAL_BASE:\s*\$\{\{\s*needs\.plan\.outputs\.visual_base\s*\}\}/.test(text)) {
+    errors.push('ui-visual job must pass VISUAL_BASE from plan');
   }
   if (!/^ *MYPIKPAK_PREVIEW_PORT:\s*'5173'\s*$/m.test(text)) {
     errors.push("ui-visual job must set MYPIKPAK_PREVIEW_PORT: '5173'");
@@ -505,19 +555,22 @@ function checkUiVisualJob(job, lines, errors) {
 function checkE2eJob(job, lines, errors) {
   if (!job) return;
   const text = job.text;
-  if (!/^ *if:\s*needs\.fast\.outputs\.run_e2e\s*==\s*'true'\s*$/m.test(text)) {
-    errors.push("e2e job must run only when needs.fast.outputs.run_e2e == 'true'");
+  if (!/^ *if:\s*needs\.plan\.outputs\.run_e2e\s*==\s*'true'\s*$/m.test(text)) {
+    errors.push("e2e job must run only when needs.plan.outputs.run_e2e == 'true'");
   }
   if (!/^ *strategy:\s*$/m.test(text)) errors.push('e2e job must declare a strategy');
   if (!/^ *fail-fast:\s*false\s*$/m.test(text)) errors.push('e2e job must set fail-fast: false');
-  if (!/^ *shard:\s*\$\{\{\s*fromJSON\(needs\.fast\.outputs\.e2e_shards_list\)\s*\}\}\s*$/m.test(text)) {
-    errors.push('e2e job matrix shard must use fromJSON(needs.fast.outputs.e2e_shards_list)');
+  if (!/^ *shard:\s*\$\{\{\s*fromJSON\(needs\.plan\.outputs\.e2e_shards_list\)\s*\}\}\s*$/m.test(text)) {
+    errors.push('e2e job matrix shard must use fromJSON(needs.plan.outputs.e2e_shards_list)');
   }
-  if (!/^ *E2E_SHARDS:\s*\$\{\{\s*needs\.fast\.outputs\.e2e_shards\s*\}\}\s*$/m.test(text)) {
-    errors.push('e2e job must pass E2E_SHARDS from fast');
+  if (!/^ *E2E_SHARDS:\s*\$\{\{\s*needs\.plan\.outputs\.e2e_shards\s*\}\}\s*$/m.test(text)) {
+    errors.push('e2e job must pass E2E_SHARDS from plan');
   }
-  if (!/^ *E2E_BASE:\s*\$\{\{\s*needs\.fast\.outputs\.e2e_base\s*\}\}\s*$/m.test(text)) {
-    errors.push('e2e job must pass E2E_BASE from fast: ci-tier.mjs specs reads the changed specs against it');
+  if (!/^ *E2E_BASE:\s*\$\{\{\s*needs\.plan\.outputs\.e2e_base\s*\}\}\s*$/m.test(text)) {
+    errors.push('e2e job must pass E2E_BASE from plan: ci-tier.mjs specs reads the changed specs against it');
+  }
+  if (!/^ *PLAYWRIGHT_JSON_OUTPUT_NAME:\s*ui\/dist\/playwright-report-\$\{\{\s*matrix\.shard\s*\}\}\.json\s*$/m.test(text)) {
+    errors.push('e2e job must set PLAYWRIGHT_JSON_OUTPUT_NAME to ui/dist/playwright-report-${{ matrix.shard }}.json');
   }
   if (!usesStep(text, './.github/actions/ui-browser')) {
     errors.push('e2e job must use ./.github/actions/ui-browser');
@@ -538,22 +591,33 @@ function checkE2eJob(job, lines, errors) {
   if (!lastFailed || !/if:\s*github\.run_attempt > 1/.test(lastFailed.text)) {
     errors.push('e2e job must run tools/ci/e2e-last-failed.mjs on attempt > 1');
   }
-  const scopedStep = steps.find((step) => /if:\s*needs\.fast\.outputs\.e2e_scope != 'full'/.test(step.text));
+  const scopedStep = steps.find((step) => /if:\s*needs\.plan\.outputs\.e2e_scope != 'full'/.test(step.text));
   if (!scopedStep || !/node tools\/ci\/ci-tier\.mjs specs/.test(scopedStep.text)) {
     errors.push('scoped e2e step must filter specs with node tools/ci/ci-tier.mjs specs');
   } else {
     if (!/LAST_FAILED_ARG:\s*\$\{\{\s*steps\.last_failed\.outputs\.arg\s*\}\}/.test(scopedStep.text)) {
       errors.push('scoped e2e step must pass LAST_FAILED_ARG via env');
     }
-    if (!/\$filter @extra/.test(scopedStep.text)) {
-      errors.push('scoped e2e step must pass spec filter and @extra last-failed arg');
+    if (!/--reporter=dot,json\s+\$filter\s+@extra/.test(scopedStep.text)) {
+      errors.push('scoped e2e step must pass --reporter=dot,json, spec filter and @extra last-failed arg');
+    }
+    if (/--shard=/.test(scopedStep.text)) {
+      errors.push('scoped e2e step must not pass --shard');
     }
   }
-  const fullStep = steps.find((step) => /if:\s*needs\.fast\.outputs\.e2e_scope == 'full'/.test(step.text));
-  if (!fullStep || !/playwright test --config ui\/playwright\.config\.ts --workers=1 --shard=\$\{\{\s*matrix\.shard\s*\}\}\/\$env:E2E_SHARDS @extra/.test(fullStep.text)) {
-    errors.push('full e2e step must run unfiltered sharded isolated Playwright with @extra last-failed arg');
-  } else if (!/LAST_FAILED_ARG:\s*\$\{\{\s*steps\.last_failed\.outputs\.arg\s*\}\}/.test(fullStep.text)) {
-    errors.push('full e2e step must pass LAST_FAILED_ARG via env');
+  const fullStep = steps.find((step) => /if:\s*needs\.plan\.outputs\.e2e_scope == 'full'/.test(step.text));
+  if (!fullStep || !/node tools\/ci\/e2e-shards\.mjs \$\{\{\s*matrix\.shard\s*\}\} \$env:E2E_SHARDS/.test(fullStep.text)) {
+    errors.push('full e2e step must compute its filter with node tools/ci/e2e-shards.mjs');
+  } else {
+    if (!/LAST_FAILED_ARG:\s*\$\{\{\s*steps\.last_failed\.outputs\.arg\s*\}\}/.test(fullStep.text)) {
+      errors.push('full e2e step must pass LAST_FAILED_ARG via env');
+    }
+    if (!/playwright test --config ui\/playwright\.config\.ts --workers=1 --reporter=dot,json \$filter @extra/.test(fullStep.text)) {
+      errors.push('full e2e step must run isolated Playwright with --reporter=dot,json, $filter and @extra last-failed arg');
+    }
+    if (/--shard=/.test(fullStep.text)) {
+      errors.push('full e2e step must use the e2e-shards filter instead of --shard=');
+    }
   }
   if (/--workers=(?!1\b)/.test(text)) {
     errors.push('e2e job must run Playwright with --workers=1');
@@ -581,8 +645,13 @@ function checkE2eJob(job, lines, errors) {
   const paths = artifactPaths(upload.text);
   if (!paths) {
     errors.push('e2e artifacts must declare paths');
-  } else if (paths.length !== 1 || paths[0] !== 'ui/dist/playwright') {
-    errors.push('e2e artifact paths must be restricted to ui/dist/playwright');
+  } else {
+    const expected = ['ui/dist/playwright', 'ui/dist/playwright-report-${{ matrix.shard }}.json'];
+    const actual = [...paths].sort();
+    const sortedExpected = [...expected].sort();
+    if (actual.length !== sortedExpected.length || actual.some((p, i) => p !== sortedExpected[i])) {
+      errors.push('e2e artifact paths must be restricted to ui/dist/playwright and ui/dist/playwright-report-${{ matrix.shard }}.json');
+    }
   }
 }
 
@@ -592,16 +661,16 @@ function checkUiAggregatorJob(job, lines, errors) {
   if (!/^ *name:\s*UI full\s*$/m.test(text)) errors.push('ui job must be named UI full');
   const needsMatch = /^ *needs:\s*(.+)$/m.exec(text);
   if (!needsMatch) {
-    errors.push('ui aggregator must depend on fast, ui-unit, ui-visual and e2e');
+    errors.push('ui aggregator must depend on plan, ui-unit, ui-visual and e2e');
   } else {
-    for (const dep of ['fast', 'ui-unit', 'ui-visual', 'e2e']) {
+    for (const dep of ['plan', 'ui-unit', 'ui-visual', 'e2e']) {
       if (!new RegExp('\\b' + dep + '\\b').test(needsMatch[1])) {
         errors.push(`ui aggregator needs ${dep}`);
       }
     }
   }
-  if (!/^ *if:\s*always\(\)\s*&&\s*needs\.fast\.result\s*==\s*'success'\s*$/m.test(text)) {
-    errors.push("ui aggregator must run with if: always() && needs.fast.result == 'success'");
+  if (!/^ *if:\s*always\(\)\s*&&\s*needs\.plan\.result\s*==\s*'success'\s*$/m.test(text)) {
+    errors.push("ui aggregator must run with if: always() && needs.plan.result == 'success'");
   }
   const steps = stepBlocks(lines, job.start, job.end);
   if (steps.length !== 1) {
@@ -611,9 +680,9 @@ function checkUiAggregatorJob(job, lines, errors) {
   const step = steps[0];
   if (!/^ *shell:\s*pwsh\s*$/m.test(step.text)) errors.push('ui aggregator step must use shell: pwsh');
   for (const [key, expr] of [
-    ['RUN_UNIT', 'needs.fast.outputs.run_unit'],
-    ['RUN_VISUAL', 'needs.fast.outputs.run_visual'],
-    ['RUN_E2E', 'needs.fast.outputs.run_e2e'],
+    ['RUN_UNIT', 'needs.plan.outputs.run_unit'],
+    ['RUN_VISUAL', 'needs.plan.outputs.run_visual'],
+    ['RUN_E2E', 'needs.plan.outputs.run_e2e'],
     ['UI_UNIT_RESULT', 'needs.ui-unit.result'],
     ['UI_VISUAL_RESULT', 'needs.ui-visual.result'],
     ['E2E_RESULT', 'needs.e2e.result'],
@@ -671,41 +740,150 @@ function checkRustCacheStep(job, jobName, lines, expectedKey, errors) {
   }
 }
 
-function checkRustJob(job, lines, errors) {
+function checkRustDebugZeroEnv(job, jobName, errors) {
+  if (!/^ *CARGO_PROFILE_DEV_DEBUG:\s*'0'\s*$/m.test(job.text)) {
+    errors.push(`${jobName} job must set CARGO_PROFILE_DEV_DEBUG: '0'`);
+  }
+  if (!/^ *CARGO_PROFILE_TEST_DEBUG:\s*'0'\s*$/m.test(job.text)) {
+    errors.push(`${jobName} job must set CARGO_PROFILE_TEST_DEBUG: '0'`);
+  }
+}
+
+function checkRustLintJob(job, lines, errors) {
   if (!job) return;
   const text = job.text;
+  if (!/^ *name:\s*Rust lint\s*$/m.test(text)) {
+    errors.push('rust-lint job must be named Rust lint');
+  }
+  if (!/^ *if:\s*needs\.plan\.outputs\.run_rust\s*==\s*'true'\s*$/m.test(text)) {
+    errors.push("rust-lint job must run only when needs.plan.outputs.run_rust == 'true'");
+  }
   if (!/npm --prefix ui run build(?:\s|$)/m.test(text)) {
-    errors.push('rust job must build the UI app bundle before Rust commands');
+    errors.push('rust-lint job must build the UI app bundle before Rust commands');
   }
   if (!/^ *MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}\s*$/m.test(text)) {
-    errors.push('rust job must pass MPV_ARCHIVE_URL from repository variables via job env');
+    errors.push('rust-lint job must pass MPV_ARCHIVE_URL from repository variables via job env');
   }
-  checkRustCacheStep(job, 'rust', lines, 'rust-full', errors);
-  if (!/cargo fmt --all --check/.test(text)) errors.push('rust job must run cargo fmt --all --check');
+  checkRustDebugZeroEnv(job, 'rust-lint', errors);
+  checkRustCacheStep(job, 'rust-lint', lines, 'rust-lint', errors);
+  if (!/cargo fmt --all --check/.test(text)) errors.push('rust-lint job must run cargo fmt --all --check');
   if (!/cargo clippy --workspace --all-targets -- -D warnings/.test(text)) {
-    errors.push('rust job must run cargo clippy --workspace --all-targets -- -D warnings');
+    errors.push('rust-lint job must run cargo clippy --workspace --all-targets -- -D warnings');
   }
   if (!/^ *run:\s*cargo clippy -p mypikpak-desktop --lib --config profile\.dev\.debug-assertions=false -- -D warnings\s*$/m.test(text)) {
-    errors.push('rust job must run cargo clippy -p mypikpak-desktop --lib --config profile.dev.debug-assertions=false -- -D warnings');
+    errors.push('rust-lint job must run cargo clippy -p mypikpak-desktop --lib --config profile.dev.debug-assertions=false -- -D warnings');
   }
   const steps = stepBlocks(lines, job.start, job.end);
   const clippyIndex = steps.findIndex((step) => /^ *-\s*name:\s*Rust clippy\s*$/m.test(step.text));
   const releaseIndex = steps.findIndex((step) => /^ *-\s*name:\s*Rust clippy \(release cfg\)\s*$/m.test(step.text));
   if (clippyIndex >= 0 && releaseIndex >= 0 && releaseIndex !== clippyIndex + 1) {
-    errors.push('rust job Rust clippy (release cfg) must directly follow Rust clippy');
+    errors.push('rust-lint job Rust clippy (release cfg) must directly follow Rust clippy');
   }
-  if (!/cargo test --workspace --no-fail-fast/.test(text)) {
-    errors.push('rust job must run cargo test --workspace --no-fail-fast');
+}
+
+function checkRustTestsJob(job, lines, errors) {
+  if (!job) return;
+  const text = job.text;
+  if (!/^ *name:\s*Rust tests \$\{\{\s*matrix\.part\s*\}\}\s*$/m.test(text)) {
+    errors.push('rust-tests job must be named Rust tests ${{ matrix.part }}');
   }
-  if (!/backend_foundation/.test(text)) errors.push('rust job must run the backend_foundation BE gate');
-  if (!/ipc_permissions/.test(text)) errors.push('rust job must run the ipc_permissions gate');
+  if (!/^ *if:\s*needs\.plan\.outputs\.run_rust\s*==\s*'true'\s*$/m.test(text)) {
+    errors.push("rust-tests job must run only when needs.plan.outputs.run_rust == 'true'");
+  }
+  if (!/^ *strategy:\s*$/m.test(text)) errors.push('rust-tests job must declare a strategy');
+  if (!/^ *fail-fast:\s*false\s*$/m.test(text)) errors.push('rust-tests job must set fail-fast: false');
+  if (!/^ *part:\s*\$\{\{\s*fromJSON\(needs\.plan\.outputs\.rust_parts_list\)\s*\}\}\s*$/m.test(text)) {
+    errors.push('rust-tests job matrix part must use fromJSON(needs.plan.outputs.rust_parts_list)');
+  }
+  if (!/^ *MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}\s*$/m.test(text)) {
+    errors.push('rust-tests job must pass MPV_ARCHIVE_URL from repository variables via job env');
+  }
+  checkTempOnWorkDrive(text, 'rust-tests', errors);
+  checkRustDebugZeroEnv(job, 'rust-tests', errors);
+  checkRustCacheStep(job, 'rust-tests', lines, 'rust-${{ matrix.part }}', errors);
+  const steps = stepBlocks(lines, job.start, job.end);
+  const uiBuildStep = steps.find((step) => /npm --prefix ui run build(?:\s|$)/m.test(step.text));
+  if (!uiBuildStep) {
+    errors.push('rust-tests job must build the UI app bundle for desktop');
+  } else if (!/^ *if:\s*matrix\.part\s*==\s*'desktop'\s*$/m.test(uiBuildStep.text)) {
+    errors.push("rust-tests UI app bundle step must be gated by if: matrix.part == 'desktop'");
+  }
+  const testStep = steps.find((step) => /tools\/ci\/rust-parts\.mjs args/.test(step.text));
+  if (!testStep) {
+    errors.push('rust-tests job must resolve packages with node tools/ci/rust-parts.mjs args');
+  } else {
+    if (!/PART:\s*\$\{\{\s*matrix\.part\s*\}\}/.test(testStep.text)) {
+      errors.push('rust-tests step must pass PART via env');
+    }
+    if (!/cargo test @pkgArgs --no-fail-fast -- --show-output/.test(testStep.text)) {
+      errors.push('rust-tests step must run cargo test @pkgArgs --no-fail-fast -- --show-output');
+    }
+    if (/--test\b/.test(testStep.text)) {
+      errors.push('rust-tests step must not filter with --test');
+    }
+  }
+  if (/backend_foundation|ipc_permissions/.test(text)) {
+    errors.push('rust-tests job must not run a duplicate backend_foundation or ipc_permissions step');
+  }
+}
+
+function checkRustAggregatorJob(job, lines, errors) {
+  if (!job) return;
+  const text = job.text;
+  if (!/^ *name:\s*Rust full\s*$/m.test(text)) errors.push('rust job must be named Rust full');
+  const needsMatch = /^ *needs:\s*(.+)$/m.exec(text);
+  if (!needsMatch) {
+    errors.push('rust aggregator must depend on plan, rust-lint and rust-tests');
+  } else {
+    for (const dep of ['plan', 'rust-lint', 'rust-tests']) {
+      if (!new RegExp('\\b' + dep + '\\b').test(needsMatch[1])) {
+        errors.push(`rust aggregator needs ${dep}`);
+      }
+    }
+  }
+  if (!/^ *if:\s*always\(\)\s*&&\s*needs\.plan\.result\s*==\s*'success'\s*&&\s*needs\.plan\.outputs\.run_rust\s*==\s*'true'\s*$/m.test(text)) {
+    errors.push("rust aggregator must run with if: always() && needs.plan.result == 'success' && needs.plan.outputs.run_rust == 'true'");
+  }
+  const steps = stepBlocks(lines, job.start, job.end);
+  if (steps.length !== 1) {
+    errors.push('rust aggregator must have a single step');
+    return;
+  }
+  const step = steps[0];
+  if (!/^ *shell:\s*pwsh\s*$/m.test(step.text)) errors.push('rust aggregator step must use shell: pwsh');
+  for (const [key, expr] of [
+    ['RUST_LINT_RESULT', 'needs.rust-lint.result'],
+    ['RUST_TESTS_RESULT', 'needs.rust-tests.result'],
+  ]) {
+    if (!new RegExp('^ *' + key + ':\\s*\\$\\{\\{\\s*' + escapeRegExp(expr) + '\\s*\\}\\}\\s*$', 'm').test(step.text)) {
+      errors.push(`rust aggregator must pass ${expr} via ${key} env`);
+    }
+  }
+  const runMatch = /run:\s*\|\s*\n([\s\S]*)$/.exec(step.text);
+  if (!runMatch) {
+    errors.push('rust aggregator must run a script');
+  } else {
+    const body = runMatch[1];
+    if (/\$\{\{/.test(body)) {
+      errors.push('rust aggregator must pass results via env, not interpolated into the script body');
+    }
+    for (const key of ['RUST_LINT_RESULT', 'RUST_TESTS_RESULT']) {
+      if (!body.includes(`$env:${key}`)) {
+        errors.push(`rust aggregator script must check $env:${key}`);
+      }
+    }
+    if (!/exit 1/.test(body)) errors.push('rust aggregator must exit non-zero on failure');
+  }
 }
 
 function checkAppJob(job, lines, errors) {
   if (!job) return;
   const text = job.text;
-  if (!/^ *if:\s*needs\.fast\.outputs\.package\s*==\s*'true'\s*$/m.test(text)) {
-    errors.push("app job must run only when needs.fast.outputs.package == 'true'");
+  if (!/^ *if:\s*needs\.plan\.outputs\.package\s*==\s*'true'\s*$/m.test(text)) {
+    errors.push("app job must run only when needs.plan.outputs.package == 'true'");
+  }
+  if (/CARGO_PROFILE_/.test(text)) {
+    errors.push('app job must not set CARGO_PROFILE_* variables');
   }
   if (!usesStep(text, './.github/actions/package')) {
     errors.push('app job must package through ./.github/actions/package');
@@ -742,14 +920,15 @@ export function validateWorkflow(text) {
   }
   for (const required of [
     'cron:', 'node tools/ci/ci-tier.mjs plan $base', 'node tools/ci/ci-tier.mjs specs',
-    "if: needs.fast.outputs.run_unit == 'true'",
-    "if: needs.fast.outputs.run_visual == 'true'",
-    "if: needs.fast.outputs.run_e2e == 'true'",
-    "if: needs.fast.outputs.run_rust == 'true'",
-    "if: needs.fast.outputs.e2e_scope == 'full'",
-    "if: needs.fast.outputs.e2e_scope != 'full'",
+    'node tools/ci/e2e-shards.mjs', 'node tools/ci/rust-parts.mjs args',
+    "if: needs.plan.outputs.run_unit == 'true'",
+    "if: needs.plan.outputs.run_visual == 'true'",
+    "if: needs.plan.outputs.run_e2e == 'true'",
+    "if: needs.plan.outputs.run_rust == 'true'",
+    "if: needs.plan.outputs.e2e_scope == 'full'",
+    "if: needs.plan.outputs.e2e_scope != 'full'",
     'if-no-files-found: error', 'if ($result -ne $expected)',
-    "if: needs.fast.outputs.package == 'true'",
+    "if: needs.plan.outputs.package == 'true'",
     'uses: ./.github/actions/package', 'ci-plan.json', 'ci-plan-${{ github.run_attempt }}',
   ]) {
     if (!content.includes(required)) errors.push('missing CI tier contract: ' + required);
@@ -769,12 +948,15 @@ export function validateWorkflow(text) {
     errors.push('workflow must not reference removed tier master-ui');
   }
   checkJobShapes(lines, map, errors);
+  checkPlanJob(map.get('plan'), lines, errors);
   checkFastJob(map.get('fast'), lines, errors);
   checkUiUnitJob(map.get('ui-unit'), lines, errors);
   checkUiVisualJob(map.get('ui-visual'), lines, errors);
   checkE2eJob(map.get('e2e'), lines, errors);
   checkUiAggregatorJob(map.get('ui'), lines, errors);
-  checkRustJob(map.get('rust'), lines, errors);
+  checkRustLintJob(map.get('rust-lint'), lines, errors);
+  checkRustTestsJob(map.get('rust-tests'), lines, errors);
+  checkRustAggregatorJob(map.get('rust'), lines, errors);
   checkAppJob(map.get('app'), lines, errors);
   return errors;
 }
@@ -787,6 +969,7 @@ export function validatePackageAction(text) {
   if (/\$\{\{\s*secrets\./.test(raw)) errors.push('package action must not reference secrets');
   if (/\$\{\{\s*vars\./.test(raw)) errors.push('package action must not read vars.* directly; the workflow passes MPV_ARCHIVE_URL via env');
   if (/\$\{\{\s*inputs\./.test(raw) || /\binputs\./.test(raw)) errors.push('package action must not read inputs');
+  if (/CARGO_PROFILE_/.test(raw)) errors.push('package action must not set CARGO_PROFILE_* variables');
   const lines = normalizeLines(raw);
   if (rootKey(lines, 'inputs')) errors.push('package action must not declare inputs');
   const runs = rootKey(lines, 'runs');
@@ -832,6 +1015,7 @@ export function validateReleaseWorkflow(text) {
   if (/\t/.test(content)) errors.push('release workflow must use spaces, not tabs');
   if (/continue-on-error/.test(content)) errors.push('release workflow must not use continue-on-error');
   if (/ci_run_id/.test(content)) errors.push('release workflow must not accept or use ci_run_id');
+  if (/CARGO_PROFILE_/.test(content)) errors.push('release workflow must not set CARGO_PROFILE_* variables');
   if (/scripts\/build-release\.ps1/.test(content)) {
     errors.push('release workflow must not call scripts/build-release.ps1 outside ./.github/actions/package');
   }
@@ -1217,25 +1401,29 @@ export function validateReadme(text) {
     ['.shots artifacts', /\.shots/],
     ['failure artifacts', /failure artifacts/i],
     ['ci-required gate', /ci-required/],
-    ['fast 3 minute target', /3\s*min/i],
     ['full 120 minute timeout', /120\s*min/i],
     ['no secrets', /no secrets/i],
     ['release-meta tier', /release-meta/i],
     ['ci-tools tier', /ci-tools/],
     ['package composite', /\.github\/actions\/package/],
     ['ci-plan artifact', /ci-plan/],
-    ['package condition', /needs\.fast\.outputs\.package|package output/i],
+    ['package condition', /needs\.plan\.outputs\.package|package output/i],
     ['ui-browser composite', /\.github\/actions\/ui-browser/],
     ['E2E sharding', /E2E shard/],
     ['UI full aggregator', /UI full/],
     ['e2e_shards output', /e2e_shards/],
-    ['UI timing budget', /10.?11\s*min/],
     ['UI visual job', /UI visual/],
     ['ci-reuse module', /ci-reuse\.mjs/],
     ['last-failed rerun', /--last-failed/],
     ['e2e-last-failed module', /e2e-last-failed\.mjs/],
     ['visualBase field', /visualBase/],
     ['ui-visual artifact', /ui-visual-/],
+    ['Plan job', /\bPlan\b/],
+    ['Rust lint job', /Rust lint/],
+    ['Rust tests matrix', /Rust tests/],
+    ['rust-parts module', /rust-parts\.mjs/],
+    ['e2e-shards module', /e2e-shards\.mjs/],
+    ['e2e-durations data', /e2e-durations\.json/],
   ];
   for (const [label, pattern] of requirements) {
     if (!pattern.test(raw)) errors.push(`CI README must document ${label}`);

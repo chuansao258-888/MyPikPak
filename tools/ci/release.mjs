@@ -10,6 +10,8 @@ import {
   defaultListRuns,
   ghWorkflowId,
 } from './github-runs.mjs';
+import { E2E_SHARDS_FULL } from './ci-reuse.mjs';
+import { RUST_PART_JOB_NAMES } from './rust-parts.mjs';
 import {
   ReleasePolicyError,
   assertVersionNotReused,
@@ -147,7 +149,7 @@ export function isValidCiPlan(plan) {
     typeof plan.event === 'string';
 }
 
-export const REQUIRED_CI_JOBS = ['Fast gates', 'UI full', 'Rust full', 'ci-required'];
+export const REQUIRED_CI_JOBS = ['Plan', 'Fast gates', 'UI full', 'Rust lint', 'Rust full', 'ci-required'];
 export const RELEASE_CI_JOB_PREFIX = 'CI / ';
 
 export function verifyRunIdentity(run, { repo, sha, id, workflowPath, workflowId, events }) {
@@ -164,8 +166,8 @@ export function verifyRunIdentity(run, { repo, sha, id, workflowPath, workflowId
 
 export function verifyRunJobs(jobs, { attempt, packageFlag, prefix = '', e2eShards }) {
   if (!Array.isArray(jobs)) fail('CI run jobs do not match the expected job set');
-  if (!Number.isInteger(e2eShards) || e2eShards < 1) {
-    fail('CI plan has an invalid e2e shard count');
+  if (!Number.isInteger(e2eShards) || e2eShards !== E2E_SHARDS_FULL) {
+    fail(`CI plan must use ${E2E_SHARDS_FULL} e2e shards for a full run (got ${e2eShards})`);
   }
   const scoped = prefix
     ? jobs.filter((job) => typeof job.name === 'string' && job.name.startsWith(prefix))
@@ -173,6 +175,7 @@ export function verifyRunJobs(jobs, { attempt, packageFlag, prefix = '', e2eShar
   const shards = Array.from({ length: e2eShards }, (_, index) => `E2E shard ${index + 1}`);
   const expected = [
     ...REQUIRED_CI_JOBS.map((name) => ({ name: prefix + name, conclusion: 'success' })),
+    ...RUST_PART_JOB_NAMES.map((name) => ({ name: prefix + name, conclusion: 'success' })),
     { name: prefix + 'UI unit', conclusion: 'success' },
     { name: prefix + 'UI visual', conclusion: 'success' },
     ...shards.map((name) => ({ name: prefix + name, conclusion: 'success' })),

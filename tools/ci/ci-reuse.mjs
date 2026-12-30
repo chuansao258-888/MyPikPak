@@ -6,7 +6,7 @@ import {
 
 export const LANES = Object.freeze(['unit', 'visual', 'e2e', 'rust', 'app']);
 export const MAX_ELIGIBLE_RUNS = 30;
-export const E2E_SHARDS_FULL = 4;
+export const E2E_SHARDS_FULL = 8;
 export const E2E_SHARD_JOB_NAMES = Object.freeze(
   Array.from({ length: E2E_SHARDS_FULL }, (_, index) => `E2E shard ${index + 1}`)
 );

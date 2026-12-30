@@ -37,12 +37,12 @@ env:
   CARGO_INCREMENTAL: '0'
 
 jobs:
-  fast:
-    name: Fast gates
+  plan:
+    name: Plan
     permissions:
       contents: read
       actions: read
-    runs-on: windows-2025
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       base_sha: ${{ steps.base.outputs.base_sha }}
@@ -57,6 +57,7 @@ jobs:
       e2e_scope: ${{ steps.base.outputs.e2e_scope }}
       e2e_base: ${{ steps.base.outputs.e2e_base }}
       visual_base: ${{ steps.base.outputs.visual_base }}
+      rust_parts_list: ${{ steps.base.outputs.rust_parts_list }}
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@v4
@@ -68,11 +69,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-
-      - name: Install UI dependencies
-        run: npm --prefix ui ci --no-audit --no-fund
 
       - name: Resolve base SHA
         id: base
@@ -96,9 +92,36 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  fast:
+    name: Fast gates
+    needs: plan
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install UI dependencies
+        run: npm --prefix ui ci --no-audit --no-fund
+
+      - name: Temporary files on the work drive
+        run: |
+          "TEMP=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TMP=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Foundation gates (base-scoped)
         env:
-          BASE_SHA: ${{ steps.base.outputs.base_sha }}
+          BASE_SHA: ${{ needs.plan.outputs.base_sha }}
         run: node tools/guards/run-all.mjs --check --base $env:BASE_SHA
 
       - name: Guard self-tests
@@ -109,8 +132,8 @@ jobs:
 
   ui-unit:
     name: UI unit
-    if: needs.fast.outputs.run_unit == 'true'
-    needs: fast
+    if: needs.plan.outputs.run_unit == 'true'
+    needs: plan
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -139,12 +162,12 @@ jobs:
 
   ui-visual:
     name: UI visual
-    if: needs.fast.outputs.run_visual == 'true'
-    needs: fast
+    if: needs.plan.outputs.run_visual == 'true'
+    needs: plan
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      VISUAL_BASE: ${{ needs.fast.outputs.visual_base }}
+      VISUAL_BASE: ${{ needs.plan.outputs.visual_base }}
       MYPIKPAK_PREVIEW_PORT: '5173'
     steps:
       - name: Checkout (full history)
@@ -171,17 +194,18 @@ jobs:
 
   e2e:
     name: E2E shard ${{ matrix.shard }}
-    if: needs.fast.outputs.run_e2e == 'true'
-    needs: fast
+    if: needs.plan.outputs.run_e2e == 'true'
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.fast.outputs.e2e_shards_list) }}
+        shard: ${{ fromJSON(needs.plan.outputs.e2e_shards_list) }}
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      E2E_BASE: ${{ needs.fast.outputs.e2e_base }}
-      E2E_SHARDS: ${{ needs.fast.outputs.e2e_shards }}
+      E2E_BASE: ${{ needs.plan.outputs.e2e_base }}
+      E2E_SHARDS: ${{ needs.plan.outputs.e2e_shards }}
+      PLAYWRIGHT_JSON_OUTPUT_NAME: ui/dist/playwright-report-${{ matrix.shard }}.json
       MYPIKPAK_PREVIEW_PORT: '5173'
     steps:
       - name: Checkout (full history)
@@ -220,7 +244,7 @@ jobs:
           "arg=$arg" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Playwright scoped checks
-        if: needs.fast.outputs.e2e_scope != 'full'
+        if: needs.plan.outputs.e2e_scope != 'full'
         env:
           LAST_FAILED_ARG: ${{ steps.last_failed.outputs.arg }}
         run: |
@@ -228,41 +252,45 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not $filter) { throw 'Missing scoped test filter' }
           $extra = @()
           if ($env:LAST_FAILED_ARG) { $extra += $env:LAST_FAILED_ARG }
-          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS $filter @extra
+          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --reporter=dot,json $filter @extra
 
       - name: Playwright full e2e (includes smoke and control-size matrix)
-        if: needs.fast.outputs.e2e_scope == 'full'
+        if: needs.plan.outputs.e2e_scope == 'full'
         env:
           LAST_FAILED_ARG: ${{ steps.last_failed.outputs.arg }}
         # Avoid competing Chromium workers during first-paint measurements.
         run: |
+          $filter = node tools/ci/e2e-shards.mjs ${{ matrix.shard }} $env:E2E_SHARDS
+          if ($LASTEXITCODE -ne 0 -or -not $filter) { throw 'Missing full e2e shard filter' }
           $extra = @()
           if ($env:LAST_FAILED_ARG) { $extra += $env:LAST_FAILED_ARG }
-          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS @extra
+          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --reporter=dot,json $filter @extra
 
       - name: Upload E2E failure artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ui-e2e-${{ github.run_attempt }}-shard-${{ matrix.shard }}
-          path: ui/dist/playwright
+          path: |
+            ui/dist/playwright
+            ui/dist/playwright-report-${{ matrix.shard }}.json
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
 
   ui:
     name: UI full
-    needs: [fast, ui-unit, ui-visual, e2e]
-    if: always() && needs.fast.result == 'success'
+    needs: [plan, ui-unit, ui-visual, e2e]
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless UI unit, UI visual and every E2E shard matched the plan
         shell: pwsh
         env:
-          RUN_UNIT: ${{ needs.fast.outputs.run_unit }}
-          RUN_VISUAL: ${{ needs.fast.outputs.run_visual }}
-          RUN_E2E: ${{ needs.fast.outputs.run_e2e }}
+          RUN_UNIT: ${{ needs.plan.outputs.run_unit }}
+          RUN_VISUAL: ${{ needs.plan.outputs.run_visual }}
+          RUN_E2E: ${{ needs.plan.outputs.run_e2e }}
           UI_UNIT_RESULT: ${{ needs.ui-unit.result }}
           UI_VISUAL_RESULT: ${{ needs.ui-visual.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
@@ -289,14 +317,16 @@ jobs:
           }
           Write-Host 'UI full: ui-unit, ui-visual and every E2E shard matched the plan'
 
-  rust:
-    name: Rust full
-    needs: fast
-    if: needs.fast.outputs.run_rust == 'true'
+  rust-lint:
+    name: Rust lint
+    needs: plan
+    if: needs.plan.outputs.run_rust == 'true'
     runs-on: windows-2025
     timeout-minutes: 120
     env:
       MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@v4
@@ -310,7 +340,7 @@ jobs:
       - name: Rust build cache
         uses: Swatinem/rust-cache@v2
         with:
-          key: rust-full
+          key: rust-lint
           cache-on-failure: false
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
@@ -326,16 +356,87 @@ jobs:
       - name: Rust clippy (release cfg)
         run: cargo clippy -p mypikpak-desktop --lib --config profile.dev.debug-assertions=false -- -D warnings
 
-      - name: Rust workspace tests
-        run: cargo test --workspace --no-fail-fast -- --show-output
+  rust-tests:
+    name: Rust tests ${{ matrix.part }}
+    needs: plan
+    if: needs.plan.outputs.run_rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.rust_parts_list) }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Backend foundation and IPC permissions gates
-        run: cargo test -p mypikpak-desktop --test backend_foundation --test ipc_permissions
+      - name: Shared Windows setup
+        uses: ./.github/actions/setup
+
+      - name: Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-${{ matrix.part }}
+          cache-on-failure: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+
+      - name: Build UI app bundle
+        if: matrix.part == 'desktop'
+        run: npm --prefix ui run build
+
+      - name: Temporary files on the work drive
+        run: |
+          "TEMP=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TMP=$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Rust tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          $raw = node tools/ci/rust-parts.mjs args $env:PART
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $raw = "$raw".Trim()
+          if (-not $raw) { throw "rust-parts.mjs returned empty args for part $env:PART" }
+          $pkgArgs = $raw -split '\s+'
+          cargo test @pkgArgs --no-fail-fast -- --show-output
+
+  rust:
+    name: Rust full
+    needs: [plan, rust-lint, rust-tests]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.run_rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless Rust lint and every Rust test part succeeded
+        shell: pwsh
+        env:
+          RUST_LINT_RESULT: ${{ needs.rust-lint.result }}
+          RUST_TESTS_RESULT: ${{ needs.rust-tests.result }}
+        run: |
+          $bad = @()
+          if ($env:RUST_LINT_RESULT -ne 'success') {
+            $bad += "rust-lint=$($env:RUST_LINT_RESULT) (expected success)"
+          }
+          if ($env:RUST_TESTS_RESULT -ne 'success') {
+            $bad += "rust-tests=$($env:RUST_TESTS_RESULT) (expected success)"
+          }
+          if ($bad.Count -gt 0) {
+            Write-Host "RUST FAILED: $($bad -join ', ')"
+            exit 1
+          }
+          Write-Host 'Rust full: rust-lint and every Rust test part succeeded'
 
   app:
     name: Windows app build
-    needs: fast
-    if: needs.fast.outputs.package == 'true'
+    needs: plan
+    if: needs.plan.outputs.package == 'true'
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -363,8 +464,8 @@ jobs:
   ci-required:
     name: ci-required
     if: always()
-    needs: [fast, ui, rust, app]
-    runs-on: windows-2025
+    needs: [plan, fast, ui, rust, app]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail unless every CI lane matched the plan
@@ -372,7 +473,7 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           $needs = $env:NEEDS_JSON | ConvertFrom-Json
-          $outputs = $needs.fast.outputs
+          $outputs = $needs.plan.outputs
           foreach ($flagName in @('run_unit', 'run_visual', 'run_e2e', 'run_rust', 'package')) {
             if ($outputs.$flagName -notin @('true', 'false')) {
               Write-Host "CI FAILED: invalid flag $flagName=$($outputs.$flagName)"
@@ -380,13 +481,14 @@ jobs:
             }
           }
           $expectedMap = @{
+            plan = 'success'
             fast = 'success'
             ui   = 'success'
             rust = if ($outputs.run_rust -eq 'true') { 'success' } else { 'skipped' }
             app  = if ($outputs.package -eq 'true') { 'success' } else { 'skipped' }
           }
           $bad = @()
-          foreach ($lane in @('fast', 'ui', 'rust', 'app')) {
+          foreach ($lane in @('plan', 'fast', 'ui', 'rust', 'app')) {
             $result = $needs.$lane.result
             $expected = $expectedMap[$lane]
             if ($result -ne $expected) { $bad += "$lane=$result (expected $expected)" }

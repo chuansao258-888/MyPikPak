@@ -3,10 +3,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+function findLastRunFile(downloadedDir) {
+  // With upload-artifact given two paths under ui/dist (ui/dist/playwright and
+  // ui/dist/playwright-report-<n>.json), files land at playwright/.last-run.json.
+  // Keep checking the root for single-path artifacts from earlier runs.
+  const nested = path.join(downloadedDir, 'playwright', '.last-run.json');
+  if (fs.existsSync(nested)) return nested;
+  const flat = path.join(downloadedDir, '.last-run.json');
+  if (fs.existsSync(flat)) return flat;
+  return null;
+}
+
 export function decideLastFailed(downloadedDir, targetFile) {
-  const source = path.join(downloadedDir, '.last-run.json');
-  if (!fs.existsSync(source)) {
-    return { use: false, reason: `missing ${source}` };
+  const source = findLastRunFile(downloadedDir);
+  if (!source) {
+    return { use: false, reason: `missing .last-run.json in ${downloadedDir}` };
   }
   let data;
   try {

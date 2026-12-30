@@ -283,9 +283,12 @@ test('CI-B2b ci.yml, setup action or plan scripts → not ci-tools', () => {
     'tools/ci/github-runs.mjs',
     'tools/ci/release-policy.mjs',
     'tools/ci/e2e-last-failed.mjs',
+    'tools/ci/rust-parts.mjs',
+    'tools/ci/e2e-shards.mjs',
   ]) {
     assert.equal(classify(pr, [file]), 'full', file);
   }
+  assert.equal(classify(pr, ['tools/ci/e2e-durations.json']), 'ci-tools');
 });
 
 test('CI-B2b ci-tools + code → full', () => {
@@ -310,10 +313,10 @@ test('CI-B2b schedule/workflow_call stay full', () => {
   }
 });
 
-test('CI-B3 full tier uses 4 shards, scoped tiers 1', () => {
-  assert.equal(E2E_SHARDS_FULL, 4);
-  assert.equal(e2eShardsFor('full'), 4);
-  assert.deepEqual(e2eShardsList(e2eShardsFor('full')), [1, 2, 3, 4]);
+test('CI-B3 full tier uses 8 shards, scoped tiers 1', () => {
+  assert.equal(E2E_SHARDS_FULL, 8);
+  assert.equal(e2eShardsFor('full'), 8);
+  assert.deepEqual(e2eShardsList(e2eShardsFor('full')), [1, 2, 3, 4, 5, 6, 7, 8]);
   for (const tier of ['ui', 'partial', 'none', 'docs', 'duplicate', 'ci-tools']) {
     assert.equal(e2eShardsFor(tier), 1, tier);
     assert.deepEqual(e2eShardsList(e2eShardsFor(tier)), [1], tier);
@@ -323,7 +326,7 @@ test('CI-B3 full tier uses 4 shards, scoped tiers 1', () => {
     'crates/core/src/lib.rs': { base: 'pub fn value() -> u32 { 1 }\n', head: 'pub fn value() -> u32 { 2 }\n' },
   }));
   assert.equal(full.tier, 'full');
-  assert.equal(full.e2eShards, 4);
+  assert.equal(full.e2eShards, 8);
 
   const scoped = resolvePlan(pr, base, gitRun({
     'ui/src/features/duplicates/DuplicatesView.tsx': { base: 'a\n', head: 'b\n' },
@@ -354,12 +357,12 @@ test('CD1/CD2 workflow rejects broken lane, result and package routing', () => {
   const yaml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.deepEqual(validateWorkflow(yaml), []);
   for (const token of ['cron:', 'ci-tier.mjs plan', 'ci-tier.mjs specs',
-    'if-no-files-found: error', 'needs.fast.outputs.run_unit',
-    'needs.fast.outputs.run_visual', 'needs.fast.outputs.run_e2e',
-    'needs.fast.outputs.run_rust', 'needs.fast.outputs.e2e_scope',
-    '$expected', 'needs.fast.outputs.package',
+    'if-no-files-found: error', 'needs.plan.outputs.run_unit',
+    'needs.plan.outputs.run_visual', 'needs.plan.outputs.run_e2e',
+    'needs.plan.outputs.run_rust', 'needs.plan.outputs.e2e_scope',
+    '$expected', 'needs.plan.outputs.package',
     'ci-plan.json', 'ci-plan-${{ github.run_attempt }}', 'uses: ./.github/actions/package',
-    "if: needs.fast.outputs.package == 'true'"]) {
+    "if: needs.plan.outputs.package == 'true'"]) {
     const mutated = yaml.replaceAll(token, 'broken');
     assert.notEqual(mutated, yaml, token);
     assert.ok(validateWorkflow(mutated).length, token);

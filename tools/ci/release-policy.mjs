@@ -442,6 +442,8 @@ const PLAN_CI_SCRIPTS = new Set([
   'tools/ci/github-runs.mjs',
   'tools/ci/release-policy.mjs',
   'tools/ci/e2e-last-failed.mjs',
+  'tools/ci/rust-parts.mjs',
+  'tools/ci/e2e-shards.mjs',
 ]);
 
 export function isCiToolsFile(file) {

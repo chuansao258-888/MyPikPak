@@ -43,10 +43,7 @@ function makeAllJobs(attempt = 1, overrides = {}) {
   const names = [
     'UI unit',
     'UI visual',
-    'E2E shard 1',
-    'E2E shard 2',
-    'E2E shard 3',
-    'E2E shard 4',
+    ...E2E_SHARD_JOB_NAMES,
     'Rust full',
     'Windows app build',
   ];
@@ -160,6 +157,8 @@ test('CRU-03 laneIgnores table and PR-3 plan scripts', () => {
     'tools/ci/github-runs.mjs',
     'tools/ci/release-policy.mjs',
     'tools/ci/e2e-last-failed.mjs',
+    'tools/ci/rust-parts.mjs',
+    'tools/ci/e2e-shards.mjs',
   ];
   for (const file of planScripts) {
     assert.equal(isCiToolsFile(file), false, `not ci-tools: ${file}`);
@@ -168,6 +167,7 @@ test('CRU-03 laneIgnores table and PR-3 plan scripts', () => {
       assert.equal(laneIgnores(lane, file), false, `${lane} must not ignore ${file}`);
     }
   }
+  assert.equal(isCiToolsFile('tools/ci/e2e-durations.json'), true);
   for (const file of ['.github/workflows/ci.yml', '.github/actions/setup/action.yml', '.github/actions/ui-browser/action.yml']) {
     for (const lane of LANES) {
       assert.equal(laneIgnores(lane, file), false, `${lane} must not ignore ${file}`);

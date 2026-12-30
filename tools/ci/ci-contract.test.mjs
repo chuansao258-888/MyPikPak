@@ -15,6 +15,8 @@ import {
   validateWorkflow,
 } from './ci-config.mjs';
 import { verifyRunIdentity, verifyRunJobs } from './release.mjs';
+import { E2E_SHARDS_FULL } from './ci-reuse.mjs';
+import { RUST_PART_JOB_NAMES } from './rust-parts.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -37,7 +39,8 @@ test('CI-B1 rust cache and release-cfg clippy are enforced', () => {
     `          save-if: \${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}\n\n`;
   const mutations = [
     ['missing CARGO_INCREMENTAL', valid.replace(/^ *CARGO_INCREMENTAL:\s*'0'\s*\n/m, '')],
-    ['missing rust cache in rust job', valid.replace(rustCacheStep('rust-full'), '')],
+    ['missing rust cache in rust-lint job', valid.replace(rustCacheStep('rust-lint'), '')],
+    ['missing rust cache in rust-tests job', valid.replace(rustCacheStep('rust-${{ matrix.part }}'), '')],
     ['missing rust cache in app job', valid.replace(rustCacheStep('app-release'), '')],
     ['save-if always true', valid.replace(/^ *save-if:.*$/m, '          save-if: true')],
     ['cache-on-failure true', valid.replace(/cache-on-failure:\s*false/, 'cache-on-failure: true')],
@@ -95,11 +98,11 @@ test('PR-5 app job packages only via composite and condition', () => {
   const mutations = [
     [
       'missing package condition',
-      valid.replace(/^    if: needs\.fast\.outputs\.package == 'true'\s*$/m, ''),
+      valid.replace(/^    if: needs\.plan\.outputs\.package == 'true'\s*$/m, ''),
     ],
     [
       'wrong package condition',
-      valid.replace(/^    if: needs\.fast\.outputs\.package == 'true'\s*$/m, "    if: needs.fast.outputs.tier == 'full'"),
+      valid.replace(/^    if: needs\.plan\.outputs\.package == 'true'\s*$/m, "    if: needs.plan.outputs.tier == 'full'"),
     ],
     [
       'missing package composite',
@@ -145,13 +148,13 @@ test('CRU-01 CRU-09 CRU-10 CRU-11 workflow mutations reject missing wiring', () 
     ['ui-visual missing upload', valid.replace('          name: ui-visual-${{ github.run_attempt }}', '          name: ui-unit-${{ github.run_attempt }}')],
     ['ui-unit missing app build', valid.replace('      - name: UI app build\n        run: npm --prefix ui run build\n', '')],
     ['ui-unit keeps BASE_SHA', valid.replace("      MYPIKPAK_PREVIEW_PORT: '5173'\n    steps:\n      - name: Checkout (full history)\n        uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\n      - name: Shared UI browser setup\n        uses: ./.github/actions/ui-browser\n\n      - name: UI typecheck", "      BASE_SHA: x\n      MYPIKPAK_PREVIEW_PORT: '5173'\n    steps:\n      - name: Checkout (full history)\n        uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\n      - name: Shared UI browser setup\n        uses: ./.github/actions/ui-browser\n\n      - name: UI typecheck")],
-    ['fast missing actions read', valid.replace('      contents: read\n      actions: read\n', '      contents: read\n')],
+    ['plan missing actions read', valid.replace('      contents: read\n      actions: read\n', '      contents: read\n')],
     ['GH_TOKEN moved off plan step', valid.replace('          GH_TOKEN: ${{ github.token }}\n', '')],
     ['extra permissions on e2e', valid.replace('  e2e:\n    name: E2E shard ${{ matrix.shard }}\n', '  e2e:\n    name: E2E shard ${{ matrix.shard }}\n    permissions:\n      contents: read\n')],
     ['drop e2e download-artifact', valid.replace('uses: actions/download-artifact@v4', 'uses: actions/other@v4')],
     ['drop e2e-last-failed call', valid.replace('tools/ci/e2e-last-failed.mjs', 'tools/ci/missing.mjs')],
     ['drop continue-on-error on download', valid.replace('        continue-on-error: true\n', '')],
-    ['drop ui-visual from UI full needs', valid.replace('    needs: [fast, ui-unit, ui-visual, e2e]\n', '    needs: [fast, ui-unit, e2e]\n')],
+    ['drop ui-visual from UI full needs', valid.replace('    needs: [plan, ui-unit, ui-visual, e2e]\n', '    needs: [plan, ui-unit, e2e]\n')],
     ['drop flag validation in ci-required', valid.replace("if ($outputs.$flagName -notin @('true', 'false')) {", 'if ($false) {')],
   ];
   for (const [label, mutated] of mutations) {
@@ -249,13 +252,13 @@ test('CD3 ported verifyRun identity checks accept only matching successful runs 
   ]) {
     assert.throws(() => verifyRunIdentity({ ...run, ...bad }, scope));
   }
-  const jobs = ['Fast gates', 'UI full', 'UI unit', 'UI visual', 'Rust full', 'ci-required'].map((name) => ({
+  const jobs = ['Plan', 'Fast gates', 'UI full', 'UI unit', 'UI visual', 'Rust lint', ...RUST_PART_JOB_NAMES, 'Rust full', 'ci-required'].map((name) => ({
     name,
     run_attempt: 2,
     status: 'completed',
     conclusion: 'success',
   }));
-  for (let shard = 1; shard <= 4; shard += 1) {
+  for (let shard = 1; shard <= E2E_SHARDS_FULL; shard += 1) {
     jobs.push({
       name: `E2E shard ${shard}`,
       run_attempt: 2,
@@ -264,24 +267,24 @@ test('CD3 ported verifyRun identity checks accept only matching successful runs 
     });
   }
   jobs.push({ name: 'Windows app build', run_attempt: 2, status: 'completed', conclusion: 'skipped' });
-  assert.equal(verifyRunJobs(jobs, { attempt: 2, packageFlag: false, e2eShards: 4 }), 2);
-  assert.throws(() => verifyRunJobs(jobs, { attempt: 3, packageFlag: false, e2eShards: 4 }));
-  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: true, e2eShards: 4 }));
-  assert.throws(() => verifyRunJobs(jobs.slice(1), { attempt: 2, packageFlag: false, e2eShards: 4 }));
-  assert.throws(() => verifyRunJobs([...jobs, jobs[0]], { attempt: 2, packageFlag: false, e2eShards: 4 }));
-  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: false, e2eShards: 5 }));
+  assert.equal(verifyRunJobs(jobs, { attempt: 2, packageFlag: false, e2eShards: E2E_SHARDS_FULL }), 2);
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 3, packageFlag: false, e2eShards: E2E_SHARDS_FULL }));
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: true, e2eShards: E2E_SHARDS_FULL }));
+  assert.throws(() => verifyRunJobs(jobs.slice(1), { attempt: 2, packageFlag: false, e2eShards: E2E_SHARDS_FULL }));
+  assert.throws(() => verifyRunJobs([...jobs, jobs[0]], { attempt: 2, packageFlag: false, e2eShards: E2E_SHARDS_FULL }));
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: false, e2eShards: 4 }));
   assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: false }));
   assert.throws(() =>
     verifyRunJobs(
       jobs.map((job) => (job.name === 'Fast gates' ? { ...job, run_attempt: 1 } : job)),
-      { attempt: 2, packageFlag: false, e2eShards: 4 }
+      { attempt: 2, packageFlag: false, e2eShards: E2E_SHARDS_FULL }
     )
   );
   for (const bad of ['skipped', 'cancelled', 'failure']) {
     assert.throws(() =>
       verifyRunJobs(
         jobs.map((job) => (job.name === 'Fast gates' ? { ...job, conclusion: bad } : job)),
-        { attempt: 2, packageFlag: false, e2eShards: 4 }
+        { attempt: 2, packageFlag: false, e2eShards: E2E_SHARDS_FULL }
       )
     );
   }
@@ -377,29 +380,33 @@ test('workflow is rejected when required triggers, permissions, jobs, setup or a
     ],
     [
       'e2e artifact paths widened',
-      valid.replace('          path: ui/dist/playwright\n', '          path: .\n'),
+      valid.replace('            ui/dist/playwright\n', '            .\n'),
     ],
     [
       'missing MPV env in workflow',
       valid.replace(/\n *MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}\s*\n/g, '\n'),
     ],
     [
-      'rust job missing UI build',
+      'rust-lint job missing UI build',
       valid.replace(
         '      - name: Build UI app bundle\n        run: npm --prefix ui run build\n\n      - name: Rust format check',
         '      - name: Rust format check'
       ),
     ],
     [
-      'fast job wrong base input',
+      'rust-tests UI build missing desktop guard',
+      valid.replace("        if: matrix.part == 'desktop'\n", ''),
+    ],
+    [
+      'plan job wrong base input',
       valid.replace(/INPUT_BASE:\s*\$\{\{\s*inputs\.base\s*\}\}/, "INPUT_BASE: ${{ inputs['base-sha'] }}"),
     ],
     [
-      'fast missing ci-plan upload',
+      'plan missing ci-plan upload',
       valid.replace(/name:\s*ci-plan-\$\{\{\s*github\.run_attempt\s*\}\}/, 'name: other-plan'),
     ],
     [
-      'fast ci-plan short retention',
+      'plan ci-plan short retention',
       valid.replace(/^          retention-days:\s*30\s*$/m, '          retention-days: 14'),
     ],
   ];
@@ -602,25 +609,30 @@ test('CI-B3 e2e matrix is sharded, isolated and fail-slow', () => {
     [
       'matrix not from fromJSON',
       valid.replace(
-        '        shard: ${{ fromJSON(needs.fast.outputs.e2e_shards_list) }}\n',
+        '        shard: ${{ fromJSON(needs.plan.outputs.e2e_shards_list) }}\n',
         '        shard: [1, 2, 3, 4]\n'
       ),
     ],
-    ['drop --shard=', valid.replaceAll(' --shard=${{ matrix.shard }}/$env:E2E_SHARDS', '')],
+    ['drop e2e-shards filter', valid.replace('node tools/ci/e2e-shards.mjs ${{ matrix.shard }} $env:E2E_SHARDS', 'echo broken')],
+    ['re-add --shard= in full step', valid.replace('--reporter=dot,json $filter @extra\n', '--shard=${{ matrix.shard }}/$env:E2E_SHARDS --reporter=dot,json $filter @extra\n')],
     ['set --workers=2', valid.replaceAll('--workers=1', '--workers=2')],
     [
       'drop the base of the scoped spec filter',
       valid.replace(
-        '      E2E_BASE: ${{ needs.fast.outputs.e2e_base }}\n      E2E_SHARDS:',
+        '      E2E_BASE: ${{ needs.plan.outputs.e2e_base }}\n      E2E_SHARDS:',
         '      E2E_SHARDS:'
       ),
     ],
-    ['drop E2E_SHARDS env', valid.replace('      E2E_SHARDS: ${{ needs.fast.outputs.e2e_shards }}\n', '')],
+    ['drop E2E_SHARDS env', valid.replace('      E2E_SHARDS: ${{ needs.plan.outputs.e2e_shards }}\n', '')],
+    [
+      'drop PLAYWRIGHT_JSON_OUTPUT_NAME',
+      valid.replace('      PLAYWRIGHT_JSON_OUTPUT_NAME: ui/dist/playwright-report-${{ matrix.shard }}.json\n', ''),
+    ],
     [
       'drop scoped spec filter',
       valid.replace(
-        'npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS $filter @extra',
-        'npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS'
+        'npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --reporter=dot,json $filter @extra',
+        'npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --reporter=dot,json'
       ),
     ],
     [
@@ -648,20 +660,20 @@ test('CI-B3 UI full aggregates unit, visual and every shard', () => {
     [
       'drop aggregator always()',
       valid.replace(
-        "    if: always() && needs.fast.result == 'success'",
-        "    if: needs.fast.result == 'success'"
+        "    if: always() && needs.plan.result == 'success'",
+        "    if: needs.plan.result == 'success'"
       ),
     ],
     [
-      'drop aggregator fast success check',
+      'drop aggregator plan success check',
       valid.replace(
-        "    if: always() && needs.fast.result == 'success'",
+        "    if: always() && needs.plan.result == 'success'",
         '    if: always()'
       ),
     ],
     [
       'drop e2e from aggregator needs',
-      valid.replace('    needs: [fast, ui-unit, ui-visual, e2e]\n', '    needs: [fast, ui-unit, ui-visual]\n'),
+      valid.replace('    needs: [plan, ui-unit, ui-visual, e2e]\n', '    needs: [plan, ui-unit, ui-visual]\n'),
     ],
     [
       'aggregator ignores e2e',
@@ -743,6 +755,7 @@ test('F6 UI full and ci-required PowerShell scripts enforce planned/reused/empty
 
   const yaml = read('.github/workflows/ci.yml');
   const uiFullScript = extractJobScript(yaml, 'ui');
+  const rustFullScript = extractJobScript(yaml, 'rust');
   const ciRequiredScript = extractJobScript(yaml, 'ci-required');
 
   const runPwsh = (script, extraEnv) =>
@@ -766,8 +779,21 @@ test('F6 UI full and ci-required PowerShell scripts enforce planned/reused/empty
     assert.equal(res.status, expected, `UI full ${label}: stdout=${res.stdout} stderr=${res.stderr}`);
   }
 
+  // Rust full cases
+  for (const [label, env, expected] of [
+    ['both success', { RUST_LINT_RESULT: 'success', RUST_TESTS_RESULT: 'success' }, 0],
+    ['lint failed', { RUST_LINT_RESULT: 'failure', RUST_TESTS_RESULT: 'success' }, 1],
+    ['tests failed', { RUST_LINT_RESULT: 'success', RUST_TESTS_RESULT: 'failure' }, 1],
+    ['lint skipped', { RUST_LINT_RESULT: 'skipped', RUST_TESTS_RESULT: 'success' }, 1],
+    ['tests cancelled', { RUST_LINT_RESULT: 'success', RUST_TESTS_RESULT: 'cancelled' }, 1],
+  ]) {
+    const res = runPwsh(rustFullScript, env);
+    assert.equal(res.status, expected, `Rust full ${label}: stdout=${res.stdout} stderr=${res.stderr}`);
+  }
+
   // ci-required cases
   const makeNeeds = ({
+    plan = 'success',
     fast = 'success',
     ui = 'success',
     rust = 'success',
@@ -779,7 +805,8 @@ test('F6 UI full and ci-required PowerShell scripts enforce planned/reused/empty
     pkg = 'true',
   } = {}) =>
     JSON.stringify({
-      fast: { result: fast, outputs: { run_unit, run_visual, run_e2e, run_rust, package: pkg } },
+      plan: { result: plan, outputs: { run_unit, run_visual, run_e2e, run_rust, package: pkg } },
+      fast: { result: fast },
       ui: { result: ui },
       rust: { result: rust },
       app: { result: app },
@@ -787,16 +814,41 @@ test('F6 UI full and ci-required PowerShell scripts enforce planned/reused/empty
 
   const ciCases = [
     ['all success', makeNeeds(), 0],
+    ['plan failure', makeNeeds({ plan: 'failure', fast: 'skipped', ui: 'skipped', rust: 'skipped', app: 'skipped' }), 1],
     ['planned failure', makeNeeds({ rust: 'failure' }), 1],
     ['planned skipped', makeNeeds({ app: 'skipped' }), 1],
     ['planned cancelled', makeNeeds({ ui: 'cancelled' }), 1],
     ['reused skipped', makeNeeds({ run_rust: 'false', rust: 'skipped', pkg: 'false', app: 'skipped' }), 0],
     ['reused success', makeNeeds({ run_rust: 'false', rust: 'success' }), 1],
     ['empty flag', makeNeeds({ run_unit: '' }), 1],
-    ['fast failure', makeNeeds({ fast: 'failure', ui: 'skipped', rust: 'skipped', app: 'skipped' }), 1],
+    ['fast failure', makeNeeds({ fast: 'failure' }), 1],
   ];
   for (const [label, needsJson, expected] of ciCases) {
     const res = runPwsh(ciRequiredScript, { NEEDS_JSON: needsJson });
     assert.equal(res.status, expected, `ci-required ${label}: stdout=${res.stdout} stderr=${res.stderr}`);
   }
+});
+
+test('CSP-01..04 CSP-07 PR-8 workflow and package mutations reject missing wiring or debug overrides', () => {
+  const valid = read('.github/workflows/ci.yml');
+  assert.deepEqual(validateWorkflow(valid), []);
+  const mutations = [
+    ['plan runs npm ci', valid.replace('      - name: Resolve base SHA\n', '      - name: Install\n        run: npm --prefix ui ci\n\n      - name: Resolve base SHA\n')],
+    ['rust-tests fail-fast true', valid.replace('  rust-tests:\n    name: Rust tests ${{ matrix.part }}\n    needs: plan\n    if: needs.plan.outputs.run_rust == \'true\'\n    strategy:\n      fail-fast: false', '  rust-tests:\n    name: Rust tests ${{ matrix.part }}\n    needs: plan\n    if: needs.plan.outputs.run_rust == \'true\'\n    strategy:\n      fail-fast: true')],
+    ['rust-tests adds --test filter', valid.replace('cargo test @pkgArgs --no-fail-fast -- --show-output', 'cargo test @pkgArgs --test backend_foundation --no-fail-fast -- --show-output')],
+    ['rust-lint missing debug=0', valid.replace("      CARGO_PROFILE_DEV_DEBUG: '0'\n", '')],
+    ['rust-tests missing test debug=0', valid.replace("    env:\n      MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}\n      CARGO_PROFILE_DEV_DEBUG: '0'\n      CARGO_PROFILE_TEST_DEBUG: '0'\n    steps:\n      - name: Checkout (full history)\n        uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\n      - name: Shared Windows setup\n        uses: ./.github/actions/setup\n\n      - name: Rust build cache\n        uses: Swatinem/rust-cache@v2\n        with:\n          key: rust-${{ matrix.part }}", "    env:\n      MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}\n      CARGO_PROFILE_DEV_DEBUG: '0'\n    steps:\n      - name: Checkout (full history)\n        uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\n      - name: Shared Windows setup\n        uses: ./.github/actions/setup\n\n      - name: Rust build cache\n        uses: Swatinem/rust-cache@v2\n        with:\n          key: rust-${{ matrix.part }}")],
+    ['app sets CARGO_PROFILE_DEV_DEBUG', valid.replace('  app:\n    name: Windows app build\n    needs: plan\n    if: needs.plan.outputs.package == \'true\'\n    runs-on: windows-2025\n    timeout-minutes: 120\n    env:\n      MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}\n', '  app:\n    name: Windows app build\n    needs: plan\n    if: needs.plan.outputs.package == \'true\'\n    runs-on: windows-2025\n    timeout-minutes: 120\n    env:\n      MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}\n      CARGO_PROFILE_DEV_DEBUG: \'0\'\n')],
+    ['temporary files stay on the system drive', valid.replaceAll('"TEMP=$env:RUNNER_TEMP"', '"TEMP=$env:TEMP"')],
+    ['rust aggregator drops run_rust guard', valid.replace("    if: always() && needs.plan.result == 'success' && needs.plan.outputs.run_rust == 'true'", "    if: always() && needs.plan.result == 'success'")],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validateWorkflow(mutated).length > 0, `malformed workflow rejected: ${label}`);
+  }
+
+  const pkg = read('.github/actions/package/action.yml');
+  assert.ok(validatePackageAction(pkg + "\nenv:\n  CARGO_PROFILE_DEV_DEBUG: '0'\n").length > 0);
+  const rel = read('.github/workflows/release.yml');
+  assert.ok(validateReleaseWorkflow(rel + "\nenv:\n  CARGO_PROFILE_TEST_DEBUG: '0'\n").length > 0);
 });
