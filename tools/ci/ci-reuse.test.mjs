@@ -626,19 +626,22 @@ test('CRU-03 dependency scan: rust/tauri refs into ui/ and ui refs out of ui/ ar
   ].filter((f) => /\.(?:ts|tsx|js|mjs|css|json)$/.test(f) && fs.existsSync(f));
 
   const uiOutMisses = [];
+  const uiOutSeen = new Set();
   for (const file of uiRoots) {
     const text = fs.readFileSync(file, 'utf8');
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
     for (const match of text.matchAll(quoteRe)) {
-      const lit = match[1];
+      const lit = match[1].replace(/\?.*$/, ''); // Vite imports end in ?raw or ?url
       if (!lit.startsWith('../')) continue;
       const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(rel), lit));
       if (resolved.startsWith('ui/') || resolved.startsWith('..')) continue;
       if (!fs.existsSync(path.join(ROOT, resolved))) continue;
+      uiOutSeen.add(resolved);
       for (const lane of rel.startsWith('ui/tests/') ? ['e2e'] : ['e2e', 'visual']) {
         if (laneIgnores(lane, resolved)) uiOutMisses.push(`${lane}: ${rel} -> ${resolved}`);
       }
     }
   }
+  assert.ok(uiOutSeen.has('specs/fixtures/drive/entries.tsv'), 'the scan must see the fixtures of the preview');
   assert.deepEqual(uiOutMisses, [], `a lane ignores files referenced from ui/: ${uiOutMisses.join(', ')}`);
 });
