@@ -186,8 +186,8 @@ export const uploads = {
   drop: {
     title: (folderName: string) => `松开以上传到「${folderName}」`,
     view: "查看",
+    readingNotice: "正在读取拖入的内容…",
     busyConflict: "请先处理当前的同名文件提示，再拖入新的内容",
-    busyStarting: "正在加入上传队列，请稍后再拖入",
   },
   errorKey: (code: string) => ({
     ...DRIVE_SPACE_MESSAGE_KEYS,

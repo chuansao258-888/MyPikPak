@@ -16,7 +16,7 @@ import {
 } from "../../../src/features/transfers";
 import { zhCN } from "../../../src/locales/zh-CN";
 import type {
-  DropPort, UploadAdmission, UploadCandidate, UploadDroppedEvent, UploadDragPhase, UploadPort,
+  DropPort, UploadAdmission, UploadCandidate, UploadDragEvent, UploadDroppedEvent, UploadDragPhase, UploadPort,
 } from "../../../src/features/uploads";
 import type { PreviewPortsOptions } from "./types";
 
@@ -30,12 +30,12 @@ declare global {
   interface Window {
     /** UPL-PR-9 / LUP-U3 test seam: injects the same native drop & scan events the host emits. */
     __mpTestUploadDrop?: (arg:
-      | { phase: UploadDragPhase }
-      | { drop: { count: number } }
-      | { largeDrop: { folders: number; filesPerFolder?: number; bytesPerFolder?: number; streaming?: boolean } }
+      | { phase: UploadDragPhase; dropToken?: string }
+      | { drop: { count: number; dropToken?: string } }
+      | { largeDrop: { folders: number; filesPerFolder?: number; bytesPerFolder?: number; streaming?: boolean; dropToken?: string } }
       | { folderScan: { grantId: string; files: number; bytes: number; done: boolean } }
       | { resync: { revision?: number } }
-      | { error: { code: string } }) => void;
+      | { error: { code: string; dropToken?: string } }) => void;
   }
 }
 
@@ -816,15 +816,15 @@ export function syntheticUploads(
       return { snapshot: snapshot(input.expectedSessionId), failedFileDeletes: [], missingLocalFileNames: [] };
     },
   };
-  // TRF-DD01/DD02 (preview): a fake drop surface mirroring the host events.
-  const dragSubscribers = new Set<(phase: UploadDragPhase) => void>();
+  // TRF-DD01/DD02/LC-134 (preview): a fake drop surface mirroring the host events.
+  const dragSubscribers = new Set<(event: UploadDragEvent) => void>();
   const droppedSubscribers = new Set<(event: UploadDroppedEvent) => void>();
   const pendingDrops = new Map<string, UploadCandidate[]>();
   let dropSeq = 0;
   const dropPort: DropPort = {
-    subscribeUploadDrag(onPhase) {
-      dragSubscribers.add(onPhase);
-      return () => { dragSubscribers.delete(onPhase); };
+    subscribeUploadDrag(onEvent) {
+      dragSubscribers.add(onEvent);
+      return () => { dragSubscribers.delete(onEvent); };
     },
     subscribeUploadDropped(onDropped) {
       droppedSubscribers.add(onDropped);
@@ -841,7 +841,10 @@ export function syntheticUploads(
   // always targets the committed ports instance, not a StrictMode-drawn one.
   const dropTest: NonNullable<Window["__mpTestUploadDrop"]> = (arg) => {
     if ("phase" in arg) {
-      for (const send of dragSubscribers) send(arg.phase);
+      const event: UploadDragEvent = arg.dropToken
+        ? { phase: arg.phase, dropToken: arg.dropToken }
+        : { phase: arg.phase };
+      for (const send of dragSubscribers) send(event);
       return;
     }
     if ("folderScan" in arg) {
@@ -861,6 +864,7 @@ export function syntheticUploads(
     if ("largeDrop" in arg) {
       dropSeq += 1;
       const dropId = `preview-large-drop-${dropSeq}`;
+      const dropToken = arg.largeDrop.dropToken ?? `preview-token-${dropSeq}`;
       const items = buildLargeFolderCandidates(
         arg.largeDrop.folders,
         arg.largeDrop.filesPerFolder ?? 800,
@@ -869,26 +873,36 @@ export function syntheticUploads(
       );
       for (const item of items) grants.set(item.sourceGrantId, [item]);
       pendingDrops.set(dropId, items);
-      for (const send of dragSubscribers) send("leave");
-      for (const send of droppedSubscribers) send({ dropId });
+      if (!arg.largeDrop.dropToken) {
+        for (const send of dragSubscribers) send({ phase: "drop", dropToken });
+      }
+      for (const send of droppedSubscribers) send({ dropId, dropToken });
       return;
     }
     if ("drop" in arg) {
       dropSeq += 1;
       const dropId = `preview-drop-${dropSeq}`;
+      const dropToken = arg.drop.dropToken ?? `preview-token-${dropSeq}`;
       const candidates = Array.from({ length: arg.drop.count }, (_, index) => {
         const item = candidate(`preview-drop-${dropSeq}-${index}`, `拖入文件${index + 1}.bin`, 4096);
         grants.set(item.sourceGrantId, [item]);
         return item;
       });
       pendingDrops.set(dropId, candidates);
-      // Host order (TRF-DD02): the native Drop emits `leave`, then `upload_dropped`.
-      for (const send of dragSubscribers) send("leave");
-      for (const send of droppedSubscribers) send({ dropId });
+      // Host order (TRF-DD02/LC-134): emit `drop` with its token first, unless the caller already sent it.
+      if (!arg.drop.dropToken) {
+        for (const send of dragSubscribers) send({ phase: "drop", dropToken });
+      }
+      for (const send of droppedSubscribers) send({ dropId, dropToken });
       return;
     }
+    dropSeq += 1;
+    const dropToken = arg.error.dropToken ?? `preview-token-${dropSeq}`;
+    if (!arg.error.dropToken) {
+      for (const send of dragSubscribers) send({ phase: "drop", dropToken });
+    }
     const error = { code: arg.error.code, messageKey: zhCN.uploads.errorKey(arg.error.code), retry: "none" as const };
-    for (const send of droppedSubscribers) send({ dropId: "", error });
+    for (const send of droppedSubscribers) send({ dropId: "", dropToken, error });
   };
 
   return { transferPort, uploadPort, folderJobsPort, dropPort, dropTest };

@@ -160,7 +160,7 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
     });
 
     await act(async () => {
-      await result.current.dropUpload({ dropId: "drop-1" }, { id: null, name: "根目录" });
+      await result.current.dropUpload({ dropId: "drop-1", dropToken: "tok-1" }, { id: null, name: "根目录" });
     });
 
     expect(uploadPort.enqueueUpload).not.toHaveBeenCalled();

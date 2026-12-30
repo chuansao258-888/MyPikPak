@@ -192,8 +192,10 @@ describe("LC-125 R1 upload steps aside", () => {
       .mockReturnValueOnce(firstDef.promise)
       .mockReturnValueOnce(secondDef.promise);
     const dropPort: DropPort = {
-      takeDroppedSources: vi.fn().mockResolvedValue({ candidates: [candidate("g-drop", "dropped.mp4")] }),
-    } as unknown as DropPort;
+      subscribeUploadDrag: vi.fn(() => () => undefined),
+      subscribeUploadDropped: vi.fn(() => () => undefined),
+      takeDroppedSources: vi.fn().mockResolvedValue({ cancelled: false, candidates: [candidate("g-drop", "dropped.mp4")] }),
+    };
     const uploadPort: UploadPort = {
       pickUploadSources: vi.fn(),
       enqueueUpload,
@@ -226,7 +228,7 @@ describe("LC-125 R1 upload steps aside", () => {
 
     // Drop happens while the first upload is still waiting for an answer.
     await act(async () => {
-      await api.dropUpload({ dropId: "d1" }, { id: null, name: zhCN.uploads.root });
+      await api.dropUpload({ dropId: "d1", dropToken: "tok-d1" }, { id: null, name: zhCN.uploads.root });
     });
     await waitFor(() => expect(enqueueUpload).toHaveBeenCalledTimes(2));
     expect(enqueueUpload.mock.calls[0]?.[0].sourceGrantIds).toEqual(["g1"]);

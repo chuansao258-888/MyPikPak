@@ -17,7 +17,7 @@ import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
 import { Button, CollectionRecentSubmenu, ContentHeaderTools, FilesBreadcrumbs, Icon, IconButton, PageHeader, SelectAllButton, SelectionActionMenuItems, SelectionSummary, useActivationEpoch, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
-import { DropOverlay, useFileDrop, type DropPort, type UploadDroppedEvent, type UploadTarget } from "../uploads";
+import { DropOverlay, useFileDrop, type DropPort, type UploadTarget } from "../uploads";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
 import { useDirectoryListing } from "./hooks/useDirectoryListing";
@@ -106,9 +106,9 @@ export interface FilesPageProps {
   /** BRN-01/BRN-08: App-owned batch rename entry; the page keeps its own list in sync. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
   onFindDuplicates?: (scope: DuplicateScope) => void;
-  /** TRF-DD01: native drop events; the overlay only arms on the drive root or a folder inside it. */
+  /** TRF-DD01 / LC-134: native drop events; the overlay only arms on the drive root or a folder inside it. */
   dropPort?: DropPort;
-  onUploadDrop?: (event: UploadDroppedEvent, target: UploadTarget) => void;
+  onUploadDrop?: (dropToken: string, target: UploadTarget) => void;
 }
 
 export function FilesPage({
@@ -323,13 +323,13 @@ export function FilesPage({
   useEffect(() => {
     setDropHost(dropEnabled ? page.current?.closest<HTMLElement>(".mp-scroll-wrap") ?? null : null);
   }, [dropEnabled]);
-  const handleNativeDrop = useCallback((event: UploadDroppedEvent) => {
-    onUploadDrop?.(event, { id: state.parentId, name: title });
+  const handleNativeDrop = useCallback((dropToken: string) => {
+    onUploadDrop?.(dropToken, { id: state.parentId, name: title });
   }, [onUploadDrop, state.parentId, title]);
   const { dragOver } = useFileDrop({
     dropPort: dropEnabled ? dropPort : undefined,
     active: dropEnabled,
-    onDropped: handleNativeDrop,
+    onDrop: handleNativeDrop,
   });
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const duplicateScope = duplicateScopeOfSelection(selectedEntries);

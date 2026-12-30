@@ -47,3 +47,17 @@ test("no drop ring or capsule on the trash page", async ({ page }) => {
   await expect(page.locator(".mp-drop-ring")).toHaveCount(0);
   await expect(page.locator(".mp-drop-pill")).toHaveCount(0);
 });
+
+// LC-134: leaving the files page between phase `drop` and `upload_dropped` must not lose the drop.
+test("drop survives leaving the files page before the scan finishes (LC-134)", async ({ page }) => {
+  await signIn(page, 1440);
+  await page.evaluate(() => window.__mpTestUploadDrop?.({ phase: "over" }));
+  await expect(page.locator(".mp-drop-ring")).toBeVisible();
+  await page.evaluate(() => window.__mpTestUploadDrop?.({ phase: "drop", dropToken: "lc134-e2e-1" }));
+  await expect(page.locator(".mp-drop-ring")).toHaveCount(0);
+  await expect(page.locator(".mp-toast")).toContainText("正在读取拖入的内容…");
+  await page.getByRole("button", { name: "回收站" }).click();
+  await expect(page.getByRole("heading", { name: "回收站", exact: true })).toBeVisible();
+  await page.evaluate(() => window.__mpTestUploadDrop?.({ drop: { count: 2, dropToken: "lc134-e2e-1" } }));
+  await expect(page.locator(".mp-toast")).toContainText("已加入上传队列 2 项");
+});

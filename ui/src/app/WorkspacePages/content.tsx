@@ -84,7 +84,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             active={inFilesGroup}
             key={sessionId}
             dropPort={dropPort}
-            onUploadDrop={(event, target) => { void upload.dropUpload(event, target); }}
+            onUploadDrop={(dropToken, target) => { upload.claimDrop(dropToken, target); }}
             facet={activePage === "recent" ? "recent" : activePage === "starred" ? "starred" : null}
             backToSearch={activePage === "files" ? backToSearch : undefined}
             displayModes={displayModes}

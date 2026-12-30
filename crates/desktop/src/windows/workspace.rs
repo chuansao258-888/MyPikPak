@@ -9,17 +9,47 @@ use crate::{
 const UPLOAD_DRAG_EVENT: &str = "upload_drag";
 const UPLOAD_DROPPED_EVENT: &str = "upload_dropped";
 
-fn emit_upload_drag<R: Runtime>(window: &tauri::Window<R>, phase: &'static str) {
+fn emit_upload_drag<R: Runtime>(
+    window: &tauri::Window<R>,
+    phase: &'static str,
+    drop_token: Option<String>,
+) {
     let _ = window.emit_to(
         window.label(),
         UPLOAD_DRAG_EVENT,
-        UploadDragEventDto { phase },
+        UploadDragEventDto { phase, drop_token },
     );
 }
 
+/// LC-134 R1: every drop gets exactly one `upload_dropped` answer with the
+/// same `drop_token` as phase `drop`, including when nothing can be taken.
+fn drop_answer_payload(
+    drop_token: String,
+    outcome: Option<Result<String, crate::ipc::error::IpcError>>,
+) -> UploadDroppedEventDto {
+    match outcome {
+        Some(Ok(drop_id)) => UploadDroppedEventDto {
+            drop_id,
+            drop_token,
+            error: None,
+        },
+        Some(Err(error)) => UploadDroppedEventDto {
+            drop_id: String::new(),
+            drop_token,
+            error: Some(error),
+        },
+        None => UploadDroppedEventDto {
+            drop_id: String::new(),
+            drop_token,
+            error: None,
+        },
+    }
+}
+
 /// TRF-DD01/DD02: native file drops on the workspace window. `Enter`/`Over`
-/// drive the overlay (Over throttled to ≤ 1 per 100 ms); `Dropped` closes the
-/// overlay and hands the paths to the Rust-side scan (they never leave Rust).
+/// drive the overlay (Over throttled to ≤ 1 per 100 ms); `Drop` emits phase
+/// `drop` with a token so the UI records the target immediately, then hands
+/// the paths to the Rust-side scan (they never leave Rust).
 pub fn on_drag_drop<R: Runtime>(window: &tauri::Window<R>, event: &DragDropEvent) {
     if window.label() != "workspace" {
         return;
@@ -28,19 +58,23 @@ pub fn on_drag_drop<R: Runtime>(window: &tauri::Window<R>, event: &DragDropEvent
     match event {
         DragDropEvent::Enter { .. } => {
             state.reset_upload_drag_throttle();
-            emit_upload_drag(window, "over");
+            emit_upload_drag(window, "over", None);
         }
         DragDropEvent::Over { .. } if state.allow_upload_drag_over() => {
-            emit_upload_drag(window, "over");
+            emit_upload_drag(window, "over", None);
         }
         DragDropEvent::Over { .. } => {}
         DragDropEvent::Leave => {
             state.reset_upload_drag_throttle();
-            emit_upload_drag(window, "leave");
+            emit_upload_drag(window, "leave", None);
         }
         DragDropEvent::Drop { paths, .. } => {
             state.reset_upload_drag_throttle();
-            emit_upload_drag(window, "leave");
+            let Some(drop_token) = crate::platform::token::confirmation_token() else {
+                emit_upload_drag(window, "leave", None);
+                return;
+            };
+            emit_upload_drag(window, "drop", Some(drop_token.clone()));
             let handle = window.app_handle().clone();
             let label = window.label().to_string();
             let paths = paths.clone();
@@ -50,21 +84,10 @@ pub fn on_drag_drop<R: Runtime>(window: &tauri::Window<R>, event: &DragDropEvent
                 async move {
                     let payload = {
                         let state = handle.state::<AppState>();
-                        match state.accept_workspace_drop(&label, paths).await {
-                            Some(Ok(drop_id)) => Some(UploadDroppedEventDto {
-                                drop_id,
-                                error: None,
-                            }),
-                            Some(Err(error)) => Some(UploadDroppedEventDto {
-                                drop_id: String::new(),
-                                error: Some(error),
-                            }),
-                            None => None,
-                        }
+                        let outcome = state.accept_workspace_drop(&label, paths).await;
+                        drop_answer_payload(drop_token, outcome)
                     };
-                    if let Some(payload) = payload {
-                        let _ = handle.emit_to(&label, UPLOAD_DROPPED_EVENT, &payload);
-                    }
+                    let _ = handle.emit_to(&label, UPLOAD_DROPPED_EVENT, &payload);
                 },
             );
         }
@@ -200,7 +223,52 @@ pub fn on_close_requested<R: Runtime>(window: &tauri::Window<R>, api: &tauri::Cl
 
 #[cfg(test)]
 mod tests {
-    use super::{activation_target, exits_app_on_destroy};
+    use super::{UploadDragEventDto, activation_target, drop_answer_payload, exits_app_on_destroy};
+    use crate::ipc::error::IpcError;
+    use mypikpak_domain::error::DomainError;
+
+    #[test]
+    fn lc134_every_drop_is_answered_once() {
+        let ok = drop_answer_payload("tok-1".into(), Some(Ok("drop-1".into())));
+        assert_eq!(ok.drop_token, "tok-1");
+        assert_eq!(ok.drop_id, "drop-1");
+        assert!(ok.error.is_none());
+
+        let err = drop_answer_payload(
+            "tok-2".into(),
+            Some(Err(IpcError::transfer(
+                DomainError::UploadLimitExceeded,
+                "transfer.take_dropped_sources",
+            ))),
+        );
+        assert_eq!(err.drop_token, "tok-2");
+        assert!(err.drop_id.is_empty());
+        assert!(err.error.is_some());
+
+        let none = drop_answer_payload("tok-3".into(), None);
+        assert_eq!(none.drop_token, "tok-3");
+        assert!(none.drop_id.is_empty());
+        assert!(none.error.is_none());
+
+        let over = serde_json::to_value(UploadDragEventDto {
+            phase: "over",
+            drop_token: None,
+        })
+        .unwrap();
+        assert!(over.get("dropToken").is_none());
+        let leave = serde_json::to_value(UploadDragEventDto {
+            phase: "leave",
+            drop_token: None,
+        })
+        .unwrap();
+        assert!(leave.get("dropToken").is_none());
+        let drop = serde_json::to_value(UploadDragEventDto {
+            phase: "drop",
+            drop_token: Some("tok-4".into()),
+        })
+        .unwrap();
+        assert_eq!(drop["dropToken"], "tok-4");
+    }
 
     #[test]
     fn desk_r2a_main_windows_exit_app_others_do_not() {

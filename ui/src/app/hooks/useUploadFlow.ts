@@ -10,6 +10,8 @@ import {
 import {
   isLargeFolderDrop,
   mergeUploadCandidates,
+  useDropQueue,
+  type DropHandleResult,
   type DropPort,
   type UploadAdmission,
   type UploadCandidate,
@@ -112,12 +114,16 @@ export function useUploadFlow({
   });
   const publishFeedbackRef = useRef(publishFeedback);
   publishFeedbackRef.current = publishFeedback;
-  const startUploadNotice = useCallback(() => {
-    const key = publishFeedbackRef.current?.(zhCN.uploads.startingNotice, "info");
-    return typeof key === "number" ? key : undefined;
-  }, []);
   const noticesRef = useRef(notices);
   noticesRef.current = notices;
+  const startUploadNotice = useCallback((message: string = zhCN.uploads.startingNotice, replaceKey?: number) => {
+    if (replaceKey !== undefined) {
+      noticesRef.current.withdraw(replaceKey);
+    }
+    const key = publishFeedbackRef.current?.(message, "info");
+    return typeof key === "number" ? key : undefined;
+  }, []);
+  const dropIdleRef = useRef<() => void>(() => undefined);
 
   const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
   const confirming = draft !== null;
@@ -238,6 +244,7 @@ export function useUploadFlow({
     if (uploadPending.current !== token) return;
     uploadPending.current = null;
     setUploadBusy(false);
+    dropIdleRef.current();
   }, []);
 
   const pickUpload = useCallback(async (mode: UploadMode, reselect?: TransferTask) => {
@@ -544,33 +551,44 @@ export function useUploadFlow({
     void runRecordEnqueue(record);
   }, [publishFeedback, runRecordEnqueue]);
 
-  // TRF-DD03 + LUP-B10 + F5: a drop during an open confirm dialog merges into the draft;
-  // during a conflict dialog it is refused with a notice. A submitted record does not block new drops.
-  const dropUpload = useCallback(async (event: UploadDroppedEvent, target: UploadTarget) => {
-    if (!sessionId || !uploadPort || !dropPort) return;
+  // TRF-DD03 + LUP-B10 + F5 + LC-134: a drop during an open confirm dialog merges into the draft;
+  // during a conflict dialog it is refused with a notice. When another start is running, return
+  // "busy" so `useDropQueue` holds this answer first-come-first-served until idle.
+  const dropUpload = useCallback(async (
+    event: UploadDroppedEvent,
+    target: UploadTarget,
+    startNoticeKey?: number,
+  ): Promise<DropHandleResult> => {
+    if (!sessionId || !uploadPort || !dropPort) {
+      noticesRef.current.withdraw(startNoticeKey);
+      return "handled";
+    }
     if (event.error) {
+      noticesRef.current.withdraw(startNoticeKey);
       reportPickerError(event.error, sessionId);
-      return;
+      return "handled";
     }
     if (uploadConflictRef.current) {
+      noticesRef.current.withdraw(startNoticeKey);
       const message = zhCN.uploads.drop.busyConflict;
       announceApp(message);
       publishFeedback?.(message, "info");
-      return;
+      return "handled";
     }
     const token = startPickerAction();
     if (!token) {
-      const message = zhCN.uploads.drop.busyStarting;
-      announceApp(message);
-      publishFeedback?.(message, "info");
-      return;
+      return "busy";
     }
     try {
       const taken = await dropPort.takeDroppedSources({ expectedSessionId: sessionId, dropId: event.dropId });
-      if (activeSessionIdRef.current !== sessionId || taken.candidates.length === 0) return;
+      if (activeSessionIdRef.current !== sessionId || taken.candidates.length === 0) {
+        noticesRef.current.withdraw(startNoticeKey);
+        return "handled";
+      }
       const candidates = applyCachedScans(taken.candidates);
       const existingDraft = draftRef.current;
       if (existingDraft && existingDraft.sessionId === sessionId) {
+        noticesRef.current.withdraw(startNoticeKey);
         const merged = mergeUploadCandidates(existingDraft.candidates, candidates);
         const nextDraft: UploadDraft = {
           ...existingDraft,
@@ -581,23 +599,27 @@ export function useUploadFlow({
         setUploadDraft(nextDraft);
         draftRef.current = nextDraft;
         setUploadAdmission(null);
-        return;
+        return "handled";
       }
       if (isLargeFolderDrop(candidates)) {
+        noticesRef.current.withdraw(startNoticeKey);
         uploadOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const nextDraft: UploadDraft = { sessionId, target, candidates, large: true };
         setUploadDraft(nextDraft);
         draftRef.current = nextDraft;
         setUploadAdmission(null);
-        return;
+        return "handled";
       }
       const nextDraft: UploadDraft = { sessionId, target, candidates, requestId: newRequestId() };
       const record = createUploadRecord(nextDraft, nextDraft.requestId!, activePageRef.current);
       runningRecordsRef.current.set(record.key, record);
-      record.startNoticeKey = startUploadNotice();
+      record.startNoticeKey = startUploadNotice(zhCN.uploads.startingNotice, startNoticeKey);
       void runRecordEnqueue(record);
+      return "handled";
     } catch (error) {
+      noticesRef.current.withdraw(startNoticeKey);
       reportPickerError(error, sessionId);
+      return "handled";
     } finally {
       finishPickerAction(token);
     }
@@ -612,8 +634,25 @@ export function useUploadFlow({
     runRecordEnqueue,
     sessionId,
     startPickerAction,
+    startUploadNotice,
     uploadPort,
   ]);
+
+  const startReadingNotice = useCallback(
+    () => startUploadNotice(zhCN.uploads.drop.readingNotice),
+    [startUploadNotice],
+  );
+  const withdrawDropNotice = useCallback((key: number | undefined) => {
+    noticesRef.current.withdraw(key);
+  }, []);
+  const { claimDrop, notifyIdle } = useDropQueue({
+    sessionId,
+    dropPort,
+    onStartNotice: startReadingNotice,
+    onWithdrawNotice: withdrawDropNotice,
+    onHandleDrop: dropUpload,
+  });
+  dropIdleRef.current = notifyIdle;
 
   return {
     draft,
@@ -631,6 +670,7 @@ export function useUploadFlow({
     closeUpload,
     confirmUpload,
     resolveUploadConflict,
+    claimDrop,
     dropUpload,
     applyFolderScan,
   };

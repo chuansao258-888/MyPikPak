@@ -5048,32 +5048,59 @@ export type UploadCandidateDto = {
 
 export type UploadCandidateKindDto = "file" | "directory";
 
-/**  TRF-DD01: `upload_drag` payload; phase is "over" or "leave". */
-export type UploadDragEventDto = {
+/**
+ *  TRF-DD01 / LC-134: `upload_drag` payload; phase is "over", "leave" or "drop".
+ *  Only "drop" carries `drop_token` so the UI can bind the target folder before
+ *  the scan completes.
+ */
+export type UploadDragEventDto = UploadDragEventDto_Serialize | UploadDragEventDto_Deserialize;
+
+/**
+ *  TRF-DD01 / LC-134: `upload_drag` payload; phase is "over", "leave" or "drop".
+ *  Only "drop" carries `drop_token` so the UI can bind the target folder before
+ *  the scan completes.
+ */
+export type UploadDragEventDto_Deserialize = {
 	phase: string,
+	dropToken?: string | null,
 };
 
 /**
- *  TRF-DD02: `upload_dropped` payload; `error` carries the stable mapped
+ *  TRF-DD01 / LC-134: `upload_drag` payload; phase is "over", "leave" or "drop".
+ *  Only "drop" carries `drop_token` so the UI can bind the target folder before
+ *  the scan completes.
+ */
+export type UploadDragEventDto_Serialize = {
+	phase: string,
+	dropToken?: string,
+};
+
+/**
+ *  TRF-DD02 / LC-134: `upload_dropped` payload; always emitted once per drop
+ *  with the same `drop_token` as phase "drop". `error` carries the stable mapped
  *  failure when scan/issue failed, in which case `drop_id` is empty.
  */
 export type UploadDroppedEventDto = UploadDroppedEventDto_Serialize | UploadDroppedEventDto_Deserialize;
 
 /**
- *  TRF-DD02: `upload_dropped` payload; `error` carries the stable mapped
+ *  TRF-DD02 / LC-134: `upload_dropped` payload; always emitted once per drop
+ *  with the same `drop_token` as phase "drop". `error` carries the stable mapped
  *  failure when scan/issue failed, in which case `drop_id` is empty.
  */
 export type UploadDroppedEventDto_Deserialize = {
 	dropId: string,
+	dropToken: string,
 	error?: IpcError_Deserialize | null,
 };
 
 /**
- *  TRF-DD02: `upload_dropped` payload; `error` carries the stable mapped
+ *  TRF-DD02 / LC-134: `upload_dropped` payload; always emitted once per drop
+ *  with the same `drop_token` as phase "drop". `error` carries the stable mapped
  *  failure when scan/issue failed, in which case `drop_id` is empty.
  */
 export type UploadDroppedEventDto_Serialize = {
 	dropId: string,
+	dropToken: string,
 	error?: IpcError_Serialize,
 };
 

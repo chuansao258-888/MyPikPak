@@ -102,9 +102,10 @@ async fn list_filters_active_and_expired_client_side() {
     let mut expired_by_status = share_row("SH-EXPIRED");
     expired_by_status["share_status"] = json!("EXPIRED");
     expired_by_status["create_time"] = json!("2026-11-03T00:00:00Z");
-    let mut expired_by_left = share_row("SH-LEFT0");
-    expired_by_left["expiration_left_seconds"] = json!("0");
-    expired_by_left["create_time"] = json!("2026-11-02T00:00:00Z");
+    // LC-135 R1: the official client never judges an OK share by its countdown.
+    let mut countdown_over = share_row("SH-LEFT0");
+    countdown_over["expiration_left_seconds"] = json!("0");
+    countdown_over["create_time"] = json!("2026-11-02T00:00:00Z");
     let mut revoked = share_row("SH-DELETED");
     revoked["share_status"] = json!("DELETED");
     revoked["create_time"] = json!("2026-11-01T00:00:00Z");
@@ -113,7 +114,7 @@ async fn list_filters_active_and_expired_client_side() {
     // Input deliberately in the oldest-first order the server may return.
     let rows = vec![
         revoked.clone(),
-        expired_by_left.clone(),
+        countdown_over.clone(),
         expired_by_status.clone(),
         newest.clone(),
     ];
@@ -141,7 +142,7 @@ async fn list_filters_active_and_expired_client_side() {
         vec![
             ShareStatus::Active,
             ShareStatus::Expired,
-            ShareStatus::Expired,
+            ShareStatus::Active,
             ShareStatus::Deleted
         ]
     );
@@ -155,15 +156,15 @@ async fn list_filters_active_and_expired_client_side() {
             .iter()
             .map(|r| r.id.0.clone())
             .collect::<Vec<_>>(),
-        vec!["SH-OK".to_owned()]
+        vec!["SH-OK".to_owned(), "SH-LEFT0".to_owned()]
     );
     let expired = d
         .list(&scope(), &query(None, ShareStatusFilter::Expired))
         .await
         .unwrap();
-    assert_eq!(expired.items.len(), 2);
+    assert_eq!(expired.items.len(), 1);
     let counts = all.counts.clone().expect("complete page reports counts");
-    assert_eq!((counts.all, counts.active, counts.expired), (4, 1, 2));
+    assert_eq!((counts.all, counts.active, counts.expired), (4, 2, 1));
     // One server page per list call: three filtered reads, three requests.
     assert_eq!(fake.count(), 3);
 }
@@ -171,12 +172,13 @@ async fn list_filters_active_and_expired_client_side() {
 #[tokio::test]
 async fn list_unknown_share_status_keeps_the_row() {
     // PV3-03: in the list only, an unlisted share_status value keeps the
-    // row and the status is derived from the expiration fields alone.
+    // row and the status comes from the official countdown (LC-135 R2).
     let mut active = share_row("SH-U1");
     active["share_status"] = json!("SHARE_STATUS_ACTIVE");
     active["create_time"] = json!("2026-11-02T00:00:00Z");
     let mut expired = share_row("SH-U2");
     expired["share_status"] = json!("WHATEVER_UNLISTED");
+    expired["expiration_left"] = json!("0");
     expired["expiration_left_seconds"] = json!("0");
     expired["create_time"] = json!("2026-11-01T00:00:00Z");
     let fake = Fake::ok(vec![share_list_body(vec![active, expired], "")]);

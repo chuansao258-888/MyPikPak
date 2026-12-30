@@ -110,19 +110,25 @@ pub struct UploadTakeDroppedInput {
     pub drop_id: String,
 }
 
-/// TRF-DD01: `upload_drag` payload; phase is "over" or "leave".
+/// TRF-DD01 / LC-134: `upload_drag` payload; phase is "over", "leave" or "drop".
+/// Only "drop" carries `drop_token` so the UI can bind the target folder before
+/// the scan completes.
 #[derive(Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadDragEventDto {
     pub phase: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drop_token: Option<String>,
 }
 
-/// TRF-DD02: `upload_dropped` payload; `error` carries the stable mapped
+/// TRF-DD02 / LC-134: `upload_dropped` payload; always emitted once per drop
+/// with the same `drop_token` as phase "drop". `error` carries the stable mapped
 /// failure when scan/issue failed, in which case `drop_id` is empty.
 #[derive(Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadDroppedEventDto {
     pub drop_id: String,
+    pub drop_token: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<IpcError>,
 }

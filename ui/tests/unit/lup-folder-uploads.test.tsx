@@ -26,7 +26,7 @@ import {
   isLargeFolderDrop,
   type DropPort,
   type UploadCandidate,
-  type UploadDragPhase,
+  type UploadDragEvent,
   type UploadDroppedEvent,
   type UploadPort,
 } from "../../src/features/uploads";
@@ -108,18 +108,23 @@ function makeFolderPort(
 }
 
 function dropHarness() {
-  let onPhase: ((phase: UploadDragPhase) => void) | null = null;
+  let onDrag: ((event: UploadDragEvent) => void) | null = null;
   let onDropped: ((event: UploadDroppedEvent) => void) | null = null;
+  let seq = 0;
   const takeDroppedSources = vi.fn().mockResolvedValue({ cancelled: false, candidates: [] });
   const dropPort: DropPort = {
-    subscribeUploadDrag(cb) { onPhase = cb; return () => { onPhase = null; }; },
+    subscribeUploadDrag(cb) { onDrag = cb; return () => { onDrag = null; }; },
     subscribeUploadDropped(cb) { onDropped = cb; return () => { onDropped = null; }; },
     takeDroppedSources,
   };
   return {
     dropPort,
     takeDroppedSources,
-    dropped: (event: UploadDroppedEvent) => act(() => { onPhase?.("leave"); onDropped?.(event); }),
+    dropped: (event: Omit<UploadDroppedEvent, "dropToken"> & { dropToken?: string }) => act(() => {
+      const dropToken = event.dropToken ?? `tok-${++seq}`;
+      onDrag?.({ phase: "drop", dropToken });
+      onDropped?.({ ...event, dropToken });
+    }),
   };
 }
 

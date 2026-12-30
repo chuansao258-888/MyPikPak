@@ -7,7 +7,7 @@ import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
 import type { UploadCandidate, UploadPort } from "../../src/features/uploads";
 import type {
-  DropPort, UploadDragPhase, UploadDroppedEvent,
+  DropPort, UploadDragEvent, UploadDragPhase, UploadDroppedEvent,
 } from "../../src/features/uploads";
 import { port as searchPortFixture } from "./search-helpers";
 import { port as transferPort } from "./transfer-fixture";
@@ -35,20 +35,25 @@ const folderEntry = {
 };
 
 function dropHarness() {
-  let onPhase: ((phase: UploadDragPhase) => void) | null = null;
+  let onDrag: ((event: UploadDragEvent) => void) | null = null;
   let onDropped: ((event: UploadDroppedEvent) => void) | null = null;
+  let seq = 0;
   const takeDroppedSources = vi.fn().mockResolvedValue({ cancelled: false, candidates: [] });
   const dropPort: DropPort = {
-    subscribeUploadDrag(cb) { onPhase = cb; return () => { onPhase = null; }; },
+    subscribeUploadDrag(cb) { onDrag = cb; return () => { onDrag = null; }; },
     subscribeUploadDropped(cb) { onDropped = cb; return () => { onDropped = null; }; },
     takeDroppedSources,
   };
   return {
     dropPort,
     takeDroppedSources,
-    phase: (p: UploadDragPhase) => act(() => { onPhase?.(p); }),
-    // Host order (TRF-DD02): the Drop event emits `leave`, then `upload_dropped`.
-    dropped: (event: UploadDroppedEvent) => act(() => { onPhase?.("leave"); onDropped?.(event); }),
+    phase: (p: UploadDragPhase, dropToken?: string) => act(() => { onDrag?.(dropToken ? { phase: p, dropToken } : { phase: p }); }),
+    // Host order (TRF-DD02/LC-134): emit `drop` with its token, then `upload_dropped`.
+    dropped: (event: Omit<UploadDroppedEvent, "dropToken"> & { dropToken?: string }) => act(() => {
+      const dropToken = event.dropToken ?? `tok-${++seq}`;
+      onDrag?.({ phase: "drop", dropToken });
+      onDropped?.({ ...event, dropToken });
+    }),
   };
 }
 

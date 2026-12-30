@@ -47,7 +47,7 @@ pub enum ShareStatusCode {
 impl ShareStatusCode {
     /// Lenient variant of the `Deserialize` impl: resolve and save fail the
     /// page on unknown values, while the my-shares list keeps the row and
-    /// derives status from expiration alone (PV-02 spirit, PV3-03).
+    /// derives status from the official countdown (PV-02 spirit, PV3-03).
     pub fn from_wire(value: &str) -> Option<Self> {
         Some(match value {
             "OK" => Self::Ok,
@@ -65,8 +65,8 @@ impl ShareStatusCode {
         })
     }
 
-    /// FB-13: explicit owner-state mapping; `None` keeps the expiration-derived
-    /// fallback for `OK`, the passcode states and unlisted list values.
+    /// FB-13: explicit owner-state mapping; `None` means active for `OK` and
+    /// the passcode states (LC-135 R1).
     // reuse-ignore: wire ShareStatusCode -> domain ShareStatus mapping is distinct from ShareStatus::label_key wording
     fn domain_status(self) -> Option<ShareStatus> {
         match self {
@@ -309,27 +309,50 @@ pub fn decode_share_restore(value: &Value) -> Result<ShareRestoreWire, WireDecod
     serde_json::from_value(value.clone()).map_err(|_| WireDecodeError::Invalid)
 }
 
-/// List-row validity from `share_status` (API-I11, FB-13): every official
-/// 2.16.1 code has its own domain state. `OK` and the passcode variants are
-/// ordinary active owner shares (official `chunk/1445`: the owner menu excludes
-/// only `SENSITIVE_WORD`, `SENSITIVE_RESOURCE`, `DELETED` and `PROHIBITED`,
-/// proving `PASS_CODE_*` stays an ordinary active share); `DELETED` is its own
-/// `Deleted` state and `Revoked` stays reserved for the optimistic local
-/// revoke. A forever share ignores its countdown (PV3-02) and an unlisted
-/// value keeps the row, judged by `expiration_left_seconds` alone (PV3-03 —
-/// list only; resolve and save stay strict).
+/// Official countdown helper shared by `record_status` and
+/// `active_expiration_label` (`main.1469fcd0.js`): `expiration_left_seconds`
+/// is a correction to the whole days in `expiration_left`, negative for most
+/// of the day. Returns `(days_left, remaining_seconds)` where
+/// `remaining_seconds <= 0` means expired.
+fn official_countdown(base_days: i64, left_seconds: Option<i64>) -> (i64, i64) {
+    let seconds = left_seconds.unwrap_or(0);
+    let days_left = if seconds < 0 {
+        base_days.saturating_sub(1)
+    } else {
+        base_days
+    };
+    let remaining_seconds = base_days
+        .saturating_mul(86_400)
+        .saturating_add(seconds.min(0));
+    (days_left, remaining_seconds)
+}
+
+/// List-row validity from `share_status` (API-I11, FB-13, LC-135): every
+/// official 2.16.1 code has its own domain state. `OK` and the passcode
+/// variants are always active owner shares (official `chunk/1445`: the owner
+/// menu excludes only `SENSITIVE_WORD`, `SENSITIVE_RESOURCE`, `DELETED` and
+/// `PROHIBITED`, and never judges `OK` by the countdown); `EXPIRED` alone
+/// marks a known share expired; `DELETED` is its own `Deleted` state and
+/// `Revoked` stays reserved for the optimistic local revoke. A forever share
+/// ignores its countdown (PV3-02). Only a missing or unlisted list value
+/// falls back to the official countdown (`expiration_left * 86400 +
+/// min(seconds, 0) <= 0`), staying active when `expiration_left` is absent
+/// (PV3-03 — list only; resolve and save stay strict).
 pub fn record_status(
     code: Option<ShareStatusCode>,
     days: Option<i64>,
+    expiration_left: Option<i64>,
     left_seconds: Option<i64>,
 ) -> ShareStatus {
-    match code.and_then(ShareStatusCode::domain_status) {
-        Some(status) => status,
-        // OK / PASS_CODE_EMPTY / PASS_CODE_ERROR / unlisted:
+    match code {
+        // LC-135 R1: OK and the passcode states have no state of their own.
+        Some(known) => known.domain_status().unwrap_or(ShareStatus::Active),
         // PV3-02: a forever share ignores the countdown.
         None if days == Some(-1) => ShareStatus::Active,
-        None if left_seconds.is_some_and(|left| left <= 0) => ShareStatus::Expired,
-        None => ShareStatus::Active,
+        None => match expiration_left {
+            Some(left) if official_countdown(left, left_seconds).1 <= 0 => ShareStatus::Expired,
+            _ => ShareStatus::Active,
+        },
     }
 }
 
@@ -347,10 +370,7 @@ pub fn active_expiration_label(
         return ShareExpiration::Forever.display_label();
     }
     let base_days = expiration_left.or(expiration_days).unwrap_or(0);
-    let days_left = match expiration_left_seconds {
-        Some(seconds) if seconds < 0 => base_days - 1,
-        _ => base_days,
-    };
+    let (days_left, _) = official_countdown(base_days, expiration_left_seconds);
     if days_left >= 1 {
         return format!("{days_left}天后过期");
     }
@@ -427,6 +447,7 @@ pub fn row_to_record(row: &ShareRowWire) -> ShareRecord {
     let status = record_status(
         row.status_code(),
         row.expiration_days,
+        row.expiration_left,
         row.expiration_left_seconds,
     );
     let expiration_display_label = if status == ShareStatus::Active {
@@ -535,7 +556,7 @@ mod tests {
             let code = ShareStatusCode::from_wire(wire);
             assert!(code.is_some(), "wire code {wire} must decode");
             assert_eq!(
-                record_status(code, Some(7), Some(3600)),
+                record_status(code, Some(7), Some(7), Some(3600)),
                 status,
                 "wire code {wire} maps to {status:?}"
             );
@@ -547,13 +568,105 @@ mod tests {
             );
         }
         assert_eq!(ShareStatusCode::from_wire("UNLISTED"), None);
-        // Unknown list values keep the row and derive status from expiration.
+        // Unknown list values keep the row and derive status from the official countdown.
         assert_eq!(
-            record_status(None, Some(7), Some(3600)),
+            record_status(None, Some(7), Some(7), Some(3600)),
             ShareStatus::Active
         );
-        assert_eq!(record_status(None, Some(7), Some(0)), ShareStatus::Expired);
-        assert_eq!(record_status(None, Some(-1), Some(0)), ShareStatus::Active);
+        assert_eq!(
+            record_status(None, Some(7), Some(0), Some(0)),
+            ShareStatus::Expired
+        );
+        assert_eq!(
+            record_status(None, Some(-1), Some(0), Some(0)),
+            ShareStatus::Active
+        );
+    }
+
+    #[test]
+    fn lc135_a_fresh_seven_day_share_is_active() {
+        let row: ShareRowWire = serde_json::from_value(serde_json::json!({
+            "share_id": "SH-LC135",
+            "share_status": "OK",
+            "expiration_days": "7",
+            "expiration_left": "7",
+            "expiration_left_seconds": "-120",
+            "expiration_at": "2027-01-06T00:00:00Z"
+        }))
+        .unwrap();
+        let record = row_to_record(&row);
+        assert_eq!(record.status, ShareStatus::Active);
+        assert_eq!(
+            record.expiration_display_label.as_deref(),
+            Some("6天后过期")
+        );
+        // Even with zero left, OK stays active (LC-135 R1).
+        assert_eq!(
+            record_status(Some(ShareStatusCode::Ok), Some(7), Some(0), Some(-120)),
+            ShareStatus::Active
+        );
+        assert_eq!(
+            record_status(
+                Some(ShareStatusCode::PassCodeEmpty),
+                Some(7),
+                Some(0),
+                Some(-120)
+            ),
+            ShareStatus::Active
+        );
+        assert_eq!(
+            record_status(
+                Some(ShareStatusCode::PassCodeError),
+                Some(7),
+                Some(0),
+                Some(-120)
+            ),
+            ShareStatus::Active
+        );
+    }
+
+    #[test]
+    fn lc135_the_server_word_expired_counts() {
+        assert_eq!(
+            record_status(Some(ShareStatusCode::Expired), Some(7), Some(7), Some(3600)),
+            ShareStatus::Expired
+        );
+    }
+
+    #[test]
+    fn lc135_an_unlisted_status_uses_the_official_countdown() {
+        // Without expiration_left an unlisted status stays active.
+        assert_eq!(
+            record_status(None, Some(7), None, Some(-120)),
+            ShareStatus::Active
+        );
+        // With positive days and negative seconds correction it stays active.
+        assert_eq!(
+            record_status(None, Some(7), Some(7), Some(-120)),
+            ShareStatus::Active
+        );
+        assert_eq!(
+            record_status(None, Some(7), Some(1), Some(-120)),
+            ShareStatus::Active
+        );
+        // With 0 days left and <= 0 correction it is expired.
+        assert_eq!(
+            record_status(None, Some(7), Some(0), Some(-120)),
+            ShareStatus::Expired
+        );
+        assert_eq!(
+            record_status(None, Some(7), Some(0), Some(0)),
+            ShareStatus::Expired
+        );
+        assert_eq!(
+            record_status(None, Some(7), Some(0), Some(3600)),
+            ShareStatus::Expired
+        );
+        // Forever share ignores the countdown (PV3-02).
+        assert_eq!(
+            record_status(None, Some(-1), Some(0), Some(-120)),
+            ShareStatus::Active
+        );
     }
 
     #[test]

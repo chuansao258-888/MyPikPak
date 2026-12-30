@@ -359,6 +359,9 @@ impl AppState {
         window: &str,
         paths: Vec<PathBuf>,
     ) -> Option<Result<String, IpcError>> {
+        if paths.is_empty() {
+            return None;
+        }
         let projection = self.session.restore_or_get_session().await.ok()?;
         let session = projection.session?;
         let issued = scan_dropped_paths(paths)
