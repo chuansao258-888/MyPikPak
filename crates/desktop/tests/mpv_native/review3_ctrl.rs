@@ -331,7 +331,8 @@ fn seen_keys_stay_bounded() {
             false,
             tx,
         );
-        for i in 0..10_000_u64 {
+        // Four times the bound; ten times as many took two minutes on the CI runner.
+        for i in 0..1_000_u64 {
             let key = make_key(&format!("pb-{i}"), 1);
             ctrl.start(&key, make_start("g1", false)).await.unwrap();
             ctrl.release_once(&key).await.unwrap();
