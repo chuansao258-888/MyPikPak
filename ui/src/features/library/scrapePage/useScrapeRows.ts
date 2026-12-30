@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import type { LibraryWriteOp } from "../../../domain/library";
-import type { Ledger, PreviewRow } from "../scrapeJob";
+import type { Ledger, PreviewRow, ScrapeChip } from "../scrapeJob";
 import { needsCheck, rowFailed } from "../scrapeJob/rows";
 
-export type ScrapeChip = "all" | "writable" | "choose" | "unmatched" | "written";
+export type { ScrapeChip };
 export interface ScrapePageItem {
   folderId: string;
   kind: "unfinished" | "writing" | "waiting" | "lookup" | "written";

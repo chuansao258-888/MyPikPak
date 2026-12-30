@@ -111,7 +111,7 @@ export function useDirectoryListing({
   // the content fade-in (the local answer behaves like the official client's).
   const [suppressArrivalFade, setSuppressArrivalFade] = useState(false);
   const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
-  const pendingScrollRestoreRef = useRef<{ top: number; rows: number; token: number } | null>(null);
+  const pendingScrollRestoreRef = useRef<{ top: number; token: number; frames: number } | null>(null);
   const scrollRestoreTokenRef = useRef(0);
   const pendingChangeScopeRef = useRef<string | null>(null);
   // BRW-B18-R1: a restore signal that landed while a request was in flight; its deferred
@@ -149,9 +149,9 @@ export function useDirectoryListing({
     onSessionChangedRef,
   );
 
-  const restoreFacetScroll = useCallback((top: number, rows: number) => {
+  const restoreFacetScroll = useCallback((top: number) => {
     scrollRestoreTokenRef.current += 1;
-    pendingScrollRestoreRef.current = { top, rows, token: scrollRestoreTokenRef.current };
+    pendingScrollRestoreRef.current = { top, token: scrollRestoreTokenRef.current, frames: 0 };
   }, []);
 
   const cancelPendingScrollRestore = useCallback(() => {
@@ -174,7 +174,7 @@ export function useDirectoryListing({
       // BRW-B16.4: re-clicking the active facet while inside one of its folders
       // returns to the facet list (BRW-B15 paint when cached) and re-issues page 1.
       const snapshot = readFacetSnapshot(sessionId, scope.facet);
-      if (snapshot) restoreFacetScroll(snapshot.scrollTop, snapshot.state.items.length);
+      if (snapshot) restoreFacetScroll(snapshot.scrollTop);
       const resolved = displayModes?.resolve(folderDisplayKey(null, scope.facet));
       updateFiles((prev) => restoreFacetList(prev, snapshot?.state ?? null, resolved ? {
         query: { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst },
@@ -187,7 +187,7 @@ export function useDirectoryListing({
     // never renders an empty frame. Without a snapshot it re-issues as before (R59-C / BRW-B10).
     const rootSnapshot = readFacetSnapshot(sessionId, scope.facet);
     if (rootSnapshot) {
-      restoreFacetScroll(scope.facet ? rootSnapshot.scrollTop : 0, rootSnapshot.state.items.length);
+      restoreFacetScroll(scope.facet ? rootSnapshot.scrollTop : 0);
       const resolved = displayModes?.resolve(folderDisplayKey(null, scope.facet));
       updateFiles((prev) => scope.facet
         ? restoreFacetList(prev, rootSnapshot.state, resolved ? {
@@ -332,18 +332,25 @@ export function useDirectoryListing({
       pendingScrollRestoreRef.current = null;
       return;
     }
-    let frames = 0;
     let rafId: number | null = null;
     let cancelled = false;
+    const onUserScroll = () => {
+      cancelPendingScrollRestore();
+    };
+    const passive: AddEventListenerOptions = { passive: true };
+    scroll.addEventListener("wheel", onUserScroll, passive);
+    scroll.addEventListener("touchstart", onUserScroll, passive);
+    scroll.addEventListener("pointerdown", onUserScroll, passive);
+    scroll.addEventListener("keydown", onUserScroll, passive);
     // The virtualised list collapses for a frame while the snapshot rows re-measure,
     // which clamps the restored position back to 0; re-assert until it settles.
     const apply = () => {
       rafId = null;
       if (cancelled || !scroll.isConnected || pendingScrollRestoreRef.current?.token !== request.token) return;
       if (scroll.scrollTop !== request.top) scroll.scrollTop = request.top;
-      frames += 1;
+      request.frames += 1;
       const painted = scroll.querySelectorAll("[role=option]").length;
-      if (frames > 30 || (frames > 5 && painted >= request.rows && scroll.scrollTop === request.top)) {
+      if (request.frames > 30 || (request.frames > 5 && painted > 0 && scroll.scrollTop === request.top)) {
         if (pendingScrollRestoreRef.current?.token === request.token) pendingScrollRestoreRef.current = null;
         return;
       }
@@ -352,9 +359,13 @@ export function useDirectoryListing({
     apply();
     return () => {
       cancelled = true;
+      scroll.removeEventListener("wheel", onUserScroll);
+      scroll.removeEventListener("touchstart", onUserScroll);
+      scroll.removeEventListener("pointerdown", onUserScroll);
+      scroll.removeEventListener("keydown", onUserScroll);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [pageRef, state.facet, state.sessionId, state.loadStatus, state.inFlight]);
+  }, [cancelPendingScrollRestore, pageRef, state.facet, state.sessionId, state.loadStatus, state.inFlight]);
 
   // BRW-B21a: the drive root keeps a snapshot too; BRW-B16 keeps drilled folders out of it.
   useEffect(() => {

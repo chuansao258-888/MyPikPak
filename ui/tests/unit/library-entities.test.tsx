@@ -176,4 +176,38 @@ describe("LIB-1c entity surfaces", () => {
     fireEvent.click(screen.getByRole("button", { name: "剧情" }));
     expect(onOpenTag).toHaveBeenCalledWith(expect.objectContaining({ entityId: 501 }));
   });
+
+  it("lc145_entity_card_fan_renders_only_covered_slots_with_data_sheets", () => {
+    const coverMap = new Map([
+      ["f1", "blob:1"],
+      ["f2", "blob:2"],
+      ["f3", "blob:3"],
+    ]);
+    const makeEntity = (id: number, name: string, recentFolderIds: string[]): LibraryEntity => ({
+      entityId: id, kind: "series", name, count: recentFolderIds.length, avatarEntryId: null, recentFolderIds,
+    });
+    const { container } = render(<EntityCardGrid
+      items={[
+        makeEntity(1, "空封面", []),
+        makeEntity(2, "缺封面", ["missing-1", "missing-2"]),
+        makeEntity(3, "单封面", ["f1", "missing-1"]),
+        makeEntity(4, "双封面", ["f1", "missing-1", "f2"]),
+        makeEntity(5, "三封面", ["f1", "f2", "f3", "missing-1"]),
+      ]}
+      coverFor={(id) => coverMap.get(id)}
+      onOpen={vi.fn()}
+    />);
+    const fans = [...container.querySelectorAll<HTMLElement>(".mp-lib-fan")];
+    expect(fans.map((fan) => fan.dataset.sheets)).toEqual(["0", "0", "1", "2", "3"]);
+    expect(fans[0]!.querySelectorAll(".mp-lib-fan-slot")).toHaveLength(1);
+    expect(fans[0]!.querySelector(".mp-lib-fan-fallback")?.textContent).toBe("空");
+    expect(fans[1]!.querySelectorAll(".mp-lib-fan-slot")).toHaveLength(1);
+    expect(fans[1]!.querySelector(".mp-lib-fan-fallback")?.textContent).toBe("缺");
+    expect(fans[2]!.querySelectorAll(".mp-lib-fan-slot")).toHaveLength(1);
+    expect(fans[2]!.querySelectorAll("img")).toHaveLength(1);
+    expect(fans[3]!.querySelectorAll(".mp-lib-fan-slot")).toHaveLength(2);
+    expect(fans[3]!.querySelectorAll("img")).toHaveLength(2);
+    expect(fans[4]!.querySelectorAll(".mp-lib-fan-slot")).toHaveLength(3);
+    expect(fans[4]!.querySelectorAll("img")).toHaveLength(3);
+  });
 });

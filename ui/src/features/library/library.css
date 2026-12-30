@@ -80,6 +80,7 @@
 @media (max-width: 1120px) { .mp-scrape-panel { width: min(370px, calc(100% - 2 * var(--space-20))); } }
 @media (max-width: 1024px) { .mp-scrape-panel { right: var(--space-20); } }
 .mp-scrape-panel header, .mp-scrape-options, .mp-scrape-actions { display: flex; align-items: center; gap: var(--space-8); }
+.mp-scrape-options-dialog { display: flex; flex-direction: column; gap: var(--space-14); text-align: left; }
 .mp-scrape-panel h2 { margin: 0; font-size: var(--font-size-17); color: var(--color-ink-strong); }
 .mp-scrape-panel header > [role="status"], .mp-scrape-actions > :first-child:not(button) { margin-right: auto; }
 /* The scrollbar stands in the padding of the panel, so the rows end where the header and the footer end. */

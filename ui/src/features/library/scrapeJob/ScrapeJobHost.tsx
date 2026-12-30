@@ -1,7 +1,7 @@
 import { Component, useLayoutEffect, useState, type ReactNode } from "react";
 import type { LibraryPort } from "../../../domain/library";
 import { PREFS_KEY_PREFIX } from "../domain/snapshot";
-import type { ScrapeJobStore } from "./store";
+import type { ScrapeChip, ScrapeJobStore } from "./store";
 import { useScrapeJob } from "./useScrapeJob";
 
 interface Props {
@@ -11,22 +11,40 @@ interface Props {
   accountKey: string;
   folderName?: (folderId: string) => Promise<string>;
   /** D5: goes to the page that lists the look-up. */
-  openResults?: () => void;
-  notice?: { publish: (message: string, icon: "check" | "alert") => void; pageShown: boolean };
+  openResults?: (chip?: ScrapeChip) => void;
+  notice?: { publish: (message: string, icon: "check" | "alert", action?: { label: string; onClick: () => void }) => void; pageShown: boolean };
 }
 
-/** SCRX R13: default checked; remembered per account. */
+function readStoredFlag(key: string, fallback: boolean): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    return raw !== "0";
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStoredFlag(key: string, next: boolean) {
+  try { localStorage.setItem(key, next ? "1" : "0"); } catch { /* storage may be unavailable */ }
+}
+
+/** SCRX R13 / LC-146 R1: subtitles default on, automatic write defaults off; both remembered per account. */
 export function useScrapeSubtitles(accountKey: string) {
-  const key = `${PREFS_KEY_PREFIX}${accountKey}:scrape-subtitles`;
-  const [checked, set] = useState<boolean>(() => {
-    try { return localStorage.getItem(key) !== "0"; } catch { return true; }
-  });
+  const subtitlesKey = `${PREFS_KEY_PREFIX}${accountKey}:scrape-subtitles`;
+  const autoKey = `${PREFS_KEY_PREFIX}${accountKey}:scrape-auto-write`;
+  const [checked, set] = useState<boolean>(() => readStoredFlag(subtitlesKey, true));
+  const [autoWrite, setAuto] = useState<boolean>(() => readStoredFlag(autoKey, false));
   /** Only a choice of the user is stored: the host runs from the start of the app. */
   const choose = (next: boolean) => {
     set(next);
-    try { localStorage.setItem(key, next ? "1" : "0"); } catch { /* storage may be unavailable */ }
+    writeStoredFlag(subtitlesKey, next);
   };
-  return { checked, set: choose };
+  const chooseAuto = (next: boolean) => {
+    setAuto(next);
+    writeStoredFlag(autoKey, next);
+  };
+  return { checked, set: choose, autoWrite, setAutoWrite: chooseAuto };
 }
 
 function whenIdle(run: () => void) {
@@ -42,8 +60,8 @@ function whenIdle(run: () => void) {
 function RunningJob({ store, libraryPort, sessionId, accountKey, folderName, openResults, notice }: Props) {
   const subtitles = useScrapeSubtitles(accountKey);
   const { state, actions } = useScrapeJob({
-    port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName, showResults: openResults, publishNotice: (message, icon) => {
-      if (document.hasFocus() && !notice?.pageShown) notice?.publish(message, icon);
+    port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName, showResults: openResults, publishNotice: (message, icon, action) => {
+      if (document.hasFocus() && !notice?.pageShown) notice?.publish(message, icon, action);
     },
   });
   // UX-01: published before the paint, so a click shows its result in the same frame.

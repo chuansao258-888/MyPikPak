@@ -27,6 +27,25 @@ export const library = {
   scrape: {
     writeNotice: (written: number) => `刮削完成 · 已写入 ${formatCount(written)} 部`,
     writeNoticeFailed: (written: number, failed: number) => `刮削结束 · ${formatCount(written)} 部已写入，${formatCount(failed)} 部失败`,
+    runNotice: (counts: { auto: boolean; written: number; ready: number; toChoose: number; notFound: number; failedOrCheck: number; writeFailed: number }) => {
+      const prefix = counts.auto ? "刮削完成" : "查找完成";
+      const parts: string[] = [];
+      if (counts.written > 0) parts.push(`${formatCount(counts.written)} 部已写入`);
+      if (counts.ready > 0) parts.push(`${formatCount(counts.ready)} 部可写入`);
+      if (counts.toChoose > 0) parts.push(`${formatCount(counts.toChoose)} 部待选`);
+      const failedTotal = counts.notFound + counts.failedOrCheck;
+      if (counts.failedOrCheck > 0) parts.push(`${formatCount(failedTotal)} 部失败或未找到`);
+      else if (counts.notFound > 0) parts.push(`${formatCount(counts.notFound)} 部未找到`);
+      if (counts.writeFailed > 0) parts.push(`${formatCount(counts.writeFailed)} 部写入失败`);
+      return parts.length ? `${prefix} · ${parts.join("，")}` : prefix;
+    },
+    goChoose: "去选择",
+    optionsTitle: (count: number) => `刮削 ${formatCount(count)} 部作品`,
+    optionsOverwrite: "覆盖已有封面",
+    optionsOverwriteHint: "旧图移到回收站",
+    optionsAuto: "查到后自动写入云盘",
+    optionsAutoHint: "同一番号有多部作品时，留给你选",
+    optionsConfirm: "开始刮削",
     subtitleNotice: (found: number, none: number) => found && none ? `字幕 · 已找到 ${formatCount(found)} 部，${formatCount(none)} 部没有` : found ? (found === 1 ? "字幕 · 已找到" : `字幕 · 已找到 ${formatCount(found)} 部`) : (none === 1 ? "字幕 · 没有找到" : `字幕 · ${formatCount(none)} 部没有找到`),
     subtitleNoticeFailed: (found: number, failed: number) => found ? `字幕 · 已找到 ${formatCount(found)} 部，${formatCount(failed)} 部失败` : "字幕 · 查找失败",
     start: "刮削", again: "重新刮削", all: "刮削全部未刮削", panel: "刮削预览",

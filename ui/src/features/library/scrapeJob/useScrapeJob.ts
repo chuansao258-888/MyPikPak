@@ -17,12 +17,13 @@ import {
 } from "../../../domain/library";
 import { isOperationGoneError } from "../../../domain/portError";
 import { zhCN } from "../../../locales/zh-CN";
+import { BatchRunRegistry, type RunSnapshot } from "./batchRun";
 import { applyWriteEvent, failedWrite, idsIn, markWritten, takeGroup, without, type Ledger, type WriteGroup } from "./ledger";
 import { buildProgressRows, firstOpByFolder, lookupTotals } from "./progress";
 import { applyScrapeEvent, fallbackWork, mergeResultsIntoRows, needsCheck, RowOrder, type PreviewRow } from "./rows";
 import { open as openSiteCheck, readNeeded, useSiteCheck } from "./siteCheck";
 import { readSkipped, writeSkipped } from "./skipped";
-import type { LibraryBinding } from "./store";
+import type { LibraryBinding, ScrapeChip } from "./store";
 import { readWorkNames } from "./workNames";
 import { runWrites, type CoreAnswer, type WriteHost } from "./writeRunner";
 
@@ -60,19 +61,30 @@ const forget = (row: PreviewRow): PreviewRow => ({
   choosing: false, checked: false, refused: undefined, skipped: undefined, step: undefined,
 });
 
+export interface ScrapeBatchOptions {
+  overwrite?: boolean;
+  withSubtitles?: boolean;
+  auto?: boolean;
+}
+
 export interface ScrapeJobOptions {
   port: LibraryPort;
   sessionId: string;
   /** D2: the list of 影库 and its reload while the page is mounted. */
   library: RefObject<LibraryBinding>;
-  subtitles?: { checked: boolean; set: (checked: boolean) => void };
+  subtitles?: {
+    checked: boolean;
+    set: (checked: boolean) => void;
+    autoWrite?: boolean;
+    setAutoWrite?: (checked: boolean) => void;
+  };
   /** When the first two reads run; the app waits for its first paint. */
   firstReads?: (run: () => void) => () => void;
   /** F7: the name of a folder from the local index. */
   folderName?: (folderId: string) => Promise<string>;
   /** D5: goes to the page that lists the look-up. */
-  showResults?: () => void;
-  publishNotice?: (message: string, icon: "check" | "alert") => void;
+  showResults?: (chip?: ScrapeChip) => void;
+  publishNotice?: (message: string, icon: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
 }
 
 /** D1: `state` is a new object only when a part of it changed; `actions` are the closures of this render. */
@@ -111,8 +123,11 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   /** SCRX R13: when the page persists the choice it passes prefs; tests get a
    *  local default of checked. */
   const [localSubtitles, setLocalSubtitles] = useState(true);
+  const [localAutoWrite, setLocalAutoWrite] = useState(false);
   const withSubtitles = subtitles ? subtitles.checked : localSubtitles;
   const setWithSubtitles = subtitles ? subtitles.set : setLocalSubtitles;
+  const autoWrite = subtitles?.autoWrite !== undefined ? subtitles.autoWrite : localAutoWrite;
+  const setAutoWrite = subtitles?.setAutoWrite ?? setLocalAutoWrite;
   /** SCRX R14: the background subtitle job state per folder. */
   const [subtitleStates, subtitleStatesRef, setSubtitleStates] = useLive<Record<string, LibrarySubtitleStatus>>({});
   /** LC-96: when a folder got its last event or order; an answer that was asked for before it is old. */
@@ -151,6 +166,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   const rowIndex = useRef(new Map<string, number>());
   const countedOutcomesRef = useRef<Set<string>>(new Set());
   const lookupWasRunning = useRef(false);
+  const runsRef = useRef(new BatchRunRegistry());
 
   function putRows(next: PreviewRow[]) {
     rowIndex.current = new Map(next.map((row, index) => [row.work.folderId, index]));
@@ -400,6 +416,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     generation.current++;
     early.current = null;
     const previousJobId = job.current;
+    runsRef.current.clearJob(previousJobId);
     job.current = null;
     setTaken(() => new Set());
     countedOutcomesRef.current.clear();
@@ -419,6 +436,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     // A look-up that still reads its list joins this job.
     if (startingRef.current || !job.current || rowsRef.current.length || idsIn(writesRef.current, "waiting", "writing").length) return;
     if (partialRef.current && (resultsOf.current !== job.current || (statusRef.current?.waiting ?? 0) > 0)) return;
+    if (runsRef.current.hasRuns()) emitRunNotices();
     clearJobLocally();
   }
 
@@ -530,8 +548,8 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   }
 
   /** UX-01: the page opens in the same frame; the results come from the core meanwhile. */
-  function openResults() {
-    showResults?.();
+  function openResults(chip?: ScrapeChip) {
+    showResults?.(chip);
     setError("");
     return loadResults();
   }
@@ -589,14 +607,14 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     };
   }, [port, expectedSessionId]);
 
-  function startPreview(selection?: LibraryWork[]) {
+  function startPreview(selection?: LibraryWork[], options?: ScrapeBatchOptions) {
     setSingle(selection?.length === 1 ? selection[0]!.folderId : null);
-    setOverwrite(false);
+    setOverwrite(options?.overwrite ?? false);
     void refreshOps();
-    return lookUp(selection);
+    return lookUp(selection, options);
   }
 
-  function lookUp(named?: LibraryWork[]) {
+  function lookUp(named?: LibraryWork[], batchOptions?: ScrapeBatchOptions) {
     // A work that is being written this moment is looked up when it is written.
     const selection = named?.filter((work) => writesRef.current.get(work.folderId)?.state !== "writing");
     if (selection && !selection.length) return Promise.resolve();
@@ -676,8 +694,10 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       await ready.current;
       if (!alive.current || token !== generation.current) return;
       let batchWorks: LibraryWork[] = [];
+      let runFolderIds: string[] = [];
       if (selection) {
         batchWorks = [...selection];
+        runFolderIds = batchWorks.map((work) => work.folderId);
       } else {
         // LIB-B33/LIB-B33b: 「刮削全部未刮削」 adds what is missing at the back.
         let next: string | null = null;
@@ -695,6 +715,12 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
           batchWorks.push(...page.works);
           next = page.nextCursor;
         } while (next && batchWorks.length < MAX_SCRAPE_JOB_FOLDERS);
+        runFolderIds = batchWorks
+          .map((work) => work.folderId)
+          .filter((id) => {
+            const state = writesRef.current.get(id)?.state;
+            return state !== "waiting" && state !== "writing" && !skippedRef.current.has(id);
+          });
         const known = new Set(rowsRef.current.map((row) => row.work.folderId));
         const missing = batchWorks.filter((work) => !known.has(work.folderId) && !writesRef.current.has(work.folderId));
         addedIds = missing.map((work) => work.folderId);
@@ -704,22 +730,49 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
           putRows([...rowsRef.current, ...missing.map((work) => ({ work, attempt: 1, checked: false }))]);
         }
         setLoadingList(false);
-        if (!missing.length) return;
+        if (!missing.length) {
+          if (batchOptions && job.current && runFolderIds.length) {
+            const existingRun = runsRef.current.create(runFolderIds, {
+              overwriteCover: Boolean(batchOptions.overwrite),
+              withSubtitles: Boolean(batchOptions.withSubtitles),
+              auto: Boolean(batchOptions.auto),
+            });
+            if (existingRun) {
+              runsRef.current.attachJob(existingRun.id, job.current);
+              processRuns();
+            }
+          }
+          return;
+        }
         batchWorks = missing;
       }
       if (!batchWorks.length) {
         setLoadingList(false);
         return;
       }
+      const run = batchOptions
+        ? runsRef.current.create(runFolderIds, {
+          overwriteCover: Boolean(batchOptions.overwrite),
+          withSubtitles: Boolean(batchOptions.withSubtitles),
+          auto: Boolean(batchOptions.auto),
+        })
+        : null;
       early.current = [];
-      const result = await port.scrapePreview({
-        ...session,
-        requestId: newRequestId(),
-        folderIds: batchWorks.map((work) => work.folderId),
-        placement,
-      });
+      let result;
+      try {
+        result = await port.scrapePreview({
+          ...session,
+          requestId: newRequestId(),
+          folderIds: batchWorks.map((work) => work.folderId),
+          placement,
+        });
+      } catch (err) {
+        if (run) runsRef.current.discard(run.id);
+        throw err;
+      }
       if (!alive.current) return;
       if (token !== generation.current) {
+        if (run) runsRef.current.discard(run.id);
         early.current = null;
         await port.scrapeCancel({ ...session, jobId: result.jobId }).catch(() => undefined);
         return;
@@ -728,6 +781,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       early.current = null;
       const previous = job.current;
       if (previous !== result.jobId) {
+        if (previous) runsRef.current.clearJob(previous);
         countedOutcomesRef.current.clear();
         setTaken((ids) => new Set([...ids].filter((id) => ["waiting", "writing"].includes(writesRef.current.get(id)?.state ?? ""))));
         // D3: a new look-up begins with an empty ledger, except for the group that is being written.
@@ -742,6 +796,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
           .filter((row) => !previous || keep.has(row.work.folderId))
           .map((row) => row.attempt === 1 ? row : { ...row, attempt: 1 }));
       }
+      if (run) runsRef.current.attachJob(run.id, result.jobId);
       adoptJob(result.jobId);
       saveSkipped();
       events.forEach(receive);
@@ -941,15 +996,21 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   const moveMatched = (count: number) => setServerStatus((status) => status && { ...status, matched: Math.max(0, status.matched + count) });
 
   /** SCT-4 / D3: hands the works to the writes in the same frame and leaves the ones that may not be written. */
-  function commitWorks(folderIds: string[]) {
-    const jobId = job.current;
+  function commitInternal(
+    folderIds: string[],
+    override?: { jobId: string; overwriteCover: boolean; withSubtitles: boolean },
+    suppressWriteNotice = false,
+  ) {
+    const jobId = override?.jobId ?? job.current;
     const wanted = new Set(folderIds);
     const open = firstOpByFolder(opsRef.current);
-    const chosen = rowsRef.current.filter((row) => wanted.has(row.work.folderId) && eligible(row) && !open.has(row.work.folderId));
+    const chosen = rowsRef.current.filter((row) => wanted.has(row.work.folderId)
+      && row.outcome?.kind === "matched" && !row.choosing && !row.step && !row.skipped && row.refused === undefined
+      && !open.has(row.work.folderId));
     if (!jobId || !chosen.length) return Promise.resolve();
     const ids = new Set(chosen.map((row) => row.work.folderId));
-    writeClicks.current.push(ids);
-    const options = { jobId, overwriteCover: overwrite, withSubtitles };
+    if (!suppressWriteNotice) writeClicks.current.push(ids);
+    const options = override ?? { jobId, overwriteCover: overwrite, withSubtitles };
     const goesOn = idsIn(writesRef.current, "waiting", "writing").length > 0;
     setBatch((current) => new Set([...(goesOn ? current : []), ...ids]));
     setSingle((id) => id !== null && ids.has(id) ? null : id);
@@ -964,11 +1025,17 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     return startWrites();
   }
 
+  function commitWorks(folderIds: string[]) {
+    return commitInternal(folderIds);
+  }
+
   /** The works are 可写入 again, or 无法写入 with the reason of the core, at the place they had. */
   function giveBack(folderIds: Iterable<string>, refused?: string | null) {
     const back = [...folderIds].flatMap((id) => writesRef.current.get(id) ?? []);
     if (!back.length) return;
     const ids = new Set(back.map((entry) => entry.row.work.folderId));
+    if (refused !== undefined) runsRef.current.markRefused(ids);
+    else runsRef.current.markGivenBack(ids);
     setBatch((current) => new Set([...current].filter((id) => !ids.has(id))));
     setWrites((ledger) => without(ledger, ids));
     setTaken((current) => new Set([...current].filter((id) => !ids.has(id))));
@@ -1082,6 +1149,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
 
   /** SCT-4 b: the running group ends; the works that still wait are 可写入 again. */
   function stopWriting() {
+    runsRef.current.disableAuto();
     giveBackWaiting();
     if (!running.current) void refreshOps();
   }
@@ -1175,20 +1243,66 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   });
   const writeProgress = useStable({ running: batchDone < batchTotal, done: batchDone, total: batchTotal });
 
+  function runSnapshot(): RunSnapshot {
+    const open = firstOpByFolder(opsRef.current);
+    const eligibleNow = (row: PreviewRow) =>
+      row.outcome?.kind === "matched" && !row.choosing && !row.step && !row.skipped && row.refused === undefined
+        && !open.has(row.work.folderId);
+    return {
+      rowsById: new Map(rowsRef.current.map((row) => [row.work.folderId, row])),
+      writes: writesRef.current,
+      opByFolder: open,
+      eligible: eligibleNow,
+    };
+  }
+
+  function emitRunNotices(snapshot = runSnapshot()) {
+    const readyNotices = runsRef.current.collectNotices(snapshot);
+    for (const item of readyNotices) {
+      notice.current?.(
+        text.runNotice(item.counts),
+        // An alert has no button: the way to a choice goes first.
+        item.counts.writeFailed > 0 && !item.chip ? "alert" : "check",
+        {
+          label: item.chip ? text.goChoose : text.view,
+          onClick: () => void openResults(item.chip),
+        },
+      );
+    }
+  }
+
+  function processRuns() {
+    if (!alive.current || !runsRef.current.hasRuns()) return;
+    const autoGroups = runsRef.current.collectAutoCommits(rowsRef.current, runSnapshot());
+    for (const group of autoGroups) {
+      void commitInternal(group.folderIds, {
+        jobId: group.jobId,
+        overwriteCover: group.overwriteCover,
+        withSubtitles: group.withSubtitles,
+      }, group.suppressWriteNotice);
+    }
+    if (autoGroups.length) return;
+    emitRunNotices();
+  }
+
+  useEffect(() => {
+    processRuns();
+  }, [rows, writes, ops, activeJobId]);
+
   const state = useStable({
     ready: true,
     sessionId: expectedSessionId as string | null,
     libraryPort: port as LibraryPort | undefined,
     /** The look-up of the core, null without one. */
     jobId: activeJobId,
-    open: single !== null, single, rows, names, busy, retrying, loadingList, error, overwrite, withSubtitles, eligible,
+    open: single !== null, single, rows, names, busy, retrying, loadingList, error, overwrite, withSubtitles, autoWrite, eligible,
     writable, writes, unfinished, subtitleStates, lookup, writeProgress, progressRows, progressHidden, siteCheck, siteCheckNeeded,
   });
   const actions = {
     startPreview, retryPreview, chooseCandidate, closePanel, loadResults, openResults, stopPreview,
     commitWorks, stopWriting, leaveOut: (folderId: string) => setSkipped(folderId, true), restore: (folderId: string) => setSkipped(folderId, false),
     retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
-    findSubtitle, refreshSubtitleStatus, check, setOverwrite, setWithSubtitles, learnNames, nameVisible,
+    findSubtitle, refreshSubtitleStatus, check, setOverwrite, setWithSubtitles, setAutoWrite, learnNames, nameVisible,
     openSiteCheck: () => {
       void openSiteCheck(port, { ...session, waiting: () => rowsRef.current.filter(needsCheck).map((row) => row.work.folderId) }, retryPreview);
     },

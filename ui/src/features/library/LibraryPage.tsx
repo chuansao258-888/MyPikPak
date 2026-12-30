@@ -3,6 +3,7 @@ import { Icon, InlineNotice, KeepAliveActiveContext, StickyPageHeader, useCompac
 import { ScrapeJobContext, useScrapeJobActions, useScrapeJobState } from "./scrapeJob";
 import { WithScrapeJob } from "./components/WithScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
+import { ScrapeOptionsDialog, type ScrapeOptionsChoice } from "./components/ScrapeOptionsDialog";
 import { LibraryImportAction } from "./components/LibraryImportAction";
 import type { DriveEntry } from "../../domain/drive";
 import type { PlaybackOrder } from "../../domain/playback";
@@ -160,12 +161,28 @@ function LibrarySession({
   const jobOpen = useScrapeJobState((state) => state.open);
   const jobBusy = useScrapeJobState((state) => state.busy || !state.ready);
   const jobError = useScrapeJobState((state) => state.error);
+  const jobWithSubtitles = useScrapeJobState((state) => state.withSubtitles);
+  const jobAutoWrite = useScrapeJobState((state) => state.autoWrite);
   const unfinishedWrites = useScrapeJobState((state) => state.unfinished.length);
+  /** LC-146 R1: pending batch scrape request awaiting options confirmation. */
+  const unscrapedCountRef = useRef(0);
+  const [pendingScrape, setPendingScrape] = useState<{ works?: LibraryWork[]; count: number } | null>(null);
   /** SCT-7: the page 刮削 shows the works; 影库 only says that the look-up began. */
   const lookUpMany = (works?: LibraryWork[]) => {
-    void job.startPreview(works);
-    onPublishFeedback(works ? zhCN.library.scrape.lookupStarted(works.length) : zhCN.library.scrape.lookupAllStarted, "check",
-      { label: zhCN.library.scrape.view, onClick: () => void job.openResults() });
+    setPendingScrape({ works, count: works ? works.length : unscrapedCountRef.current });
+  };
+  const confirmScrapeOptions = (choice: ScrapeOptionsChoice) => {
+    const request = pendingScrape;
+    setPendingScrape(null);
+    if (!request) return;
+    job.setWithSubtitles(choice.withSubtitles);
+    job.setAutoWrite(choice.auto);
+    void job.startPreview(request.works, choice);
+    onPublishFeedback(
+      request.works ? zhCN.library.scrape.lookupStarted(request.works.length) : zhCN.library.scrape.lookupAllStarted,
+      "check",
+      { label: zhCN.library.scrape.view, onClick: () => void job.openResults() },
+    );
   };
   const organize = useOrganize(libraryPort, sessionId, { listDirectory: drivePort.listDirectory, resolveFolder });
   const onProgressOpenChange = useCallback((next: boolean) => {
@@ -314,6 +331,7 @@ function LibrarySession({
     activeFilter,
     revision: importStatus.revision,
   });
+  unscrapedCountRef.current = stateCounts.unscraped;
 
   const opened = useOpenedWork({
     libraryPort,
@@ -734,6 +752,15 @@ function LibrarySession({
         onBatchSaved={() => { onPublishFeedback(zhCN.library.metadata.batchSaved, "check"); refreshTagSurfaces(); }}
       />
       <OrganizeFlow model={organize} sessionId={sessionId} accountKey={accountKey} listDirectory={drivePort.listDirectory} />
+      {pendingScrape ? (
+        <ScrapeOptionsDialog
+          count={pendingScrape.count}
+          defaultSubtitles={jobWithSubtitles}
+          defaultAuto={jobAutoWrite}
+          onClose={() => setPendingScrape(null)}
+          onConfirm={confirmScrapeOptions}
+        />
+      ) : null}
     </main>
   );
 }

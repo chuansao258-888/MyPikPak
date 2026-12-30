@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { confirmScrapeOptions, openLibraryImport } from "./helpers/library";
 
 const segments = ["PC 下载", "本地上传", "云下载", "刮削"];
 
@@ -38,8 +38,13 @@ for (const width of [1440, 980]) {
     const dialog = page.getByRole("dialog", { name: "导入到影库" });
     await dialog.getByRole("button", { name: "选择 影库示例 A" }).click();
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
+    await expect(page.locator(".mp-toast").getByText(/^发现 \d+ 部作品/)).toBeVisible({ timeout: 12_000 });
+    await page.locator(".mp-toast").waitFor({ state: "detached", timeout: 12_000 });
     await page.getByRole("button", { name: "刮削全部未刮削" }).click();
-    await page.locator(".mp-toast").getByRole("button", { name: "查看", exact: true }).click();
+    await confirmScrapeOptions(page);
+    // With delayMs=0 the LC-146 end notice (「去选择」) can replace 「正在查找…」(「查看」) right away.
+    await expect(page.locator(".mp-toast").getByText(/^查找完成/)).toBeVisible({ timeout: 12_000 });
+    await page.locator(".mp-toast").getByRole("button", { name: "去选择", exact: true }).click();
     await expect(page.locator("[data-page-shell]")).toHaveCount(0);
     const list = page.getByRole("listbox", { name: "刮削作品" });
     await page.getByRole("button", { name: /^待选 [1-9]/ }).click();

@@ -592,6 +592,9 @@
   border: 1px solid var(--surface-elevated-edge);
   box-shadow: var(--surface-elevated-shadow);
 }
+.mp-dialog-panel.mp-glass {
+  background: var(--surface-dialog-bg);
+}
 
 /* Prototype backdrop: a very light veil with blur, not a dark tint */
 .mp-dialog-mask {
@@ -657,6 +660,10 @@
   min-height: 0;
   padding: var(--space-22) var(--space-20) 0;
   border-bottom: 0;
+}
+
+.mp-dialog-panel--alert .mp-dialog-header:has(+ .mp-dialog-footer) {
+  padding-bottom: var(--space-18);
 }
 
 .mp-dialog-panel--alert .mp-dialog-header h2 {

@@ -39,6 +39,10 @@ export function EntityCardGrid({ items, coverFor, onOpen, selectedIds = [], onSe
       onClick={(event) => { if (event.target === event.currentTarget) onClearSelection?.(); }}>
       {rendered.map((entity) => {
         const id = String(entity.entityId);
+        const covers = entity.recentFolderIds
+          .map((folder) => coverFor(folder))
+          .filter((url): url is string => Boolean(url))
+          .slice(0, 3);
         return <ActionButton intent="row" key={entity.entityId} role="option" className="mp-lib-entity-card"
           data-entity-id={entity.entityId} aria-selected={selectedIds.includes(id)} tabIndex={activeId === id ? 0 : -1}
           onClick={(event) => onSelect?.(entity, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey })}
@@ -61,14 +65,16 @@ export function EntityCardGrid({ items, coverFor, onOpen, selectedIds = [], onSe
             event.preventDefault();
             onContext?.(entity, event.currentTarget, event.clientX, event.clientY);
           }}>
-          <span className="mp-lib-fan" aria-hidden="true">
-            {Array.from({ length: 3 }, (_, index) => {
-              const folder = entity.recentFolderIds[index];
-              const url = folder ? coverFor(folder) : undefined;
-              return <span key={index} className={`mp-lib-fan-slot mp-lib-fan-slot--${index}`}>
-                <Thumb src={url} kind="cover" fallback={<span className="mp-lib-fan-fallback">{entity.name.charAt(0)}</span>} />
-              </span>;
-            })}
+          <span className="mp-lib-fan" data-sheets={covers.length} aria-hidden="true">
+            {covers.length === 0
+              ? <span className="mp-lib-fan-slot mp-lib-fan-slot--single">
+                  <Thumb src={undefined} kind="cover" fallback={<span className="mp-lib-fan-fallback">{entity.name.charAt(0)}</span>} />
+                </span>
+              : covers.map((url, index) => (
+                  <span key={index} className={`mp-lib-fan-slot mp-lib-fan-slot--${index}`}>
+                    <Thumb src={url} kind="cover" fallback={<span className="mp-lib-fan-fallback">{entity.name.charAt(0)}</span>} />
+                  </span>
+                ))}
           </span>
           <span className="mp-lib-entity-card-name mp-text-truncate" title={entity.name}>{entity.name}</span>
           <span className="mp-lib-entity-count">{zhCN.library.entities.works(entity.count)}</span>

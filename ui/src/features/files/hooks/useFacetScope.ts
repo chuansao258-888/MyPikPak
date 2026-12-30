@@ -18,7 +18,7 @@ interface UseFacetScopeOptions {
   lastSessionPropRef: MutableRefObject<string>;
   setViewState: Dispatch<SetStateAction<ViewState>>;
   displayModes?: DriveDisplayModesController;
-  restoreScrollTop?: (top: number, rows: number) => void;
+  restoreScrollTop?: (top: number) => void;
 }
 
 /** Resets the collection exactly once when its session or recent/starred scope changes. */
@@ -42,14 +42,14 @@ export function useFacetScope({
     clearFacetSnapshots(previousSessionId);
     const snapshot = readFacetSnapshot(sessionId, facet);
     if (snapshot) {
-      restoreScrollTop?.(snapshot.scrollTop, snapshot.state.items.length);
+      restoreScrollTop?.(snapshot.scrollTop);
       setViewState({
         files: refreshListSnapshot(createInitialFilesState(sessionId, facet), snapshot.state),
         sessionChangedError: null,
       });
       return;
     }
-    restoreScrollTop?.(0, 0);
+    restoreScrollTop?.(0);
     const resolved = displayModes?.resolve(folderDisplayKey(null, facet));
     setViewState({
       files: createInitialFilesState(sessionId, facet, resolved ? {
@@ -68,7 +68,7 @@ export function useFacetScope({
     // BRW-B21a: every sidebar destination paints its snapshot while switching —
     // the drive root included — so a page switch never renders an empty frame.
     const snapshot = readFacetSnapshot(sessionId, facet);
-    restoreScrollTop?.(snapshot?.scrollTop ?? 0, snapshot?.state.items.length ?? 0);
+    restoreScrollTop?.(snapshot?.scrollTop ?? 0);
     const resolved = displayModes?.resolve(folderDisplayKey(null, facet));
     setViewState(({ files }) => ({
       files: snapshot ? refreshListSnapshot(files, snapshot.state) : {

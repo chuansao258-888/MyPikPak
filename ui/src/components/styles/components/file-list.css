@@ -119,6 +119,16 @@
   color: var(--color-ink-primary);
 }
 
+/* LC-142 R2: strokes of weight 400 look thin on a wallpaper; use 500 only where card ink is active. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
+  :is(
+    :root[data-card-ink]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-scroll-wrap :is(.mp-list-panel, .mp-glass-panel:not(.mp-collections-sidebar), .mp-share-table-wrap, .mp-external-items, .mp-cloud-task-list):not(.mp-content-panel *, .mp-history-list-panel),
+    :root[data-panel-card-ink]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel :is(.mp-list-panel, .mp-glass-panel:not(.mp-collections-sidebar), .mp-share-table-wrap, .mp-external-items, .mp-cloud-task-list):not(.mp-history-list-panel)
+  ) .mp-file-row-name {
+    font-weight: 500;
+  }
+}
+
 .mp-file-row-cell {
   font-size: var(--font-size-14);
   color: var(--color-ink-subtle);

@@ -639,6 +639,8 @@
   --surface-content-panel-ring: inset 0 0 0 1px rgb(255 255 255 / calc(0.72 * var(--content-panel-presence)));
   /* UI-77: the glass of the scrape panel, which lies over text; opaque wherever --surface-elevated-bg is. */
   --surface-over-text-bg: rgb(246 248 251 / max(0.92, var(--glass-el-alpha)));
+  /* LC-146: a dialog may float over dark covers even on a light wallpaper; keep 62% white so dark ink and hints stay >= 4.5:1. */
+  --surface-dialog-bg: rgb(246 248 251 / max(0.62, var(--glass-el-alpha)));
 
   /* UI-74: light ink on a dark wallpaper, used by wallpaper-ink.css only. */
   --ink-shadow: none;
@@ -649,6 +651,7 @@
   --wall-ink-light-hover: rgb(255 255 255 / 16%);
   --wall-ink-light-glass: rgb(20 24 32 / 34%);
   --wall-ink-light-float: rgb(20 24 32 / 55%);
+  --wall-ink-light-surface: rgb(20 24 32 / 62%);
   --wall-ink-dark-float: rgb(255 255 255 / 62%);
 }
 /* UI-80: a menu keeps its dark ink over a dark page, and with it the white that ink needs (as the dialogs in wallpaper-ink.css). */
@@ -664,6 +667,7 @@
     --surface-content-panel-filter: none;
     --surface-content-panel-ring: inset 0 0 0 1px var(--surface-border-color);
     --surface-over-text-bg: var(--surface-elevated-bg);
+    --surface-dialog-bg: var(--surface-elevated-bg);
   }
 }
 :root:is([data-reduced-transparency="true"], [data-high-contrast="true"]) {
@@ -672,6 +676,7 @@
   --surface-content-panel-filter: none;
   --surface-content-panel-ring: inset 0 0 0 1px var(--surface-border-color);
   --surface-over-text-bg: var(--surface-elevated-bg);
+  --surface-dialog-bg: var(--surface-elevated-bg);
 }
 
 /* UIF Phase 2 shell lane: exact literal values (UI-R67 / orchestrator 2026-12-17 items 1, 10). */

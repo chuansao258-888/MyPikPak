@@ -36,6 +36,29 @@ export async function backToLibrary(page: Page): Promise<void> {
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /^影库/ }).click();
 }
 
+/** LC-146: confirms the batch scrape options dialog with optional checkbox toggles. */
+export async function confirmScrapeOptions(
+  page: Page,
+  options?: { overwrite?: boolean; withSubtitles?: boolean; auto?: boolean },
+): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: /^刮削 \d+ 部作品$/ });
+  await expect(dialog).toBeVisible();
+  if (options?.overwrite !== undefined) {
+    const box = dialog.getByRole("checkbox", { name: /覆盖已有封面/ });
+    if ((await box.isChecked()) !== options.overwrite) await box.click();
+  }
+  if (options?.withSubtitles !== undefined) {
+    const box = dialog.getByRole("checkbox", { name: /同时下载字幕/ });
+    if ((await box.isChecked()) !== options.withSubtitles) await box.click();
+  }
+  if (options?.auto !== undefined) {
+    const box = dialog.getByRole("checkbox", { name: /查到后自动写入云盘/ });
+    if ((await box.isChecked()) !== options.auto) await box.click();
+  }
+  await dialog.getByRole("button", { name: "开始刮削", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 /** SCT-7: looks up the first `count` unscraped works, one after the other, each in its own small panel; the last panel stays open. */
 export async function lookUpOneByOne(page: Page, count: number): Promise<Locator> {
   const panel = page.getByRole("complementary", { name: "刮削预览" });
