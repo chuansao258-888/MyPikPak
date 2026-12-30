@@ -6,6 +6,7 @@ const origin = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: path.resolve(import.meta.dirname, "tests/e2e"),
+  testMatch: "**/*.spec.ts",
   outputDir: path.resolve(import.meta.dirname, "dist/playwright"),
   timeout: 45_000,
   expect: {

@@ -6,6 +6,13 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
+  defaultGetJobs,
+  defaultListRuns,
+  ghWorkflowId,
+} from './github-runs.mjs';
+import { E2E_SHARDS_FULL } from './ci-reuse.mjs';
+import { RUST_PART_JOB_NAMES } from './rust-parts.mjs';
+import {
   ReleasePolicyError,
   assertVersionNotReused,
   isCiToolsFile,
@@ -111,59 +118,7 @@ function readFileAtRevision(root, revision, file) {
   return result.status === 0 ? result.stdout : null;
 }
 
-function ghApiJson(endpoint) {
-  const result = spawnSync('gh', ['api', endpoint], {
-    encoding: 'utf8',
-    timeout: 60000,
-    maxBuffer: 64 * 1024 * 1024,
-    env: process.env,
-  });
-  if (result.error) fail(`gh api ${endpoint} could not start: ${result.error.message}`);
-  if (result.status !== 0) {
-    fail(`gh api ${endpoint} failed: ${(result.stderr || result.stdout || '').trim()}`);
-  }
-  try {
-    return JSON.parse(result.stdout);
-  } catch (err) {
-    fail(`gh api ${endpoint} returned invalid JSON: ${err.message}`);
-  }
-}
-
-function ghWorkflowId(repo, workflow) {
-  const data = ghApiJson(`repos/${repo}/actions/workflows/${workflow}`);
-  if (!Number.isSafeInteger(data?.id)) fail(`gh api workflows/${workflow} returned no workflow id`);
-  return data.id;
-}
-
-export function defaultListRuns({ repo, workflow, sha }) {
-  const runs = [];
-  for (let page = 1; page <= 50; page += 1) {
-    const data = ghApiJson(
-      `repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=100&page=${page}`
-    );
-    if (!Array.isArray(data?.workflow_runs)) fail(`gh api workflow runs for ${workflow} returned no runs`);
-    runs.push(...data.workflow_runs);
-    const total = Number(data.total_count ?? runs.length);
-    if (data.workflow_runs.length < 100 || runs.length >= total) break;
-  }
-  return runs;
-}
-
-export function defaultGetJobs({ repo, runId, attempt }) {
-  const jobs = [];
-  let total = null;
-  for (let page = 1; page <= 50; page += 1) {
-    const data = ghApiJson(
-      `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100&page=${page}`
-    );
-    if (!Array.isArray(data?.jobs)) fail(`gh api jobs for run ${runId} returned no jobs`);
-    if (total === null) total = Number(data.total_count ?? data.jobs.length);
-    jobs.push(...data.jobs);
-    if (data.jobs.length < 100 || jobs.length >= total) break;
-  }
-  if (jobs.length !== total) fail(`gh api jobs for run ${runId} attempt ${attempt} are incomplete`);
-  return jobs;
-}
+export { defaultGetJobs, defaultListRuns };
 
 export function defaultReadCiPlan({ repo, runId, attempt }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mypikpak-ci-plan-'));
@@ -194,7 +149,7 @@ export function isValidCiPlan(plan) {
     typeof plan.event === 'string';
 }
 
-export const REQUIRED_CI_JOBS = ['Fast gates', 'UI full', 'Rust full', 'ci-required'];
+export const REQUIRED_CI_JOBS = ['Plan', 'Fast gates', 'UI full', 'Rust lint', 'Rust full', 'ci-required'];
 export const RELEASE_CI_JOB_PREFIX = 'CI / ';
 
 export function verifyRunIdentity(run, { repo, sha, id, workflowPath, workflowId, events }) {
@@ -211,8 +166,8 @@ export function verifyRunIdentity(run, { repo, sha, id, workflowPath, workflowId
 
 export function verifyRunJobs(jobs, { attempt, packageFlag, prefix = '', e2eShards }) {
   if (!Array.isArray(jobs)) fail('CI run jobs do not match the expected job set');
-  if (!Number.isInteger(e2eShards) || e2eShards < 1) {
-    fail('CI plan has an invalid e2e shard count');
+  if (!Number.isInteger(e2eShards) || e2eShards !== E2E_SHARDS_FULL) {
+    fail(`CI plan must use ${E2E_SHARDS_FULL} e2e shards for a full run (got ${e2eShards})`);
   }
   const scoped = prefix
     ? jobs.filter((job) => typeof job.name === 'string' && job.name.startsWith(prefix))
@@ -220,7 +175,9 @@ export function verifyRunJobs(jobs, { attempt, packageFlag, prefix = '', e2eShar
   const shards = Array.from({ length: e2eShards }, (_, index) => `E2E shard ${index + 1}`);
   const expected = [
     ...REQUIRED_CI_JOBS.map((name) => ({ name: prefix + name, conclusion: 'success' })),
+    ...RUST_PART_JOB_NAMES.map((name) => ({ name: prefix + name, conclusion: 'success' })),
     { name: prefix + 'UI unit', conclusion: 'success' },
+    { name: prefix + 'UI visual', conclusion: 'success' },
     ...shards.map((name) => ({ name: prefix + name, conclusion: 'success' })),
     { name: prefix + 'Windows app build', conclusion: packageFlag ? 'success' : 'skipped' },
   ];
@@ -294,7 +251,7 @@ export function selectCiEvidence({
           runId: String(run.id),
           attempt,
           plan,
-          visualAuto: plan.base === base,
+          visualAuto: (plan.visualBase ?? plan.base) === base,
         };
       } catch {
         continue;
@@ -305,7 +262,7 @@ export function selectCiEvidence({
 }
 
 export function verifyPublishVisual({ state, plan, visualEvidence }) {
-  const auto = isValidCiPlan(plan) && plan.tier === 'full' && plan.base === state.base;
+  const auto = isValidCiPlan(plan) && plan.tier === 'full' && (plan.visualBase ?? plan.base) === state.base;
   if (!auto && visualEvidence !== true) {
     fail(
       'release requires explicit visual-evidence attestation (visual_evidence=true); the selected CI compared against a different base'

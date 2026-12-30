@@ -61,9 +61,11 @@ before dispatch and again during stable review.
    successful runs at candidate commits: `ci.yml` pushes, `ci.yml` schedules, or a `release.yml`
    `workflow_dispatch` run whose called CI jobs succeeded. Runs are qualified by repository,
    workflow path/id, branch `master`, conclusion success, exact commit, and jobs on the same
-   attempt (`Fast gates`, `UI full`, `Rust full`, `ci-required`, and `Windows app build` success
-   iff `ci-plan.package` else skipped). Partial reruns and missing/expired `ci-plan` artifacts are
-   not eligible. Walking first-parent history newest-first, a run is reused when the range from
+   attempt (`Plan`, `Fast gates`, `UI full`, `UI unit`, `UI visual`, `E2E shard 1..8`, `Rust lint`,
+   `Rust tests core`, `Rust tests storage`, `Rust tests provider`, `Rust tests desktop`,
+   `Rust full`, `ci-required`, and `Windows app build` success iff `ci-plan.package` else skipped).
+   Partial reruns, older runs with 4 shards or without the split Rust jobs, and missing/expired
+   `ci-plan` artifacts are not eligible. Walking first-parent history newest-first, a run is reused when the range from
    its commit to `HEAD` is release-meta only (or HEAD itself); otherwise tests run inside this
    release. The job outputs `tests`, `ci_run`, `ci_attempt`, `visual_auto`, plus the exact tested
    commit, tag, and prior-tag commit SHA. It also runs the cumulative node-only

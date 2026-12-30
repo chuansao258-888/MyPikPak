@@ -131,6 +131,7 @@ jobs:
       base: ${{ needs.preflight.outputs.base }}
     permissions:
       contents: read
+      actions: read
 
   package:
     name: Package the release installer

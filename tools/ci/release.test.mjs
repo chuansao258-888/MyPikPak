@@ -32,6 +32,8 @@ import {
   sha256File,
   verifyPublishVisual,
 } from './release.mjs';
+import { E2E_SHARDS_FULL } from './ci-reuse.mjs';
+import { RUST_PART_JOB_NAMES } from './rust-parts.mjs';
 
 // Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
 // run from a hook they would write to the real repository (2026-12-17 incident).
@@ -674,17 +676,17 @@ const repo = 'example/repo';
 const workflowIds = { ci: 777, release: 888 };
 
 function ciPlan(sha, planBase, packageFlag = false, overrides = {}) {
-  return { sha, base: planBase, tier: 'full', package: packageFlag, e2eShards: 4, event: 'push', ...overrides };
+  return { sha, base: planBase, tier: 'full', package: packageFlag, e2eShards: E2E_SHARDS_FULL, event: 'push', ...overrides };
 }
 
 function ciJobs(attempt, packageFlag, overrides = {}, prefix = '') {
-  const jobs = ['Fast gates', 'UI full', 'UI unit', 'Rust full', 'ci-required'].map((name) => ({
+  const jobs = ['Plan', 'Fast gates', 'UI full', 'UI unit', 'UI visual', 'Rust lint', ...RUST_PART_JOB_NAMES, 'Rust full', 'ci-required'].map((name) => ({
     name: prefix + name,
     run_attempt: attempt,
     status: 'completed',
     conclusion: 'success',
   }));
-  for (let shard = 1; shard <= 4; shard += 1) {
+  for (let shard = 1; shard <= E2E_SHARDS_FULL; shard += 1) {
     jobs.push({
       name: prefix + `E2E shard ${shard}`,
       run_attempt: attempt,
@@ -805,7 +807,7 @@ test('CIR-02 select-ci runs tests when a scoped-only commit follows', () => {
       [fullSha, [makeRun(140, fullSha)]],
     ]),
     plansByRun: new Map([
-      [150, ciPlan(head, priorBase, false, { tier: 'master-ui', e2eShards: 1 })],
+      [150, ciPlan(head, priorBase, false, { tier: 'partial', e2eShards: 1 })],
       [140, ciPlan(fullSha, priorBase, false)],
     ]),
   });
@@ -828,7 +830,7 @@ test('PR-1 stable reuses a beta whose tests ran inside the beta release run', ()
     base: betaBase,
     tier: 'full',
     package: false,
-    e2eShards: 4,
+    e2eShards: E2E_SHARDS_FULL,
     event: 'workflow_dispatch',
   };
   const result = selectFrom({
@@ -932,19 +934,19 @@ test('CI-B3 select-ci requires UI unit and every E2E shard', () => {
   const missingUnit = jobs.filter((job) => job.name !== 'UI unit');
   assert.equal(select(missingUnit).tests, 'run');
 
-  for (let shard = 1; shard <= 4; shard += 1) {
+  for (let shard = 1; shard <= E2E_SHARDS_FULL; shard += 1) {
     const missingShard = jobs.filter((job) => job.name !== `E2E shard ${shard}`);
     assert.equal(select(missingShard).tests, 'run', `missing E2E shard ${shard}`);
   }
 
-  for (const name of ['UI unit', 'E2E shard 1', 'E2E shard 4']) {
+  for (const name of ['UI unit', 'E2E shard 1', `E2E shard ${E2E_SHARDS_FULL}`]) {
     const failed = jobs.map((job) => (job.name === name ? { ...job, conclusion: 'failure' } : job));
     assert.equal(select(failed).tests, 'run', `failed ${name}`);
   }
 
   const extraShard = [
     ...jobs,
-    { name: 'E2E shard 5', run_attempt: 1, status: 'completed', conclusion: 'success' },
+    { name: `E2E shard ${E2E_SHARDS_FULL + 1}`, run_attempt: 1, status: 'completed', conclusion: 'success' },
   ];
   assert.equal(select(extraShard).tests, 'run');
 
@@ -966,7 +968,7 @@ test('CI-B3 select-ci requires UI unit and every E2E shard', () => {
     base: '7'.repeat(40),
     tier: 'full',
     package: false,
-    e2eShards: 4,
+    e2eShards: E2E_SHARDS_FULL,
     event: 'workflow_dispatch',
   };
   const prefixed = selectFrom({
@@ -1000,7 +1002,7 @@ test('CIB2-R2 release-run evidence rejects unprefixed or missing CI jobs', () =>
     base: betaBase,
     tier: 'full',
     package: false,
-    e2eShards: 4,
+    e2eShards: E2E_SHARDS_FULL,
     event: 'workflow_dispatch',
   };
   const baseOptions = {
@@ -1146,6 +1148,81 @@ test('PR-3 base == prior tag auto-passes visual, other base requires attestation
   const inRun = selectFrom({ head, planBase: priorTag, history: [head], runsBySha: new Map() });
   assert.equal(inRun.tests, 'run');
   assert.equal(inRun.visualAuto, true);
+});
+
+test('CRU-08 release rejects older run without UI visual and runs with skipped lanes', () => {
+  const head = '8'.repeat(40);
+  const priorBase = '9'.repeat(40);
+  const baseOptions = {
+    head,
+    planBase: priorBase,
+    history: [head],
+    rangeMeta: () => true,
+    runsBySha: new Map([[head, [makeRun(950, head)]]]),
+    plansByRun: new Map([[950, ciPlan(head, priorBase, false)]]),
+  };
+  const withoutVisual = ciJobs(1, false).filter((job) => job.name !== 'UI visual');
+  assert.equal(selectFrom({ ...baseOptions, jobsByRun: new Map([[950, withoutVisual]]) }).tests, 'run');
+
+  const skippedVisual = ciJobs(1, false, { 'UI visual': { conclusion: 'skipped' } });
+  assert.equal(selectFrom({ ...baseOptions, jobsByRun: new Map([[950, skippedVisual]]) }).tests, 'run');
+});
+
+test('CSP-08 release rejects 4-shard runs and runs missing split Rust jobs or Plan', () => {
+  const head = '8'.repeat(40);
+  const priorBase = '9'.repeat(40);
+  const baseOptions = {
+    head,
+    planBase: priorBase,
+    history: [head],
+    rangeMeta: () => true,
+    runsBySha: new Map([[head, [makeRun(960, head)]]]),
+    plansByRun: new Map([[960, ciPlan(head, priorBase, false)]]),
+  };
+  for (const required of ['Plan', 'Rust lint', ...RUST_PART_JOB_NAMES]) {
+    const missing = ciJobs(1, false).filter((job) => job.name !== required);
+    assert.equal(selectFrom({ ...baseOptions, jobsByRun: new Map([[960, missing]]) }).tests, 'run', `missing ${required}`);
+  }
+  const fourShardPlan = ciPlan(head, priorBase, false, { e2eShards: 4 });
+  const fourShardJobs = ciJobs(1, false).filter((job) => !/^E2E shard [5-8]$/.test(job.name));
+  assert.equal(
+    selectFrom({
+      ...baseOptions,
+      plansByRun: new Map([[960, fourShardPlan]]),
+      jobsByRun: new Map([[960, fourShardJobs]]),
+    }).tests,
+    'run',
+    '4-shard run must be rejected'
+  );
+});
+
+test('O-4 visualAuto compares plan.visualBase with previous tag', () => {
+  const head = '7'.repeat(40);
+  const priorTag = '9'.repeat(40);
+  const otherBase = '8'.repeat(40);
+  const state = { base: priorTag, commit: head };
+
+  const matchVisual = selectFrom({
+    head,
+    planBase: priorTag,
+    history: [head],
+    runsBySha: new Map([[head, [makeRun(820, head)]]]),
+    plansByRun: new Map([[820, ciPlan(head, otherBase, false, { visualBase: priorTag })]]),
+  });
+  assert.equal(matchVisual.tests, 'reuse');
+  assert.equal(matchVisual.visualAuto, true);
+  assert.equal(verifyPublishVisual({ state, plan: matchVisual.plan, visualEvidence: false }), 'auto');
+
+  const mismatchVisual = selectFrom({
+    head,
+    planBase: priorTag,
+    history: [head],
+    runsBySha: new Map([[head, [makeRun(830, head)]]]),
+    plansByRun: new Map([[830, ciPlan(head, priorTag, false, { visualBase: otherBase })]]),
+  });
+  assert.equal(mismatchVisual.tests, 'reuse');
+  assert.equal(mismatchVisual.visualAuto, false);
+  assert.throws(() => verifyPublishVisual({ state, plan: mismatchVisual.plan, visualEvidence: false }), /visual-evidence/);
 });
 
 test('PR-10 publish re-verifies visual_auto', () => {
