@@ -6,6 +6,18 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.13.0-beta.2] - 2026-12-30
+
+### Fixed
+
+- Files dropped into the window are never lost, and they go to the folder that was open when you let go, also when you switch pages at once. A notice appears immediately while the content is being read.
+- A new share with an end date is no longer listed as expired.
+- With a transparent look, the headings of the tags, the names on the cards and "Keep rules" stay readable on any wallpaper.
+- Searching for duplicates in a folder always searches again, never shows the result of another folder, and "Undo" brings the groups back at once.
+- Thumbnails no longer fade in again every time you return to a page.
+- The question before extracting closes when nothing is chosen any more.
+- Saving your own share now says that it is your own share.
+
 ## [0.13.0-beta.1] - 2026-12-30
 
 ### Added

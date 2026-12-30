@@ -71,7 +71,7 @@
     .mp-page-title, .mp-page-meta, .mp-crumb-list, .mp-crumb-overflow-wrap > :not(.mp-crumb-popover),
     .mp-share-page-header p, .mp-trash-count, .mp-transfer-total-speed,
     .mp-search-coverage-tag, .mp-search-sort-fallback,
-    .mp-duplicates-summary, .mp-duplicates-select-field > label, .mp-duplicate-preferred-folder > span,
+    .mp-duplicates-summary, .mp-duplicates-select-field > label, .mp-duplicates-rule-field > span, .mp-duplicate-preferred-folder > span,
     .mp-archive-crumb, .mp-archive-crumb-group, .mp-archive-selection-tools > span,
     .mp-archive-loaded-count, .mp-cloud-loaded-count,
     .mp-icon-button--default, .mp-icon-button--glass, .mp-btn--ghost,

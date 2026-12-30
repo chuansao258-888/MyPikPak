@@ -80,11 +80,13 @@ async function findBareTextWithWrongInk(page: Page, pageLabel: string): Promise<
       if (!el || !isVisible(el)) continue;
       if (el.closest(ownSelector)) continue;
       const style = getComputedStyle(el);
-      if (style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== "transparent") {
-        // Skip elements that paint an opaque/tinted surface of their own (e.g. badges/buttons).
-        const bgParts = style.backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
-        if ((bgParts[3] ?? 1) >= 0.15) continue;
+      // The letters of a control stand on the fill of the control, not on the wallpaper.
+      let hasOwnFill = false;
+      for (let box: Element | null = el; box && box !== root && !hasOwnFill; box = box.parentElement) {
+        const alpha = getComputedStyle(box).backgroundColor.match(/[\d.]+/g)?.map(Number)[3] ?? 1;
+        hasOwnFill = alpha >= (box === el ? 0.15 : 0.5);
       }
+      if (hasOwnFill) continue;
       if (!isLightColor(style.color)) {
         const key = `${el.className || el.tagName}:${text.slice(0, 24)}:${style.color}`;
         if (!seen.has(key)) {
