@@ -196,9 +196,34 @@ describe("LC-110 keep rules", () => {
     }
   });
 
-  it("lc110_three_thousand_groups_stay_below_50_ms", () => {
+  it("lc110_three_thousand_groups_take_a_bounded_number_of_reads", () => {
     const perfFolders = Array.from({ length: 568 }, (_, index) => folder(`f${index}`, null));
-    const perfContext = buildKeepFolderContext(perfFolders);
+    // Counts work instead of time: the same on every machine, and it still fails when a rule
+    // walks the folders again or the groups are sorted.
+    let lookups = 0;
+    let dateReads = 0;
+    class CountedMap<K, V> extends Map<K, V> {
+      override get(key: K) {
+        lookups += 1;
+        return super.get(key);
+      }
+      override values() {
+        lookups += this.size;
+        return super.values();
+      }
+    }
+    const built = buildKeepFolderContext(perfFolders);
+    const perfContext = {
+      folders: new CountedMap(built.folders),
+      chains: new CountedMap(built.chains),
+      depths: new CountedMap(built.depths),
+    };
+    const dated = (id: string, createdAt: string) => Object.defineProperty(entry(id, { parentId: "f0" }), "createdAt", {
+      get: () => {
+        dateReads += 1;
+        return createdAt;
+      },
+    });
     const rules: KeepRule[] = [
       { kind: "keepWork" },
       ...Array.from({ length: 8 }, (_, index): KeepRule => ({
@@ -213,14 +238,15 @@ describe("LC-110 keep rules", () => {
       { kind: "deleteCopyName" },
     ];
     const groups = Array.from({ length: 3_000 }, (_, groupIndex) => [
-      entry(`g${groupIndex}-a`, { parentId: "f0", createdAt: "2024-01-03T00:00:00Z" }),
-      entry(`g${groupIndex}-b`, { parentId: "f0", createdAt: "2024-01-02T00:00:00Z" }),
-      entry(`g${groupIndex}-c`, { parentId: "f0", createdAt: "2024-01-01T00:00:00Z" }),
+      dated(`g${groupIndex}-a`, "2024-01-02T00:00:00Z"),
+      dated(`g${groupIndex}-b`, "2024-01-03T00:00:00Z"),
+      dated(`g${groupIndex}-c`, "2024-01-01T00:00:00Z"),
     ]);
-    for (const group of groups.slice(0, 30)) selectKeepEntries(group, rules, perfContext);
-    const started = performance.now();
     for (const group of groups) selectKeepEntries(group, rules, perfContext);
-    const elapsed = performance.now() - started;
-    expect(elapsed).toBeLessThan(50);
+    const entryCount = groups.length * 3;
+    expect(lookups).toBeGreaterThan(0);
+    expect(lookups).toBeLessThanOrEqual(entryCount * rules.length * 2);
+    // One pass compares each entry once with the first so far: two dates per comparison.
+    expect(dateReads).toBe(groups.length * 2 * 2);
   });
 });
