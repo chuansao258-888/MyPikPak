@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { backToLibrary, openLibraryImport, openScrapePage } from "./helpers/library";
+import { backToLibrary, confirmScrapeOptions, openLibraryImport, openScrapePage } from "./helpers/library";
 
 for (const width of [1440, 980]) {
   test(`LIB-B08/B09/B21 preview, choose, write and edit a work at ${width}`, async ({ page }, testInfo) => {
@@ -16,6 +16,7 @@ for (const width of [1440, 980]) {
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
     const all = button("刮削全部未刮削");
     await all.click();
+    await confirmScrapeOptions(page);
     const panel = page.getByRole("complementary", { name: "刮削预览" });
     // SCT-7: many works have no panel; the page 刮削 lists them.
     await expect(panel).toHaveCount(0);
@@ -64,6 +65,7 @@ for (const width of [1440, 980]) {
     await expect(scrape.getByText("云盘空间不足，1 部作品未写入", { exact: true })).toBeVisible();
     await backToLibrary(page);
     await all.click();
+    await confirmScrapeOptions(page);
     await expect(panel).toHaveCount(0);
 
     await page.locator(".mp-work-poster-wall").scrollIntoViewIfNeeded();
@@ -114,6 +116,7 @@ for (const width of [1440, 980]) {
     await page.screenshot({ path: testInfo.outputPath("lc81-bar.png") });
     await posters.nth(1).click({ button: "right" });
     await page.getByRole("menuitem", { name: "刮削" }).click();
+    await confirmScrapeOptions(page);
     // LIB-B33b: the two named works stand first; the results before them stay.
     await openScrapePage(page);
     // LIB-B71: the title counts all works of the look-up; five of them are not written.

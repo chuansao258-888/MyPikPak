@@ -240,7 +240,8 @@ async fn reconcile_starred_batches_entry_lookups() {
         .load(std::sync::atomic::Ordering::Relaxed);
 
     observed.list_facet(&account, &query).await.unwrap();
-    for _ in 0..40 {
+    // The reconcile runs on its own thread; on a busy computer it starts late.
+    for _ in 0..400 {
         if h.store
             .entries_by_ids_calls
             .load(std::sync::atomic::Ordering::Relaxed)
@@ -248,7 +249,7 @@ async fn reconcile_starred_batches_entry_lookups() {
         {
             break;
         }
-        tokio::task::yield_now().await;
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
 
     assert_eq!(

@@ -2,7 +2,7 @@
 // lies behind it and keeps its rows, actions and footer on one grid, at both window sizes.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { applyAppearance, expectReadable, paintWallpaper } from "./helpers/appearance";
-import { openScrapePage, showCollectionTreeIfNeeded } from "./helpers/library";
+import { confirmScrapeOptions, openScrapePage, showCollectionTreeIfNeeded } from "./helpers/library";
 import { importDemoWorks, openNav, shoot, signInAt } from "./helpers/lc15-pages";
 
 const TRANSPARENCIES = [50, 100] as const;
@@ -72,6 +72,7 @@ async function scrapeWork(page: Page, id: string) {
 /** SCT-7: many works are read on the page 刮削. */
 async function scrapeWorks(page: Page, ids: readonly string[]) {
   await scrapeFromWall(page, ids);
+  await confirmScrapeOptions(page);
   const scrape = await openScrapePage(page);
   await expect(page.getByRole("region", { name: "查找进度" }).getByText(`查找完成 ${ids.length} / ${ids.length}`, { exact: true })).toBeVisible();
   return scrape;

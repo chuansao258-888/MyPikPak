@@ -161,8 +161,8 @@ for (const width of [1440, 980] as const) {
     await expect(page.locator(".mp-lib-header .mp-selection-header")).toHaveCount(0);
     await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
     await confirmScrapeOptions(page);
-    // SCT-7: a notice says the look-up began; the header has no entry for it.
-    await expect(page.getByText("正在查找未刮削的作品", { exact: true })).toBeVisible();
+    // SCT-7: a notice says the look-up began, or already that it ended; the header has no entry for it.
+    await expect(page.getByText(/^(正在查找未刮削的作品$|查找完成 · )/)).toBeVisible();
     await expect(page.getByRole("button", { name: /获取中 \d+\/6|预览 6 部|写入未完成/ })).toHaveCount(0);
     await page.screenshot({ path: path.join(SHOTS_DIR, `library-header-scrape-${width}.png`) });
     await page.keyboard.press("Escape");

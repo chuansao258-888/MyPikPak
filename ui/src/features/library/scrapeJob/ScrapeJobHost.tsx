@@ -61,7 +61,9 @@ function RunningJob({ store, libraryPort, sessionId, accountKey, folderName, ope
   const subtitles = useScrapeSubtitles(accountKey);
   const { state, actions } = useScrapeJob({
     port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName, showResults: openResults, publishNotice: (message, icon, action) => {
-      if (document.hasFocus() && !notice?.pageShown) notice?.publish(message, icon, action);
+      if (!notice || notice.pageShown || !document.hasFocus()) return;
+      if (action) notice.publish(message, icon, action);
+      else notice.publish(message, icon);
     },
   });
   // UX-01: published before the paint, so a click shows its result in the same frame.
