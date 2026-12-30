@@ -96,7 +96,7 @@ describe("LC-56 解包为文件夹", () => {
     fireEvent.click(within(notice()!).getByRole("button", { name: "重新核对" }));
     await waitFor(() => expect(notice()).toHaveTextContent("失败 1 项"));
     expect(option("旅行照片\\.tar")).toBeVisible();
-    expect(listDirectory).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(listDirectory).toHaveBeenCalledTimes(3));
   });
 
   it("A13 a late reconcile answer cannot replace a newer batch card", async () => {
