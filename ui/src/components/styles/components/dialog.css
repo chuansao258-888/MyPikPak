@@ -659,6 +659,10 @@
   border-bottom: 0;
 }
 
+.mp-dialog-panel--alert .mp-dialog-header:has(+ .mp-dialog-footer) {
+  padding-bottom: var(--space-18);
+}
+
 .mp-dialog-panel--alert .mp-dialog-header h2 {
   font-size: var(--font-size-17);
   font-weight: 600;

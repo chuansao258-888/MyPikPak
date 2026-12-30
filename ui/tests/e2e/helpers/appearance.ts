@@ -141,3 +141,30 @@ export const paintWallpaper = (page: Page, colours: readonly [string, string], l
   }
   return canvas.toDataURL();
 }, [...colours, line] as const);
+
+/** Black and white fields of configurable light share, so every list surface spans both extremes. */
+export const paintCheckerWallpaper = (page: Page, mean: "dark" | "light") => page.evaluate((tone) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1440;
+  canvas.height = 900;
+  const context = canvas.getContext("2d")!;
+  if (tone === "light") {
+    const cell = 120;
+    for (let y = 0; y < 900; y += cell) {
+      for (let x = 0; x < 1440; x += cell) {
+        const idx = (Math.floor(x / cell) + Math.floor(y / cell)) % 3;
+        context.fillStyle = idx !== 0 ? "#ffffff" : "#000000";
+        context.fillRect(x, y, cell, cell);
+      }
+    }
+  } else {
+    // Keep white area at ~6% so card ink flips to light, while every row still spans pure white and black.
+    context.fillStyle = "#000000";
+    context.fillRect(0, 0, 1440, 900);
+    context.fillStyle = "#ffffff";
+    for (let x = 0; x < 1440; x += 180) {
+      context.fillRect(x + 40, 0, 11, 900);
+    }
+  }
+  return canvas.toDataURL();
+}, mean);

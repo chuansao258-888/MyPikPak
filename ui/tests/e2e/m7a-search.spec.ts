@@ -223,3 +223,22 @@ test("BRW-B17 search-origin back respects depth", async ({ page }) => {
   await page.getByRole("button", { name: "返回搜索结果" }).click();
   await expect(page.getByRole("heading", { name: "“旅行照片” 的搜索结果" })).toBeVisible();
 });
+
+test("LC-141 title-only alert dialog keeps at least 18 px gap between title and buttons", async ({ page }) => {
+  await signIn(page);
+  await field(page).fill("海边");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "“海边” 的搜索结果" })).toBeVisible();
+  await field(page).click();
+  const overlay = page.getByRole("dialog", { name: "原位搜索" });
+  await expect(overlay.getByText("搜索历史")).toBeVisible();
+  await overlay.getByRole("button", { name: "清空", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "确认清空本机搜索历史？" });
+  await expect(confirm).toBeVisible();
+  const gap = await confirm.evaluate((el) => {
+    const title = el.querySelector(".mp-dialog-header h2")!.getBoundingClientRect();
+    const button = el.querySelector(".mp-dialog-footer button")!.getBoundingClientRect();
+    return button.top - title.bottom;
+  });
+  expect(gap).toBeGreaterThanOrEqual(18);
+});

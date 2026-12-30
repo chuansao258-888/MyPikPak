@@ -649,6 +649,7 @@
   --wall-ink-light-hover: rgb(255 255 255 / 16%);
   --wall-ink-light-glass: rgb(20 24 32 / 34%);
   --wall-ink-light-float: rgb(20 24 32 / 55%);
+  --wall-ink-light-surface: rgb(20 24 32 / 62%);
   --wall-ink-dark-float: rgb(255 255 255 / 62%);
 }
 /* UI-80: a menu keeps its dark ink over a dark page, and with it the white that ink needs (as the dialogs in wallpaper-ink.css). */

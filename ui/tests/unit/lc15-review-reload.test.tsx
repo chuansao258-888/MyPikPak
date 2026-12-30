@@ -138,12 +138,80 @@ it("F11 a new sort cancels the frames from a pending facet snapshot restore", as
       pageRef, tailRef, onSessionChanged: vi.fn(), canList: true, rootResetSignal: 0,
     }), { initialProps: { contentRevision: 0 } });
     await act(async () => {});
-    act(() => result.current.restoreFacetScroll(600, 1));
+    act(() => result.current.restoreFacetScroll(600));
     await act(async () => rerender({ contentRevision: 1 }));
     expect(scroll.scrollTop).toBe(600);
     await act(async () => result.current.changeQuery({ sortField: "name" }));
     act(() => frames.splice(0).forEach((callback) => callback(16)));
     expect(scroll.scrollTop).toBe(0);
+    unmount();
+  } finally {
+    raf.mockRestore();
+    scroll.remove();
+  }
+});
+
+it.each(["wheel", "touchstart", "pointerdown", "keydown"] as const)(
+  "LC-143 %s on the scroller cancels a pending scroll restore immediately",
+  async (eventType) => {
+    const scroll = document.body.appendChild(document.createElement("div"));
+    scroll.className = "mp-content-scroll";
+    const pageRef = { current: scroll.appendChild(document.createElement("div")) };
+    const option = document.createElement("div");
+    option.setAttribute("role", "option");
+    pageRef.current.appendChild(option);
+    const tailRef = { current: null };
+    const listFacet = vi.fn<NonNullable<DrivePort["listFacet"]>>().mockResolvedValue(page([a]));
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+    try {
+      const { result, rerender, unmount } = renderHook(({ contentRevision }) => useDirectoryListing({
+        drivePort: { listFacet, listDirectory: vi.fn() }, facet: "starred", sessionId: `lc143-${eventType}`, contentRevision,
+        pageRef, tailRef, onSessionChanged: vi.fn(), canList: true, rootResetSignal: 0,
+      }), { initialProps: { contentRevision: 0 } });
+      await act(async () => {});
+      act(() => result.current.restoreFacetScroll(480));
+      await act(async () => rerender({ contentRevision: 1 }));
+      expect(scroll.scrollTop).toBe(480);
+      scroll.scrollTop = 120;
+      act(() => { scroll.dispatchEvent(new Event(eventType, { bubbles: true })); });
+      act(() => frames.splice(0).forEach((callback) => callback(16)));
+      expect(scroll.scrollTop).toBe(120);
+      unmount();
+    } finally {
+      raf.mockRestore();
+      scroll.remove();
+    }
+  },
+);
+
+it("LC-143 a pending scroll restore ends after more than 5 frames once a row is painted and stops at 30 frames per request", async () => {
+  const scroll = document.body.appendChild(document.createElement("div"));
+  scroll.className = "mp-content-scroll";
+  const pageRef = { current: scroll.appendChild(document.createElement("div")) };
+  const option = document.createElement("div");
+  option.setAttribute("role", "option");
+  pageRef.current.appendChild(option);
+  const tailRef = { current: null };
+  const listFacet = vi.fn<NonNullable<DrivePort["listFacet"]>>().mockResolvedValue(page([a]));
+  const frames: FrameRequestCallback[] = [];
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+  try {
+    const { result, rerender, unmount } = renderHook(({ contentRevision }) => useDirectoryListing({
+      drivePort: { listFacet, listDirectory: vi.fn() }, facet: "recent", sessionId: "lc143-settle", contentRevision,
+      pageRef, tailRef, onSessionChanged: vi.fn(), canList: true, rootResetSignal: 0,
+    }), { initialProps: { contentRevision: 0 } });
+    await act(async () => {});
+    act(() => result.current.restoreFacetScroll(400));
+    await act(async () => rerender({ contentRevision: 1 }));
+    for (let i = 0; i < 6 && frames.length > 0; i += 1) {
+      act(() => frames.splice(0).forEach((callback) => callback(16 * (i + 1))));
+    }
+    expect(frames).toHaveLength(0);
+    // Moving the scroll after it settled must not be pulled back on a later rerender.
+    scroll.scrollTop = 900;
+    await act(async () => rerender({ contentRevision: 2 }));
+    expect(scroll.scrollTop).toBe(900);
     unmount();
   } finally {
     raf.mockRestore();

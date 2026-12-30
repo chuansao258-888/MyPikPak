@@ -35,7 +35,7 @@ interface UseFilesNavigationOptions {
   navigateRequest?: { token: number; path: BreadcrumbItem[]; selectEntryId?: string } | null;
   onNavigateConsumed?: () => void;
   /** BRW-B16: queue the facet snapshot's scroll for the facet-list restore (owned by useDirectoryListing). */
-  restoreFacetScroll?: (top: number, rows: number) => void;
+  restoreFacetScroll?: (top: number) => void;
   onOpenArchive?: (entry: OpenedArchive) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   displayModes?: DriveDisplayModesController;
@@ -159,7 +159,7 @@ export function useFilesNavigation({
     pendingScrollEntryId.current = null;
     pendingFolderRestore.current = null;
     const snapshot = readFacetSnapshot(sessionId, facet);
-    if (snapshot) restoreFacetScroll?.(snapshot.scrollTop, snapshot.state.items.length);
+    if (snapshot) restoreFacetScroll?.(snapshot.scrollTop);
     transitionFolder("back", () => updateFiles((prev) => restoreFacetList(prev, snapshot?.state ?? null, navTargetDisplay(null, facet))));
   }, [navTargetDisplay, restoreFacetScroll, sessionId, stateRef, transitionFolder, updateFiles]);
 

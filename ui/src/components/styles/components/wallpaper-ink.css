@@ -321,6 +321,22 @@
     --surface-glass-bg: var(--wall-ink-dark-float);
     --surface-elevated-bg: var(--wall-ink-dark-float);
   }
+
+  /* LC-142: list surfaces over a wallpaper carry a ground dense enough for 4.5:1 over any part of the picture. */
+  :is(
+    :root[data-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-scroll-wrap :is(.mp-list-panel, .mp-glass-panel:not(.mp-collections-sidebar), .mp-share-table-wrap, .mp-external-items, .mp-cloud-task-list):not(.mp-content-panel *, .mp-history-list-panel),
+    :root[data-panel-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel :is(.mp-list-panel, .mp-glass-panel:not(.mp-collections-sidebar), .mp-share-table-wrap, .mp-external-items, .mp-cloud-task-list):not(.mp-history-list-panel)
+  ) {
+    --surface-content-bg: rgb(255 255 255 / max(0.62, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
+    --surface-card-bg: rgb(255 255 255 / max(0.62, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
+  }
+  :is(
+    :root[data-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-scroll-wrap :is(.mp-list-panel, .mp-glass-panel:not(.mp-collections-sidebar), .mp-share-table-wrap, .mp-external-items, .mp-cloud-task-list):not(.mp-content-panel *, .mp-history-list-panel),
+    :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel :is(.mp-list-panel, .mp-glass-panel:not(.mp-collections-sidebar), .mp-share-table-wrap, .mp-external-items, .mp-cloud-task-list):not(.mp-history-list-panel)
+  ) {
+    --surface-content-bg: var(--wall-ink-light-surface);
+    --surface-card-bg: var(--wall-ink-light-surface);
+  }
   :root:is([data-glass-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-bubble-ball {
     --color-accent: var(--color-ink-primary);
     --color-accent-tint-strong: color-mix(in srgb, var(--color-ink-primary) 24%, transparent);
