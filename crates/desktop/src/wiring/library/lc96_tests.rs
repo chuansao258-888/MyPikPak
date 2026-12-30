@@ -98,7 +98,7 @@ impl CloudWritePort for Lc96Cloud {
                     .acquire()
                     .await
                     .map_err(|_| DomainError::FileFailed)?;
-                drop(permit);
+                permit.forget();
             }
             if let Some(error) = state.list_error.lock().unwrap().take() {
                 return Err(error);
@@ -279,6 +279,11 @@ async fn lc96_next(receiver: &mut UnboundedReceiver<SubtitleJob>) -> SubtitleJob
         .expect("the subtitle event channel stayed open")
 }
 
+/// The paused clock moves only when nothing runs, so the worker waits for work afterwards.
+async fn lc96_worker_idle() {
+    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+}
+
 fn lc96_assert_stored(store: &Arc<dyn LibraryStore>, account: &str, event: &SubtitleJob) {
     let jobs = store
         .subtitle_jobs(account, std::slice::from_ref(&event.folder_id))
@@ -326,6 +331,7 @@ async fn lc96_each_subtitle_state_is_told_after_it_was_stored() {
     lc96_assert_stored(&harness.store, &account, &done);
     seen.insert(done.state.as_str());
 
+    lc96_worker_idle().await;
     service
         .subtitle_enqueue(&session_id, &["none".into()])
         .unwrap();
@@ -341,6 +347,7 @@ async fn lc96_each_subtitle_state_is_told_after_it_was_stored() {
     lc96_assert_stored(&harness.store, &account, &none);
     seen.insert(none.state.as_str());
 
+    lc96_worker_idle().await;
     service
         .subtitle_enqueue(&session_id, &["fail".into()])
         .unwrap();
