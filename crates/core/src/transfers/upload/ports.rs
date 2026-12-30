@@ -467,6 +467,13 @@ impl UploadCompletionSlot {
         }
     }
 
+    pub fn notify_job_ended(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
+        let observer = crate::shared::sync::lock(&self.0);
+        if let Some(observer) = observer.as_ref() {
+            observer.upload_job_ended(account, target_folder);
+        }
+    }
+
     pub(in crate::transfers) fn observer(&self) -> Option<Arc<dyn UploadCompletionObserver>> {
         crate::shared::sync::lock(&self.0).clone()
     }

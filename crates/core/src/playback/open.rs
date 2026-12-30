@@ -507,6 +507,8 @@ impl PlaybackService {
                 subtitle_selection_gen: 0,
                 subtitle_auto_rank: None,
                 subtitle_candidates: Vec::new(),
+                subtitle_candidates_gen: 0,
+                subtitle_candidates_applied: 0,
                 subtitle_candidate_notices: Default::default(),
                 subtitle_selected_candidate: None,
                 switched_subtitle: None,

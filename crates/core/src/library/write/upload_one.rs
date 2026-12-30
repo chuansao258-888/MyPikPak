@@ -42,8 +42,8 @@ pub(crate) async fn upload_one(
     let sha1 = staging.stage(name, bytes).await?.to_ascii_lowercase();
     // Fresh id per attempt (the legacy tag was random per call).
     let request = format!(
-        "{}sub:{}",
-        crate::library::LIBRARY_REQUEST_PREFIX,
+        "{}{}",
+        crate::library::LIBRARY_SUBTITLE_REQUEST_PREFIX,
         crate::shared::ids::new_id(&[])
     );
     if request.len() > 64 || !request.is_ascii() {

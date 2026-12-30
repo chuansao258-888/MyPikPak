@@ -2,6 +2,13 @@ use crate::playback::session::{SessionRecord, SubtitleOrigin};
 
 use super::SubtitleCandidate;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::playback) enum CandidatesUpdate {
+    Applied,
+    Unchanged,
+    Stale,
+}
+
 impl SessionRecord {
     pub(in crate::playback) fn claim_subtitle_user_choice(&self) -> u64 {
         let mut core = crate::shared::sync::lock(&self.core);
@@ -19,8 +26,27 @@ impl SessionRecord {
         crate::shared::sync::lock(&self.core).subtitle_auto_rank
     }
 
-    pub(in crate::playback) fn set_subtitle_candidates(&self, candidates: Vec<SubtitleCandidate>) {
-        crate::shared::sync::lock(&self.core).subtitle_candidates = candidates;
+    pub(in crate::playback) fn next_subtitle_candidates_gen(&self) -> u64 {
+        let mut core = crate::shared::sync::lock(&self.core);
+        core.subtitle_candidates_gen = core.subtitle_candidates_gen.wrapping_add(1);
+        core.subtitle_candidates_gen
+    }
+
+    pub(in crate::playback) fn apply_subtitle_candidates(
+        &self,
+        candidates_gen: u64,
+        candidates: Vec<SubtitleCandidate>,
+    ) -> CandidatesUpdate {
+        let mut core = crate::shared::sync::lock(&self.core);
+        if candidates_gen <= core.subtitle_candidates_applied {
+            return CandidatesUpdate::Stale;
+        }
+        core.subtitle_candidates_applied = candidates_gen;
+        if core.subtitle_candidates == candidates {
+            return CandidatesUpdate::Unchanged;
+        }
+        core.subtitle_candidates = candidates;
+        CandidatesUpdate::Applied
     }
 
     pub(in crate::playback) fn subtitle_candidates(&self) -> Vec<SubtitleCandidate> {

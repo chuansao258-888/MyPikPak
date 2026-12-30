@@ -31,6 +31,7 @@ use trf_common::{Env, RecoveryRemote, Server, plan_instant, plan_parts, wait_sta
 #[derive(Default)]
 struct Recorder {
     calls: Mutex<Vec<(AccountScope, Option<String>)>>,
+    job_ended_calls: Mutex<Vec<(AccountScope, Option<String>)>>,
     completed_view_seen: AtomicBool,
     view_seen_at_call: AtomicBool,
 }
@@ -42,6 +43,13 @@ impl UploadCompletionObserver for Recorder {
         self.view_seen_at_call
             .store(self.completed_view_seen.load(Relaxed), Relaxed);
         self.calls
+            .lock()
+            .unwrap()
+            .push((account.clone(), target_folder.map(|id| id.0.clone())));
+    }
+
+    fn upload_job_ended(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
+        self.job_ended_calls
             .lock()
             .unwrap()
             .push((account.clone(), target_folder.map(|id| id.0.clone())));
@@ -235,4 +243,79 @@ fn upl_pr2_slot_cleared_on_logout_notify_is_noop() {
     slot.set(None);
     slot.notify(&trf_common::ACCOUNT.to_owned(), None);
     assert_eq!(recorder.calls.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn lc144_library_subtitle_upload_calls_job_ended_normal_calls_completed() {
+    let env = Env::new(trf_common::SIZE).await;
+    let remote = RecoveryRemote::new(
+        Server::new(),
+        env.store.clone(),
+        env.clock.clone(),
+        plan_instant(),
+        false,
+    );
+    let recorder = Arc::new(Recorder::default());
+    env.set_observer(Some(
+        Arc::clone(&recorder) as Arc<dyn UploadCompletionObserver>
+    ));
+    let drive = env.label_drive(Some(Arc::new(LabelDrive)));
+    let service = env.attach_with_drive(remote, drive);
+    let mut stream = service.subscribe(&env.sid).await.unwrap();
+    let target = EntryId("sub-target".into());
+
+    let sub_admission = service
+        .enqueue_upload(
+            &env.sid,
+            UploadInput {
+                request_id: "lib:sub:lc144-1".into(),
+                grants: vec![SourceGrantId("g1".into())],
+                target: Some(target.clone()),
+            },
+        )
+        .await
+        .expect("subtitle upload admission");
+    let sub_task = sub_admission.items[0]
+        .upload_id
+        .clone()
+        .map(|id| TransferId(id.0))
+        .expect("accepted subtitle upload id");
+    wait_state(&mut stream, &sub_task, TransferState::Completed).await;
+    assert_eq!(
+        recorder.job_ended_calls.lock().unwrap().clone(),
+        vec![(trf_common::ACCOUNT.to_owned(), Some("sub-target".into()))],
+        "lib:sub: upload must reach upload_job_ended"
+    );
+    assert!(
+        recorder.calls.lock().unwrap().is_empty(),
+        "lib:sub: upload must not call upload_completed"
+    );
+
+    let normal_admission = service
+        .enqueue_upload(
+            &env.sid,
+            UploadInput {
+                request_id: "req-normal-lc144".into(),
+                grants: vec![SourceGrantId("g1".into())],
+                target: Some(target),
+            },
+        )
+        .await
+        .expect("normal upload admission");
+    let normal_task = normal_admission.items[0]
+        .upload_id
+        .clone()
+        .map(|id| TransferId(id.0))
+        .expect("accepted normal upload id");
+    wait_state(&mut stream, &normal_task, TransferState::Completed).await;
+    assert_eq!(
+        recorder.calls.lock().unwrap().clone(),
+        vec![(trf_common::ACCOUNT.to_owned(), Some("sub-target".into()))],
+        "normal upload must call upload_completed"
+    );
+    assert_eq!(
+        recorder.job_ended_calls.lock().unwrap().len(),
+        1,
+        "normal upload must not call upload_job_ended"
+    );
 }

@@ -68,6 +68,10 @@ pub(super) struct SessionCore {
     pub(super) subtitle_auto_rank: Option<u8>,
     /// Same-folder and embedded candidates gathered for the menu (VWR-B19).
     pub(super) subtitle_candidates: Vec<SubtitleCandidate>,
+    /// Monotonic counter issued before reading folder subtitle candidates so an
+    /// older reader never writes over a newer list (LC-144).
+    pub(super) subtitle_candidates_gen: u64,
+    pub(super) subtitle_candidates_applied: u64,
     /// Non-fatal per-candidate menu notices, e.g. an oversized cloud file.
     pub(super) subtitle_candidate_notices: HashMap<String, String>,
     /// The candidate key the session currently renders (VWR-B19 state).
@@ -348,6 +352,7 @@ impl SessionRecord {
         core.subtitle_origin = SubtitleOrigin::Auto;
         core.subtitle_auto_rank = None;
         core.subtitle_candidates.clear();
+        core.subtitle_candidates_applied = core.subtitle_candidates_gen;
         core.subtitle_selected_candidate = None;
         core.film = film;
         core.variants = descriptor.variants.clone();

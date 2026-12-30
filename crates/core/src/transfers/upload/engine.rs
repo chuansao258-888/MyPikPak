@@ -635,18 +635,31 @@ impl Engine {
         // slot is a no-op when no session observer is wired) before the
         // Completed view goes out; cancel-pending settles are Removed, not
         // Completed, and only emit upload_settled.
-        let completed = matches!(next.state, TransferState::Completed)
-            .then(|| (next.account.clone(), next.target.clone(), next.bytes));
+        let completed = matches!(next.state, TransferState::Completed).then(|| {
+            (
+                next.account.clone(),
+                next.target.clone(),
+                next.bytes,
+                next.request_id
+                    .starts_with(crate::library::LIBRARY_SUBTITLE_REQUEST_PREFIX),
+            )
+        });
         if let Err(error) = self.save_upload(next).await {
             self.fail_runtime(id, error).await;
             self.pump().await;
             return;
         }
-        if let Some((account, target, final_bytes)) = completed {
+        if let Some((account, target, final_bytes, is_library_subtitle)) = completed {
             super::diag::record_upload_bytes(final_bytes.saturating_sub(prev_bytes));
             super::diag::record_upload_done();
             if let Some(assembly) = self.upload.as_ref() {
-                assembly.completion.notify(&account, target.as_ref());
+                if is_library_subtitle {
+                    assembly
+                        .completion
+                        .notify_job_ended(&account, target.as_ref());
+                } else {
+                    assembly.completion.notify(&account, target.as_ref());
+                }
             }
         } else if state == TransferState::Failed {
             super::diag::record_upload_failed();
