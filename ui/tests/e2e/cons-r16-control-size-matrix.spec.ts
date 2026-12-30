@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { open } from "./fe01-geometry-helpers";
 import { bareRulesOnComponents } from "./helpers/component-surface";
-import { openLibraryImport, openScrapePage, showCollectionTreeIfNeeded } from "./helpers/library";
+import { confirmScrapeOptions, openLibraryImport, openScrapePage, showCollectionTreeIfNeeded } from "./helpers/library";
 import { expectSingleOpenBar } from "./helpers/selectionBar";
 
 // CONS-R16 (user 2026-12-15 「好」): control height and type size come from the
@@ -501,6 +501,7 @@ test("cons_r16 checkbox box and label are vertically centred (<= 1px)", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await setupLibrary(page, 1440);
   await page.getByRole("button", { name: "刮削全部未刮削" }).click();
+  await confirmScrapeOptions(page);
   await openScrapePage(page);
   await expect(page.getByRole("region", { name: "查找进度" })).toBeVisible({ timeout: 15_000 });
   const result = await page.evaluate(() => {

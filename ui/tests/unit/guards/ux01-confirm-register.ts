@@ -319,6 +319,16 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     reason: "Hands the selected root folder ids back to the caller.",
   },
   {
+    file: "features/library/components/ScrapeOptionsDialog.tsx",
+    component: "ScrapeOptionsDialog",
+    element: "ConfirmDialog",
+    index: 1,
+    kind: "steps-aside",
+    owner: "useScrapeJob",
+    test: "lc146_scrape_options_dialog_steps_aside",
+    testFile: "tests/unit/lc146-scrape-options.test.tsx",
+  },
+  {
     file: "features/library/components/ScrapeStopDialog.tsx",
     component: "ScrapeStopDialog",
     element: "ConfirmDialog",

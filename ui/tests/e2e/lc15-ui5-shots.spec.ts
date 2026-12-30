@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { open, signIn } from "./fe01-geometry-helpers";
-import { openLibraryImport } from "./helpers/library";
+import { confirmScrapeOptions, openLibraryImport } from "./helpers/library";
 import { expectSingleOpenBar } from "./helpers/selectionBar";
 
 const SHOTS_DIR = path.resolve(import.meta.dirname, "../../../.local/runs/lc15/shots-r5");
@@ -160,6 +160,7 @@ for (const width of [1440, 980] as const) {
     await page.getByRole("button", { name: "取消选择", exact: true }).click();
     await expect(page.locator(".mp-lib-header .mp-selection-header")).toHaveCount(0);
     await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
+    await confirmScrapeOptions(page);
     // SCT-7: a notice says the look-up began; the header has no entry for it.
     await expect(page.getByText("正在查找未刮削的作品", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /获取中 \d+\/6|预览 6 部|写入未完成/ })).toHaveCount(0);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { backToLibrary, openLibraryImport, openScrapePage } from "./helpers/library";
+import { backToLibrary, confirmScrapeOptions, openLibraryImport, openScrapePage } from "./helpers/library";
 
 async function importSeeds(page: Page, width: number) {
   await openLibraryImport(page, width);
@@ -24,6 +24,7 @@ for (const width of [1440, 980]) {
     page.on("pageerror", (error) => runtimeErrors.push(error.message));
     await openLibrary(page, width, 2000);
     await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
+    await confirmScrapeOptions(page);
     // SCT-7: no panel for many works; the notice leads to the page.
     await expect(page.getByRole("complementary", { name: "刮削预览" })).toHaveCount(0);
     await page.getByRole("button", { name: "查看", exact: true }).click();
@@ -66,6 +67,7 @@ for (const width of [1440, 980]) {
     page.on("pageerror", (error) => runtimeErrors.push(error.message));
     await openLibrary(page, width, 5000);
     await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
+    await confirmScrapeOptions(page);
     const panel = page.getByRole("complementary", { name: "刮削预览" });
     await expect(panel).toHaveCount(0);
     const scrape = await openScrapePage(page);
@@ -100,6 +102,7 @@ for (const width of [1440, 980]) {
     page.on("pageerror", (error) => runtimeErrors.push(error.message));
     await openLibrary(page, width, 2000);
     await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
+    await confirmScrapeOptions(page);
     await expect(page.getByRole("complementary", { name: "刮削预览" })).toHaveCount(0);
     const scrape = await openScrapePage(page);
     await expect(scrape.locator('.mp-task-row[data-state="matched"]').first()).toBeVisible({ timeout: 8_000 });

@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useSyncExternalStore } from "react
 import type { LibraryWork } from "../../../domain/library";
 import type { ScrapeJobActions, ScrapeJobState } from "./useScrapeJob";
 
+export type ScrapeChip = "all" | "writable" | "choose" | "unmatched" | "written";
+
 /** D2: what 影库 lends to the job while it is mounted. */
 export interface LibraryBinding {
   reload: () => Promise<void>;
@@ -16,7 +18,7 @@ const nothingYet = async () => undefined;
 
 const IDLE_STATE: ScrapeJobState = {
   ready: false, sessionId: null, libraryPort: undefined, jobId: null, open: false, single: null, rows: [], names: new Map(),
-  busy: false, retrying: null, loadingList: false, error: "", overwrite: false, withSubtitles: true,
+  busy: false, retrying: null, loadingList: false, error: "", overwrite: false, withSubtitles: true, autoWrite: false,
   eligible: () => false, writable: [], writes: new Map(), unfinished: [], subtitleStates: {},
   lookup: { visible: false, running: false, total: 0, done: 0, matched: 0, waiting: 0, failed: 0, remaining: 0, dropCount: 0 },
   writeProgress: { running: false, done: 0, total: 0 },
@@ -28,7 +30,7 @@ const IDLE_ACTIONS: ScrapeJobActions = {
   stopPreview: async () => true, commitWorks: nothingYet,
   stopWriting: nothing, leaveOut: nothing, restore: nothing, retryOp: nothingYet, discardOp: nothingYet, retryAllOps: nothingYet,
   discardAllOps: nothingYet, refreshOps: nothingYet, findSubtitle: nothingYet, refreshSubtitleStatus: nothingYet,
-  check: nothing, setOverwrite: nothing, setWithSubtitles: nothing, learnNames: nothing, nameVisible: nothing, openSiteCheck: nothing,
+  check: nothing, setOverwrite: nothing, setWithSubtitles: nothing, setAutoWrite: nothing, learnNames: nothing, nameVisible: nothing, openSiteCheck: nothing,
 };
 
 /** D1: one value per session. `actions` is one object for the life of the store; its functions call the newest closure. */

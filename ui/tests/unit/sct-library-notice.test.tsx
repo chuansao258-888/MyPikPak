@@ -37,9 +37,14 @@ async function scrapeSelection(ids: string[]) {
   fireEvent.click(await screen.findByRole("menuitem", { name: "刮削" }));
 }
 
+function confirmOptions() {
+  fireEvent.click(screen.getByRole("button", { name: "开始刮削" }));
+}
+
 it("sct_7_all_unscraped_works_are_looked_up_from_the_page_with_one_notice_that_opens_the_results", async () => {
   const { port, notice, openResults, emit } = await mount();
   fireEvent.click(screen.getByRole("button", { name: "刮削全部未刮削" }));
+  confirmOptions();
   // UX-01: said and known in the same frame, before the list is read.
   expect(notice).toHaveBeenCalledTimes(1);
   expect(notice).toHaveBeenCalledWith("正在查找未刮削的作品", "check", { label: "查看", onClick: expect.any(Function) });
@@ -62,6 +67,7 @@ it("sct_7_all_unscraped_works_are_looked_up_from_the_page_with_one_notice_that_o
 it("sct_7_a_selection_of_many_works_says_how_many_and_a_single_work_keeps_its_panel", async () => {
   const { scrapePreview, notice } = await mount();
   await scrapeSelection(["a", "b"]);
+  confirmOptions();
   expect(notice).toHaveBeenCalledWith("正在查找 2 部作品", "check", expect.objectContaining({ label: "查看" }));
   expect(panel()).toBeNull();
   await waitFor(() => expect(scrapePreview).toHaveBeenCalledTimes(1));
@@ -75,6 +81,7 @@ it("sct_7_a_selection_of_many_works_says_how_many_and_a_single_work_keeps_its_pa
 it("sct_7_a_refused_look_up_is_told_on_the_page", async () => {
   await mount({ scrapePreview: vi.fn(async () => { throw { code: "ipc_failed" }; }) });
   fireEvent.click(screen.getByRole("button", { name: "刮削全部未刮削" }));
+  confirmOptions();
   await flush();
   expect(screen.getByRole("alert")).toHaveTextContent("操作失败，请重试");
   expect(pageJob().getState().lookup.visible).toBe(false);

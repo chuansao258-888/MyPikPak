@@ -592,6 +592,9 @@
   border: 1px solid var(--surface-elevated-edge);
   box-shadow: var(--surface-elevated-shadow);
 }
+.mp-dialog-panel.mp-glass {
+  background: var(--surface-dialog-bg);
+}
 
 /* Prototype backdrop: a very light veil with blur, not a dark tint */
 .mp-dialog-mask {

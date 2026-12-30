@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { lookUpOneByOne, openLibraryImport, openScrapePage } from "./helpers/library";
+import { confirmScrapeOptions, lookUpOneByOne, openLibraryImport, openScrapePage } from "./helpers/library";
 
 // FB-04 (2026-12-19): scrape preview card alignment — checkbox box and label
 // share one vertical centre (<= 1.5 px), the status pill is a compact 24 px
@@ -79,6 +79,7 @@ for (const width of [1440, 980]) {
     // SCT-3: the card of the page 刮削 keeps the same two rules.
     await panel.getByRole("button", { name: "取消" }).click();
     await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
+    await confirmScrapeOptions(page);
     await openScrapePage(page);
     const card = page.getByRole("region", { name: "查找进度" });
     await expect(card.getByText("查找完成 6 / 6", { exact: true })).toBeVisible();
