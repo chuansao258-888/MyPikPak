@@ -26,7 +26,12 @@ export async function settle(page: Page) {
   await page.mouse.move(0, 0);
   await page.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.all(Array.from(document.images, (image) => image.decode()));
+    // The browser does not load a lazy picture below the screen, so its decode() never ends.
+    const expected = Array.from(document.images).filter((image) => {
+      const box = image.getBoundingClientRect();
+      return image.loading !== "lazy" || image.complete || (box.top < innerHeight && box.bottom > 0);
+    });
+    await Promise.all(expected.map((image) => image.decode()));
     await new Promise(requestAnimationFrame);
     // The auto-dismissing toast does not move the measured layout and may unmount mid-animation.
     const layoutAnimations = document.getAnimations().filter((animation) =>
