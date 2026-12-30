@@ -18,6 +18,24 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - The question before extracting closes when nothing is chosen any more.
 - Saving your own share now says that it is your own share.
 
+### Live checks
+
+Please try each item on a real account and report on each one. The stable 0.13.0 follows only when all are confirmed. Items 2, 3, 5, 7, 8 and 13 are the places this version repairs.
+
+1. **A copied share link.** Copy a share link with a password in the browser: the small window opens at once and has a button in the taskbar. Press "Save": it closes at once, a notice tells the result later, and the files are in the folder you chose.
+2. **Files of a share.** Without saving, enter a folder of a share and open a picture and a video. Share one of your own files for 7 days: "My shares" shows the days that are left, not "expired".
+3. **Upload folders.** Upload a folder with several files and open it to see the progress of each file. Pause it: the next one in line starts at once. Then drop a folder into the window and go to the transfer page at once: the files still go to the folder that was open when you let go.
+4. **No waiting windows.** Make a folder, rename, pack and add a link: the window closes at once and a notice tells the result. Let one fail on purpose (a name that is taken) and press "View": the window returns with what you entered.
+5. **Duplicates.** Search a small folder: the result comes quickly. Move any number of copies to the trash; the page tells you first when none would stay. While the whole drive is searched, go to another page or press stop. After a clean-up press "Undo": the copies are back in the list at once.
+6. **Extracting many files.** Choose more than 100 files of an archive: all of them arrive in the target folder.
+7. **A fresh archive.** Open an archive right after its upload: it opens, or the page says that the server is still preparing it. Extracting shows a percentage. Choose files, press "Extract", then clear the choice with Esc: the question closes too.
+8. **Transparent look.** With your own wallpaper, set the transparency to 100: the edges of the sidebar, dialogs, notices and the ball are soft, text buttons on cards, lists and dialogs are blue, and all text is readable.
+9. **Ball and settings.** After a restart, press the ball, the settings and "add to collection" for the first time: each window opens at once without a flash.
+10. **Notifications.** Minimise the window and let several uploads or downloads end: one notification with the right numbers.
+11. **Tags and works.** One tag has one name in the library, works in several parts play in order, and the page of a work refreshes when a subtitle is found.
+12. **Wallpaper.** Right-click a picture in the drive and make it the wallpaper.
+13. **Back to the same place.** Scroll down in All files, go to the transfer page and back: the list stands where it was, and the thumbnails do not flash.
+
 ## [0.13.0-beta.1] - 2026-12-30
 
 ### Added
