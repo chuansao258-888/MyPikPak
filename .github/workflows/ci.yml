@@ -205,7 +205,8 @@ jobs:
     env:
       E2E_BASE: ${{ needs.plan.outputs.e2e_base }}
       E2E_SHARDS: ${{ needs.plan.outputs.e2e_shards }}
-      PLAYWRIGHT_JSON_OUTPUT_NAME: ui/dist/playwright-report-${{ matrix.shard }}.json
+      # Playwright reads this path from the folder of its config, ui/.
+      PLAYWRIGHT_JSON_OUTPUT_NAME: dist/playwright-report-${{ matrix.shard }}.json
       MYPIKPAK_PREVIEW_PORT: '5173'
     steps:
       - name: Checkout (full history)
@@ -265,6 +266,10 @@ jobs:
           $extra = @()
           if ($env:LAST_FAILED_ARG) { $extra += $env:LAST_FAILED_ARG }
           npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --reporter=dot,json $filter @extra
+
+      - name: Time report is where the artifact takes it
+        run: |
+          if (-not (Test-Path 'ui/dist/playwright-report-${{ matrix.shard }}.json')) { throw 'Missing time report of this shard' }
 
       - name: Upload E2E failure artifacts
         if: always()

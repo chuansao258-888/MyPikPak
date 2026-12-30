@@ -146,8 +146,8 @@ from the downloaded `playwright-report-<n>.json` files of a full run.
   - `e2e` (`E2E shard <n>`): matrix `strategy` with `fail-fast: false` and
     `shard: fromJSON(needs.plan.outputs.e2e_shards_list)`; each shard gets the
     same `.github/actions/ui-browser` composite, sets
-    `PLAYWRIGHT_JSON_OUTPUT_NAME` to
-    `ui/dist/playwright-report-<n>.json`, and runs Playwright with
+    `PLAYWRIGHT_JSON_OUTPUT_NAME` to `dist/playwright-report-<n>.json`
+    (Playwright counts it from `ui/`; a missing report fails the shard), and runs Playwright with
     `--workers=1 --reporter=dot,json <filter>`. Full runs get their filter from
     `node tools/ci/e2e-shards.mjs <n> $env:E2E_SHARDS`; scoped runs get it from
     `node tools/ci/ci-tier.mjs specs`. Each shard uploads `ui/dist/playwright`

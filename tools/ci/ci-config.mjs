@@ -569,8 +569,11 @@ function checkE2eJob(job, lines, errors) {
   if (!/^ *E2E_BASE:\s*\$\{\{\s*needs\.plan\.outputs\.e2e_base\s*\}\}\s*$/m.test(text)) {
     errors.push('e2e job must pass E2E_BASE from plan: ci-tier.mjs specs reads the changed specs against it');
   }
-  if (!/^ *PLAYWRIGHT_JSON_OUTPUT_NAME:\s*ui\/dist\/playwright-report-\$\{\{\s*matrix\.shard\s*\}\}\.json\s*$/m.test(text)) {
-    errors.push('e2e job must set PLAYWRIGHT_JSON_OUTPUT_NAME to ui/dist/playwright-report-${{ matrix.shard }}.json');
+  if (!/^ *PLAYWRIGHT_JSON_OUTPUT_NAME:\s*dist\/playwright-report-\$\{\{\s*matrix\.shard\s*\}\}\.json\s*$/m.test(text)) {
+    errors.push('e2e job must set PLAYWRIGHT_JSON_OUTPUT_NAME to dist/playwright-report-${{ matrix.shard }}.json (relative to ui/)');
+  }
+  if (!text.includes("if (-not (Test-Path 'ui/dist/playwright-report-${{ matrix.shard }}.json')) { throw")) {
+    errors.push('e2e job must fail when its time report is missing');
   }
   if (!usesStep(text, './.github/actions/ui-browser')) {
     errors.push('e2e job must use ./.github/actions/ui-browser');

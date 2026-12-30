@@ -626,7 +626,15 @@ test('CI-B3 e2e matrix is sharded, isolated and fail-slow', () => {
     ['drop E2E_SHARDS env', valid.replace('      E2E_SHARDS: ${{ needs.plan.outputs.e2e_shards }}\n', '')],
     [
       'drop PLAYWRIGHT_JSON_OUTPUT_NAME',
-      valid.replace('      PLAYWRIGHT_JSON_OUTPUT_NAME: ui/dist/playwright-report-${{ matrix.shard }}.json\n', ''),
+      valid.replace('      PLAYWRIGHT_JSON_OUTPUT_NAME: dist/playwright-report-${{ matrix.shard }}.json\n', ''),
+    ],
+    [
+      'time report path counted from the repository root',
+      valid.replace('PLAYWRIGHT_JSON_OUTPUT_NAME: dist/', 'PLAYWRIGHT_JSON_OUTPUT_NAME: ui/dist/'),
+    ],
+    [
+      'missing time report goes unnoticed',
+      valid.replace("{ throw 'Missing time report of this shard' }", '{ exit 0 }'),
     ],
     [
       'drop scoped spec filter',
