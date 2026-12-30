@@ -678,7 +678,7 @@ function ciPlan(sha, planBase, packageFlag = false, overrides = {}) {
 }
 
 function ciJobs(attempt, packageFlag, overrides = {}, prefix = '') {
-  const jobs = ['Fast gates', 'UI full', 'UI unit', 'Rust full', 'ci-required'].map((name) => ({
+  const jobs = ['Fast gates', 'UI full', 'UI unit', 'UI visual', 'Rust full', 'ci-required'].map((name) => ({
     name: prefix + name,
     run_attempt: attempt,
     status: 'completed',
@@ -805,7 +805,7 @@ test('CIR-02 select-ci runs tests when a scoped-only commit follows', () => {
       [fullSha, [makeRun(140, fullSha)]],
     ]),
     plansByRun: new Map([
-      [150, ciPlan(head, priorBase, false, { tier: 'master-ui', e2eShards: 1 })],
+      [150, ciPlan(head, priorBase, false, { tier: 'partial', e2eShards: 1 })],
       [140, ciPlan(fullSha, priorBase, false)],
     ]),
   });
@@ -1146,6 +1146,53 @@ test('PR-3 base == prior tag auto-passes visual, other base requires attestation
   const inRun = selectFrom({ head, planBase: priorTag, history: [head], runsBySha: new Map() });
   assert.equal(inRun.tests, 'run');
   assert.equal(inRun.visualAuto, true);
+});
+
+test('CRU-08 release rejects older run without UI visual and runs with skipped lanes', () => {
+  const head = '8'.repeat(40);
+  const priorBase = '9'.repeat(40);
+  const baseOptions = {
+    head,
+    planBase: priorBase,
+    history: [head],
+    rangeMeta: () => true,
+    runsBySha: new Map([[head, [makeRun(950, head)]]]),
+    plansByRun: new Map([[950, ciPlan(head, priorBase, false)]]),
+  };
+  const withoutVisual = ciJobs(1, false).filter((job) => job.name !== 'UI visual');
+  assert.equal(selectFrom({ ...baseOptions, jobsByRun: new Map([[950, withoutVisual]]) }).tests, 'run');
+
+  const skippedVisual = ciJobs(1, false, { 'UI visual': { conclusion: 'skipped' } });
+  assert.equal(selectFrom({ ...baseOptions, jobsByRun: new Map([[950, skippedVisual]]) }).tests, 'run');
+});
+
+test('O-4 visualAuto compares plan.visualBase with previous tag', () => {
+  const head = '7'.repeat(40);
+  const priorTag = '9'.repeat(40);
+  const otherBase = '8'.repeat(40);
+  const state = { base: priorTag, commit: head };
+
+  const matchVisual = selectFrom({
+    head,
+    planBase: priorTag,
+    history: [head],
+    runsBySha: new Map([[head, [makeRun(820, head)]]]),
+    plansByRun: new Map([[820, ciPlan(head, otherBase, false, { visualBase: priorTag })]]),
+  });
+  assert.equal(matchVisual.tests, 'reuse');
+  assert.equal(matchVisual.visualAuto, true);
+  assert.equal(verifyPublishVisual({ state, plan: matchVisual.plan, visualEvidence: false }), 'auto');
+
+  const mismatchVisual = selectFrom({
+    head,
+    planBase: priorTag,
+    history: [head],
+    runsBySha: new Map([[head, [makeRun(830, head)]]]),
+    plansByRun: new Map([[830, ciPlan(head, priorTag, false, { visualBase: otherBase })]]),
+  });
+  assert.equal(mismatchVisual.tests, 'reuse');
+  assert.equal(mismatchVisual.visualAuto, false);
+  assert.throws(() => verifyPublishVisual({ state, plan: mismatchVisual.plan, visualEvidence: false }), /visual-evidence/);
 });
 
 test('PR-10 publish re-verifies visual_auto', () => {

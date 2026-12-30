@@ -6,6 +6,7 @@ import {
   e2eShardsFor,
   e2eShardsList,
   E2E_SHARDS_FULL,
+  formatStepSummary,
   resolvePlan,
   scopedSpecs,
 } from './ci-tier.mjs';
@@ -90,7 +91,7 @@ function gitRun(changed, { originMaster = sha } = {}) {
 test('CD1 only allowlisted files use a scoped tier', () => {
   const ui = ['ui/src/features/duplicates/DuplicatesView.tsx', 'ui/tests/e2e/example.spec.ts'];
   assert.equal(classify(pr, ui), 'ui');
-  assert.equal(classify(master, ui), 'master-ui');
+  assert.equal(classify(master, ui), 'ui');
   assert.equal(classify(int, ui), 'ui');
   assert.equal(classify(master, ['README.md']), 'docs');
   for (const path of ['ui/src/components/Button.tsx', 'ui/src/features/files/shared.ts',
@@ -109,20 +110,24 @@ test('CD1 only allowlisted files use a scoped tier', () => {
 
 test('CD1 duplicate detection is exclusive to matching integration pushes', () => {
   const git = (...args) => args[0] === 'diff' ? 'README.md\0' : sha;
-  assert.deepEqual(resolvePlan(int, base, git), {
-    tier: 'duplicate',
-    base,
-    package: false,
-    e2eShards: 1,
-  });
+  const dup = resolvePlan(int, base, git);
+  assert.equal(dup.tier, 'duplicate');
+  assert.equal(dup.base, base);
+  assert.equal(dup.package, false);
+  assert.equal(dup.e2eShards, 1);
+  assert.equal(dup.lanes.unit.run, false);
+  assert.equal(dup.lanes.visual.run, false);
+  assert.equal(dup.lanes.e2e.run, false);
+  assert.equal(dup.lanes.rust.run, false);
+  assert.equal(dup.lanes.app.run, false);
   assert.equal(resolvePlan(pr, base, git).tier, 'docs');
-  assert.equal(resolvePlan(master, base, git).tier, 'docs');
-  assert.equal(resolvePlan(int, base, (...args) => args[0] === 'diff' ? 'README.md\0' : base).tier, 'docs');
+  assert.equal(resolvePlan(master, base, git, { runs: [] }).tier, 'full');
+  assert.equal(resolvePlan(int, base, (...args) => args[0] === 'diff' ? 'README.md\0' : base, { runs: [] }).tier, 'full');
 });
 
 test('CD2 version bump and schedule use previous tag, manual keeps explicit base', () => {
   const changed = { 'Cargo.toml': { base: real['Cargo.toml'], head: bumpedSources()['Cargo.toml'] } };
-  const plan = resolvePlan(master, base, gitRun(changed));
+  const plan = resolvePlan(pr, base, gitRun(changed));
   assert.equal(plan.tier, 'docs');
   assert.equal(plan.base, base);
   assert.equal(plan.package, false);
@@ -156,7 +161,8 @@ test('CIR release-meta: version-only hunks are docs', () => {
   const plan = resolvePlan(pr, base, gitRun(changed));
   assert.equal(plan.tier, 'docs');
   assert.equal(plan.package, false);
-  assert.equal(resolvePlan(master, base, gitRun(changed)).tier, 'docs');
+  // Push with no prior evidence runs full so a red lane is never hidden by docs.
+  assert.equal(resolvePlan(master, base, gitRun(changed), { runs: [] }).tier, 'full');
 });
 
 test('CIR release-meta: version + code is full', () => {
@@ -218,8 +224,8 @@ test('PR-4 schedule, workflow_dispatch, workflow_call, duplicate and docs never 
   const docs = resolvePlan(pr, base, gitRun({ 'README.md': { base: 'a\n', head: 'b\n' } }));
   assert.equal(docs.tier, 'docs');
   assert.equal(docs.package, false);
-  assert.equal(resolvePlan(int, base, gitRun(packaging, { originMaster: base })).package, true);
-  assert.equal(resolvePlan(master, base, gitRun(packaging)).package, true);
+  assert.equal(resolvePlan(int, base, gitRun(packaging, { originMaster: base }), { runs: [] }).package, true);
+  assert.equal(resolvePlan(master, base, gitRun(packaging), { runs: [] }).package, true);
   assert.equal(resolvePlan(pr, base, gitRun(packaging)).package, true);
 });
 
@@ -227,11 +233,11 @@ test('PR-4 version+code push does not package unless a packaging file changes be
   const changed = versionChangeMap({
     'crates/core/src/lib.rs': { base: 'pub fn value() -> u32 { 1 }\n', head: 'pub fn value() -> u32 { 2 }\n' },
   });
-  const versionPlusCode = resolvePlan(master, base, gitRun(changed));
+  const versionPlusCode = resolvePlan(pr, base, gitRun(changed));
   assert.equal(versionPlusCode.tier, 'full');
   assert.equal(versionPlusCode.package, false);
 
-  const withScript = resolvePlan(master, base, gitRun({
+  const withScript = resolvePlan(pr, base, gitRun({
     ...changed,
     'scripts/build-release.ps1': { base: 'old\n', head: 'new\n' },
   }));
@@ -239,7 +245,7 @@ test('PR-4 version+code push does not package unless a packaging file changes be
   assert.equal(withScript.package, true);
 
   const cargoNonVersion = real['Cargo.toml'].replace('=1.0.229', '=1.0.230');
-  const withCargoCode = resolvePlan(master, base, gitRun({
+  const withCargoCode = resolvePlan(pr, base, gitRun({
     ...changed,
     'Cargo.toml': { base: real['Cargo.toml'], head: setCargoTomlVersion(cargoNonVersion, nextVersion) },
   }));
@@ -266,13 +272,17 @@ test('CI-B2b release.yml or tools/ci release scripts only → ci-tools', () => {
   assert.equal(plan.package, false);
 });
 
-test('CI-B2b ci.yml, setup action or ci-tier/ci-base/ci-config → not ci-tools', () => {
+test('CI-B2b ci.yml, setup action or plan scripts → not ci-tools', () => {
   for (const file of [
     '.github/workflows/ci.yml',
     '.github/actions/setup/action.yml',
     'tools/ci/ci-tier.mjs',
     'tools/ci/ci-base.mjs',
     'tools/ci/ci-config.mjs',
+    'tools/ci/ci-reuse.mjs',
+    'tools/ci/github-runs.mjs',
+    'tools/ci/release-policy.mjs',
+    'tools/ci/e2e-last-failed.mjs',
   ]) {
     assert.equal(classify(pr, [file]), 'full', file);
   }
@@ -304,7 +314,7 @@ test('CI-B3 full tier uses 4 shards, scoped tiers 1', () => {
   assert.equal(E2E_SHARDS_FULL, 4);
   assert.equal(e2eShardsFor('full'), 4);
   assert.deepEqual(e2eShardsList(e2eShardsFor('full')), [1, 2, 3, 4]);
-  for (const tier of ['ui', 'master-ui', 'docs', 'duplicate', 'ci-tools']) {
+  for (const tier of ['ui', 'partial', 'none', 'docs', 'duplicate', 'ci-tools']) {
     assert.equal(e2eShardsFor(tier), 1, tier);
     assert.deepEqual(e2eShardsList(e2eShardsFor(tier)), [1], tier);
   }
@@ -321,13 +331,7 @@ test('CI-B3 full tier uses 4 shards, scoped tiers 1', () => {
   assert.equal(scoped.tier, 'ui');
   assert.equal(scoped.e2eShards, 1);
 
-  const masterUi = resolvePlan(master, base, gitRun({
-    'ui/src/features/duplicates/DuplicatesView.tsx': { base: 'a\n', head: 'b\n' },
-  }));
-  assert.equal(masterUi.tier, 'master-ui');
-  assert.equal(masterUi.e2eShards, 1);
-
-  const docs = resolvePlan(master, base, gitRun({
+  const docs = resolvePlan(pr, base, gitRun({
     'README.md': { base: 'a\n', head: 'b\n' },
   }));
   assert.equal(docs.tier, 'docs');
@@ -346,17 +350,51 @@ test('CI-B3 full tier uses 4 shards, scoped tiers 1', () => {
   assert.equal(duplicate.e2eShards, 1);
 });
 
-test('CD1/CD2 workflow rejects broken tier, result and package routing', () => {
+test('CD1/CD2 workflow rejects broken lane, result and package routing', () => {
   const yaml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.deepEqual(validateWorkflow(yaml), []);
   for (const token of ['cron:', 'ci-tier.mjs plan', 'ci-tier.mjs specs',
-    'if-no-files-found: error', 'needs.fast.outputs.tier', '$expected',
-    'if: needs.fast.outputs.tier ==', 'if: needs.fast.outputs.tier !=',
-    'needs.fast.outputs.package', '$package = $needs.fast.outputs.package',
+    'if-no-files-found: error', 'needs.fast.outputs.run_unit',
+    'needs.fast.outputs.run_visual', 'needs.fast.outputs.run_e2e',
+    'needs.fast.outputs.run_rust', 'needs.fast.outputs.e2e_scope',
+    '$expected', 'needs.fast.outputs.package',
     'ci-plan.json', 'ci-plan-${{ github.run_attempt }}', 'uses: ./.github/actions/package',
     "if: needs.fast.outputs.package == 'true'"]) {
     const mutated = yaml.replaceAll(token, 'broken');
     assert.notEqual(mutated, yaml, token);
     assert.ok(validateWorkflow(mutated).length, token);
   }
+});
+
+test('F3 no scoped plan has E2E_SHARDS_FULL shards', () => {
+  for (const tier of ['ui', 'partial', 'none', 'docs', 'duplicate', 'ci-tools']) {
+    assert.ok(e2eShardsFor(tier) < E2E_SHARDS_FULL, tier);
+  }
+  const scopedPr = resolvePlan(pr, base, gitRun({
+    'ui/src/features/duplicates/DuplicatesView.tsx': { base: 'a\n', head: 'b\n' },
+  }));
+  assert.equal(scopedPr.e2eScope, 'scoped');
+  assert.notEqual(scopedPr.e2eShards, E2E_SHARDS_FULL);
+});
+
+test('F4 formatStepSummary says reused only with a commit, else not needed', () => {
+  const dup = resolvePlan(int, base, (...args) => args[0] === 'diff' ? 'README.md\0' : sha);
+  const dupSummary = formatStepSummary(dup);
+  assert.match(dupSummary, /\| unit \| not needed \| - \|/);
+  assert.doesNotMatch(dupSummary, /\| unit \| reused \|/);
+
+  const reusedSummary = formatStepSummary({
+    lanes: {
+      unit: { run: true, reason: 'changed', commit: base, runUrl: null, files: [] },
+      visual: { run: false, reason: 'reused (no relevant changes)', commit: base, runUrl: null, files: [] },
+      e2e: { run: false, reason: 'docs', commit: null, runUrl: null, files: [] },
+      rust: { run: false, reason: 'reused (no relevant changes)', commit: base, runUrl: null, files: [] },
+      app: { run: false, reason: 'duplicate', commit: null, runUrl: null, files: [] },
+    },
+  });
+  assert.match(reusedSummary, /\| unit \| run \|/);
+  assert.match(reusedSummary, /\| visual \| reused \| aaaaaaaa \|/);
+  assert.match(reusedSummary, /\| e2e \| not needed \| - \|/);
+  assert.match(reusedSummary, /\| rust \| reused \| aaaaaaaa \|/);
+  assert.match(reusedSummary, /\| app \| not needed \| - \|/);
 });

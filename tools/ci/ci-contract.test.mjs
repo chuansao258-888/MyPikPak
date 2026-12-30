@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -136,19 +137,35 @@ test('PR-5 app job packages only via composite and condition', () => {
   }
 });
 
-test('CI-B2b ui job and ci-required handle ci-tools', () => {
+test('CRU-01 CRU-09 CRU-10 CRU-11 workflow mutations reject missing wiring', () => {
   const valid = read('.github/workflows/ci.yml');
   assert.deepEqual(validateWorkflow(valid), []);
-  const uiCondition = "if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate'";
-  assert.ok(valid.includes(uiCondition + " && needs.fast.outputs.tier != 'ci-tools'"));
-  const withoutUi = valid.replace(" && needs.fast.outputs.tier != 'ci-tools'", '');
-  assert.notEqual(withoutUi, valid, 'mutation applied: ui drops ci-tools');
-  assert.ok(validateWorkflow(withoutUi).length > 0, 'ui condition without ci-tools rejected');
-  const tierList = "$tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate', 'ci-tools')";
-  assert.ok(valid.includes(tierList));
-  const withoutRequired = valid.replace(tierList, "$tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate')");
-  assert.notEqual(withoutRequired, valid, 'mutation applied: ci-required drops ci-tools');
-  assert.ok(validateWorkflow(withoutRequired).length > 0, 'ci-required tier list without ci-tools rejected');
+  const mutations = [
+    ['missing ui-visual job', valid.replace('  ui-visual:', '  ui-other:')],
+    ['ui-visual missing upload', valid.replace('          name: ui-visual-${{ github.run_attempt }}', '          name: ui-unit-${{ github.run_attempt }}')],
+    ['ui-unit missing app build', valid.replace('      - name: UI app build\n        run: npm --prefix ui run build\n', '')],
+    ['ui-unit keeps BASE_SHA', valid.replace("      MYPIKPAK_PREVIEW_PORT: '5173'\n    steps:\n      - name: Checkout (full history)\n        uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\n      - name: Shared UI browser setup\n        uses: ./.github/actions/ui-browser\n\n      - name: UI typecheck", "      BASE_SHA: x\n      MYPIKPAK_PREVIEW_PORT: '5173'\n    steps:\n      - name: Checkout (full history)\n        uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n\n      - name: Shared UI browser setup\n        uses: ./.github/actions/ui-browser\n\n      - name: UI typecheck")],
+    ['fast missing actions read', valid.replace('      contents: read\n      actions: read\n', '      contents: read\n')],
+    ['GH_TOKEN moved off plan step', valid.replace('          GH_TOKEN: ${{ github.token }}\n', '')],
+    ['extra permissions on e2e', valid.replace('  e2e:\n    name: E2E shard ${{ matrix.shard }}\n', '  e2e:\n    name: E2E shard ${{ matrix.shard }}\n    permissions:\n      contents: read\n')],
+    ['drop e2e download-artifact', valid.replace('uses: actions/download-artifact@v4', 'uses: actions/other@v4')],
+    ['drop e2e-last-failed call', valid.replace('tools/ci/e2e-last-failed.mjs', 'tools/ci/missing.mjs')],
+    ['drop continue-on-error on download', valid.replace('        continue-on-error: true\n', '')],
+    ['drop ui-visual from UI full needs', valid.replace('    needs: [fast, ui-unit, ui-visual, e2e]\n', '    needs: [fast, ui-unit, e2e]\n')],
+    ['drop flag validation in ci-required', valid.replace("if ($outputs.$flagName -notin @('true', 'false')) {", 'if ($false) {')],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validateWorkflow(mutated).length > 0, `malformed workflow rejected: ${label}`);
+  }
+  const rel = read('.github/workflows/release.yml');
+  assert.deepEqual(validateReleaseWorkflow(rel), []);
+  const relMissingActions = rel.replace(
+    '    permissions:\n      contents: read\n      actions: read\n\n  package:',
+    '    permissions:\n      contents: read\n\n  package:'
+  );
+  assert.notEqual(relMissingActions, rel);
+  assert.ok(validateReleaseWorkflow(relMissingActions).length > 0);
 });
 
 test('PR-5 release package job shape (MPV env, cache, no merge gates)', () => {
@@ -232,7 +249,7 @@ test('CD3 ported verifyRun identity checks accept only matching successful runs 
   ]) {
     assert.throws(() => verifyRunIdentity({ ...run, ...bad }, scope));
   }
-  const jobs = ['Fast gates', 'UI full', 'UI unit', 'Rust full', 'ci-required'].map((name) => ({
+  const jobs = ['Fast gates', 'UI full', 'UI unit', 'UI visual', 'Rust full', 'ci-required'].map((name) => ({
     name,
     run_attempt: 2,
     status: 'completed',
@@ -565,8 +582,8 @@ test('CI-B3 ui-browser composite enforced', () => {
     [
       'e2e without ui-browser',
       workflow.replace(
-        '      - name: Shared UI browser setup\n        uses: ./.github/actions/ui-browser\n\n      - name: Playwright scoped checks',
-        '      - name: Playwright scoped checks'
+        '      - name: Shared UI browser setup\n        uses: ./.github/actions/ui-browser\n\n      - name: Compute previous attempt',
+        '      - name: Compute previous attempt'
       ),
     ],
   ];
@@ -594,7 +611,7 @@ test('CI-B3 e2e matrix is sharded, isolated and fail-slow', () => {
     [
       'drop the base of the scoped spec filter',
       valid.replace(
-        '      BASE_SHA: ${{ needs.fast.outputs.base_sha }}\n      E2E_SHARDS:',
+        '      E2E_BASE: ${{ needs.fast.outputs.e2e_base }}\n      E2E_SHARDS:',
         '      E2E_SHARDS:'
       ),
     ],
@@ -602,8 +619,8 @@ test('CI-B3 e2e matrix is sharded, isolated and fail-slow', () => {
     [
       'drop scoped spec filter',
       valid.replace(
-        '          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS $filter',
-        '          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS'
+        'npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS $filter @extra',
+        'npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS'
       ),
     ],
     [
@@ -624,40 +641,40 @@ test('CI-B3 e2e matrix is sharded, isolated and fail-slow', () => {
   }
 });
 
-test('CI-B3 UI full aggregates unit and every shard', () => {
+test('CI-B3 UI full aggregates unit, visual and every shard', () => {
   const valid = read('.github/workflows/ci.yml');
   assert.deepEqual(validateWorkflow(valid), []);
   const mutations = [
     [
       'drop aggregator always()',
       valid.replace(
-        "    if: always() && needs.fast.outputs.tier != 'docs'",
-        "    if: needs.fast.outputs.tier != 'docs'"
+        "    if: always() && needs.fast.result == 'success'",
+        "    if: needs.fast.result == 'success'"
       ),
     ],
     [
-      'drop aggregator tier condition',
+      'drop aggregator fast success check',
       valid.replace(
-        "    if: always() && needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'",
+        "    if: always() && needs.fast.result == 'success'",
         '    if: always()'
       ),
     ],
     [
       'drop e2e from aggregator needs',
-      valid.replace('    needs: [fast, ui-unit, e2e]\n', '    needs: [fast, ui-unit]\n'),
+      valid.replace('    needs: [fast, ui-unit, ui-visual, e2e]\n', '    needs: [fast, ui-unit, ui-visual]\n'),
     ],
     [
       'aggregator ignores e2e',
       valid.replace(
-        "          if ($env:UI_UNIT_RESULT -ne 'success' -or $env:E2E_RESULT -ne 'success') {",
-        "          if ($env:UI_UNIT_RESULT -ne 'success') {"
+        "            @{ Name = 'e2e'; Flag = $env:RUN_E2E; Result = $env:E2E_RESULT }\n",
+        ''
       ),
     ],
     [
       'aggregator interpolates results',
       valid.replace(
-        'Write-Host "UI FAILED: ui-unit=$($env:UI_UNIT_RESULT), e2e=$($env:E2E_RESULT)"',
-        'Write-Host "UI FAILED: ui-unit=${{ needs.ui-unit.result }}, e2e=${{ needs.e2e.result }}"'
+        'Write-Host "UI FAILED: $($bad -join \', \')"',
+        'Write-Host "UI FAILED: ui-unit=${{ needs.ui-unit.result }}"'
       ),
     ],
     [
@@ -668,5 +685,118 @@ test('CI-B3 UI full aggregates unit and every shard', () => {
   for (const [label, mutated] of mutations) {
     assert.notEqual(mutated, valid, `mutation applied: ${label}`);
     assert.ok(validateWorkflow(mutated).length > 0, `malformed workflow rejected: ${label}`);
+  }
+});
+
+test('F5 ui-visual does not run redundant UI preview build', () => {
+  const valid = read('.github/workflows/ci.yml');
+  assert.deepEqual(validateWorkflow(valid), []);
+  const readded = valid.replace(
+    '      - name: Visual compare against base SHA\n',
+    '      - name: UI preview build\n        run: npm --prefix ui run build:preview\n\n      - name: Visual compare against base SHA\n'
+  );
+  assert.notEqual(readded, valid);
+  assert.ok(validateWorkflow(readded).length > 0);
+});
+
+function extractJobScript(yaml, jobKey) {
+  const lines = yaml.replace(/\r\n/g, '\n').split('\n');
+  const jobHeader = `  ${jobKey}:`;
+  const jobStart = lines.findIndex((line) => line === jobHeader);
+  assert.ok(jobStart >= 0, `missing job ${jobKey}`);
+  let jobEnd = lines.length;
+  for (let i = jobStart + 1; i < lines.length; i += 1) {
+    if (/^  [a-zA-Z0-9_-]+:\s*$/.test(lines[i])) {
+      jobEnd = i;
+      break;
+    }
+  }
+  const jobLines = lines.slice(jobStart + 1, jobEnd);
+  const runIdx = jobLines.findIndex((line) => /^\s+run:\s*\|\s*$/.test(line));
+  assert.ok(runIdx >= 0, `missing run: | in job ${jobKey}`);
+  const runIndent = /^ */.exec(jobLines[runIdx])[0].length;
+  const body = [];
+  for (let i = runIdx + 1; i < jobLines.length; i += 1) {
+    const line = jobLines[i];
+    if (line.trim() === '') {
+      body.push('');
+      continue;
+    }
+    if (/^ */.exec(line)[0].length <= runIndent) break;
+    body.push(line);
+  }
+  const minIndent = Math.min(
+    ...body.filter((line) => line.trim() !== '').map((line) => /^ */.exec(line)[0].length)
+  );
+  return body.map((line) => (line.trim() === '' ? '' : line.slice(minIndent))).join('\n');
+}
+
+test('F6 UI full and ci-required PowerShell scripts enforce planned/reused/empty/failure cases', (t) => {
+  const probe = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', '$PSVersionTable.PSVersion.ToString()'], {
+    encoding: 'utf8',
+  });
+  if (probe.error?.code === 'ENOENT') {
+    t.skip('pwsh is not installed');
+    return;
+  }
+  assert.equal(probe.status, 0, probe.stderr);
+
+  const yaml = read('.github/workflows/ci.yml');
+  const uiFullScript = extractJobScript(yaml, 'ui');
+  const ciRequiredScript = extractJobScript(yaml, 'ci-required');
+
+  const runPwsh = (script, extraEnv) =>
+    spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      env: { ...process.env, ...extraEnv },
+      encoding: 'utf8',
+    });
+
+  // UI full cases
+  const uiCases = [
+    ['all success', { RUN_UNIT: 'true', RUN_VISUAL: 'true', RUN_E2E: 'true', UI_UNIT_RESULT: 'success', UI_VISUAL_RESULT: 'success', E2E_RESULT: 'success' }, 0],
+    ['planned failure', { RUN_UNIT: 'true', RUN_VISUAL: 'true', RUN_E2E: 'true', UI_UNIT_RESULT: 'failure', UI_VISUAL_RESULT: 'success', E2E_RESULT: 'success' }, 1],
+    ['planned skipped', { RUN_UNIT: 'true', RUN_VISUAL: 'true', RUN_E2E: 'true', UI_UNIT_RESULT: 'success', UI_VISUAL_RESULT: 'skipped', E2E_RESULT: 'success' }, 1],
+    ['planned cancelled', { RUN_UNIT: 'true', RUN_VISUAL: 'true', RUN_E2E: 'true', UI_UNIT_RESULT: 'success', UI_VISUAL_RESULT: 'success', E2E_RESULT: 'cancelled' }, 1],
+    ['reused skipped', { RUN_UNIT: 'false', RUN_VISUAL: 'true', RUN_E2E: 'false', UI_UNIT_RESULT: 'skipped', UI_VISUAL_RESULT: 'success', E2E_RESULT: 'skipped' }, 0],
+    ['reused success', { RUN_UNIT: 'false', RUN_VISUAL: 'true', RUN_E2E: 'true', UI_UNIT_RESULT: 'success', UI_VISUAL_RESULT: 'success', E2E_RESULT: 'success' }, 1],
+    ['empty flag', { RUN_UNIT: '', RUN_VISUAL: 'true', RUN_E2E: 'true', UI_UNIT_RESULT: 'success', UI_VISUAL_RESULT: 'success', E2E_RESULT: 'success' }, 1],
+  ];
+  for (const [label, env, expected] of uiCases) {
+    const res = runPwsh(uiFullScript, env);
+    assert.equal(res.status, expected, `UI full ${label}: stdout=${res.stdout} stderr=${res.stderr}`);
+  }
+
+  // ci-required cases
+  const makeNeeds = ({
+    fast = 'success',
+    ui = 'success',
+    rust = 'success',
+    app = 'success',
+    run_unit = 'true',
+    run_visual = 'true',
+    run_e2e = 'true',
+    run_rust = 'true',
+    pkg = 'true',
+  } = {}) =>
+    JSON.stringify({
+      fast: { result: fast, outputs: { run_unit, run_visual, run_e2e, run_rust, package: pkg } },
+      ui: { result: ui },
+      rust: { result: rust },
+      app: { result: app },
+    });
+
+  const ciCases = [
+    ['all success', makeNeeds(), 0],
+    ['planned failure', makeNeeds({ rust: 'failure' }), 1],
+    ['planned skipped', makeNeeds({ app: 'skipped' }), 1],
+    ['planned cancelled', makeNeeds({ ui: 'cancelled' }), 1],
+    ['reused skipped', makeNeeds({ run_rust: 'false', rust: 'skipped', pkg: 'false', app: 'skipped' }), 0],
+    ['reused success', makeNeeds({ run_rust: 'false', rust: 'success' }), 1],
+    ['empty flag', makeNeeds({ run_unit: '' }), 1],
+    ['fast failure', makeNeeds({ fast: 'failure', ui: 'skipped', rust: 'skipped', app: 'skipped' }), 1],
+  ];
+  for (const [label, needsJson, expected] of ciCases) {
+    const res = runPwsh(ciRequiredScript, { NEEDS_JSON: needsJson });
+    assert.equal(res.status, expected, `ci-required ${label}: stdout=${res.stdout} stderr=${res.stderr}`);
   }
 });

@@ -39,6 +39,9 @@ env:
 jobs:
   fast:
     name: Fast gates
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-2025
     timeout-minutes: 15
     outputs:
@@ -47,6 +50,13 @@ jobs:
       package: ${{ steps.base.outputs.package }}
       e2e_shards: ${{ steps.base.outputs.e2e_shards }}
       e2e_shards_list: ${{ steps.base.outputs.e2e_shards_list }}
+      run_unit: ${{ steps.base.outputs.run_unit }}
+      run_visual: ${{ steps.base.outputs.run_visual }}
+      run_e2e: ${{ steps.base.outputs.run_e2e }}
+      run_rust: ${{ steps.base.outputs.run_rust }}
+      e2e_scope: ${{ steps.base.outputs.e2e_scope }}
+      e2e_base: ${{ steps.base.outputs.e2e_base }}
+      visual_base: ${{ steps.base.outputs.visual_base }}
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@v4
@@ -67,6 +77,7 @@ jobs:
       - name: Resolve base SHA
         id: base
         env:
+          GH_TOKEN: ${{ github.token }}
           PR_BASE_REF: ${{ github.base_ref }}
           PUSH_BEFORE: ${{ github.event.before }}
           INPUT_BASE: ${{ inputs.base }}
@@ -98,12 +109,11 @@ jobs:
 
   ui-unit:
     name: UI unit
-    if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'
+    if: needs.fast.outputs.run_unit == 'true'
     needs: fast
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      BASE_SHA: ${{ needs.fast.outputs.base_sha }}
       MYPIKPAK_PREVIEW_PORT: '5173'
     steps:
       - name: Checkout (full history)
@@ -124,14 +134,36 @@ jobs:
       - name: UI preview build
         run: npm --prefix ui run build:preview
 
-      - name: Visual compare against base SHA
-        run: node tools/visual/compare.mjs $env:BASE_SHA
+      - name: UI app build
+        run: npm --prefix ui run build
 
-      - name: Upload UI unit visual shots
+  ui-visual:
+    name: UI visual
+    if: needs.fast.outputs.run_visual == 'true'
+    needs: fast
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      VISUAL_BASE: ${{ needs.fast.outputs.visual_base }}
+      MYPIKPAK_PREVIEW_PORT: '5173'
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Shared UI browser setup
+        uses: ./.github/actions/ui-browser
+
+      - name: Visual compare against base SHA
+        run: node tools/visual/compare.mjs $env:VISUAL_BASE
+
+      - name: Upload UI visual shots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-unit-${{ github.run_attempt }}
+          name: ui-visual-${{ github.run_attempt }}
           path: .shots
           include-hidden-files: true
           if-no-files-found: ignore
@@ -139,7 +171,7 @@ jobs:
 
   e2e:
     name: E2E shard ${{ matrix.shard }}
-    if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'
+    if: needs.fast.outputs.run_e2e == 'true'
     needs: fast
     strategy:
       fail-fast: false
@@ -148,7 +180,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      BASE_SHA: ${{ needs.fast.outputs.base_sha }}
+      E2E_BASE: ${{ needs.fast.outputs.e2e_base }}
       E2E_SHARDS: ${{ needs.fast.outputs.e2e_shards }}
       MYPIKPAK_PREVIEW_PORT: '5173'
     steps:
@@ -161,17 +193,52 @@ jobs:
       - name: Shared UI browser setup
         uses: ./.github/actions/ui-browser
 
+      - name: Compute previous attempt
+        id: prev_attempt
+        if: github.run_attempt > 1
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          $prev = [int]$env:RUN_ATTEMPT - 1
+          "prev=$prev" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Download previous E2E shard artifact
+        if: github.run_attempt > 1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-e2e-${{ steps.prev_attempt.outputs.prev }}-shard-${{ matrix.shard }}
+          path: .last-e2e
+
+      - name: Decide last-failed filter
+        id: last_failed
+        if: github.run_attempt > 1
+        run: |
+          $arg = node tools/ci/e2e-last-failed.mjs .last-e2e ui/dist/playwright/.last-run.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $arg = "$arg".Trim()
+          "arg=$arg" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Playwright scoped checks
-        if: needs.fast.outputs.tier != 'full'
+        if: needs.fast.outputs.e2e_scope != 'full'
+        env:
+          LAST_FAILED_ARG: ${{ steps.last_failed.outputs.arg }}
         run: |
           $filter = node tools/ci/ci-tier.mjs specs
           if ($LASTEXITCODE -ne 0 -or -not $filter) { throw 'Missing scoped test filter' }
-          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS $filter
+          $extra = @()
+          if ($env:LAST_FAILED_ARG) { $extra += $env:LAST_FAILED_ARG }
+          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS $filter @extra
 
       - name: Playwright full e2e (includes smoke and control-size matrix)
-        if: needs.fast.outputs.tier == 'full'
+        if: needs.fast.outputs.e2e_scope == 'full'
+        env:
+          LAST_FAILED_ARG: ${{ steps.last_failed.outputs.arg }}
         # Avoid competing Chromium workers during first-paint measurements.
-        run: npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS
+        run: |
+          $extra = @()
+          if ($env:LAST_FAILED_ARG) { $extra += $env:LAST_FAILED_ARG }
+          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS @extra
 
       - name: Upload E2E failure artifacts
         if: always()
@@ -185,27 +252,47 @@ jobs:
 
   ui:
     name: UI full
-    needs: [fast, ui-unit, e2e]
-    if: always() && needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'
+    needs: [fast, ui-unit, ui-visual, e2e]
+    if: always() && needs.fast.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Fail unless UI unit and every E2E shard succeeded
+      - name: Fail unless UI unit, UI visual and every E2E shard matched the plan
         shell: pwsh
         env:
+          RUN_UNIT: ${{ needs.fast.outputs.run_unit }}
+          RUN_VISUAL: ${{ needs.fast.outputs.run_visual }}
+          RUN_E2E: ${{ needs.fast.outputs.run_e2e }}
           UI_UNIT_RESULT: ${{ needs.ui-unit.result }}
+          UI_VISUAL_RESULT: ${{ needs.ui-visual.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
         run: |
-          if ($env:UI_UNIT_RESULT -ne 'success' -or $env:E2E_RESULT -ne 'success') {
-            Write-Host "UI FAILED: ui-unit=$($env:UI_UNIT_RESULT), e2e=$($env:E2E_RESULT)"
+          $checks = @(
+            @{ Name = 'ui-unit'; Flag = $env:RUN_UNIT; Result = $env:UI_UNIT_RESULT },
+            @{ Name = 'ui-visual'; Flag = $env:RUN_VISUAL; Result = $env:UI_VISUAL_RESULT },
+            @{ Name = 'e2e'; Flag = $env:RUN_E2E; Result = $env:E2E_RESULT }
+          )
+          $bad = @()
+          foreach ($item in $checks) {
+            if ($item.Flag -notin @('true', 'false')) {
+              $bad += "$($item.Name):invalid-flag=$($item.Flag)"
+              continue
+            }
+            $expected = if ($item.Flag -eq 'true') { 'success' } else { 'skipped' }
+            if ($item.Result -ne $expected) {
+              $bad += "$($item.Name)=$($item.Result) (expected $expected)"
+            }
+          }
+          if ($bad.Count -gt 0) {
+            Write-Host "UI FAILED: $($bad -join ', ')"
             exit 1
           }
-          Write-Host 'UI full: UI unit and every E2E shard succeeded'
+          Write-Host 'UI full: ui-unit, ui-visual and every E2E shard matched the plan'
 
   rust:
     name: Rust full
     needs: fast
-    if: needs.fast.outputs.tier == 'full' || needs.fast.outputs.tier == 'master-ui'
+    if: needs.fast.outputs.run_rust == 'true'
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -280,26 +367,32 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 5
     steps:
-      - name: Fail unless every CI lane succeeded
+      - name: Fail unless every CI lane matched the plan
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           $needs = $env:NEEDS_JSON | ConvertFrom-Json
-          $tier = $needs.fast.outputs.tier
-          $package = $needs.fast.outputs.package
-          if ($tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate', 'ci-tools')) { exit 1 }
-          if ($package -notin @('true', 'false')) { exit 1 }
+          $outputs = $needs.fast.outputs
+          foreach ($flagName in @('run_unit', 'run_visual', 'run_e2e', 'run_rust', 'package')) {
+            if ($outputs.$flagName -notin @('true', 'false')) {
+              Write-Host "CI FAILED: invalid flag $flagName=$($outputs.$flagName)"
+              exit 1
+            }
+          }
+          $expectedMap = @{
+            fast = 'success'
+            ui   = 'success'
+            rust = if ($outputs.run_rust -eq 'true') { 'success' } else { 'skipped' }
+            app  = if ($outputs.package -eq 'true') { 'success' } else { 'skipped' }
+          }
           $bad = @()
           foreach ($lane in @('fast', 'ui', 'rust', 'app')) {
             $result = $needs.$lane.result
-            $expected = 'success'
-            if ($lane -ne 'fast' -and $tier -in @('docs', 'duplicate', 'ci-tools')) { $expected = 'skipped' }
-            if ($lane -in @('rust', 'app') -and $tier -eq 'ui') { $expected = 'skipped' }
-            if ($lane -eq 'app') { $expected = if ($package -eq 'true') { 'success' } else { 'skipped' } }
-            if ($result -ne $expected) { $bad += "$lane=$result" }
+            $expected = $expectedMap[$lane]
+            if ($result -ne $expected) { $bad += "$lane=$result (expected $expected)" }
           }
           if ($bad.Count -gt 0) {
             Write-Host "CI FAILED: $($bad -join ', ')"
             exit 1
           }
-          Write-Host 'ci-required: all required lanes succeeded'
+          Write-Host 'ci-required: all required lanes matched the plan'

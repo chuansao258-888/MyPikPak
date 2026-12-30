@@ -47,9 +47,38 @@ runs always use the supplied base and the full suite.
 A **release-meta** change is a diff whose only changes are `README*.md` / `CHANGELOG*.md`
 files, or version sources whose normalised base and head contents are equal
 (`Cargo.toml`, workspace member versions in `Cargo.lock`,
-`crates/desktop/tauri.conf.json`, `ui/package.json`, `ui/package-lock.json`). A diff
-with only release-meta changes uses the `docs` tier (Fast gates only); version plus
-code stays `full`.
+`crates/desktop/tauri.conf.json`, `ui/package.json`, `ui/package-lock.json`). On
+`pull_request`, a diff with only release-meta changes uses the `docs` tier (Fast
+gates only); version plus code stays `full`.
+
+## Lanes, evidence and reuse (CRU-01..CRU-11)
+
+On a `push` to `master` or `int/**`, `tools/ci/ci-reuse.mjs` decides five
+independent lanes: `unit`, `visual`, `e2e`, `rust`, `app`. Fast gates always run
+and are not a lane.
+
+- **Evidence:** the plan searches up to 30 recent runs of `ci.yml` in this
+  repository on `master` or `int/**` (events `push` and `schedule`) whose
+  `head_sha` is an ancestor of HEAD (excluding the current run). Runs are ordered
+  by `run_started_at`. The newest ended result for each lane decides: if it failed
+  or timed out, the lane runs again until it passes, even when only docs changed.
+  `skipped`, `cancelled` and unfinished jobs are not evidence and the search
+  continues. `e2e` evidence needs exactly `E2E shard 1..4` from a full run.
+- **Reuse:** a lane is skipped only when nothing it depends on changed between
+  its evidence commit and HEAD. Plan scripts (`ci-tier.mjs`, `ci-base.mjs`,
+  `ci-config.mjs`, `ci-reuse.mjs`, `github-runs.mjs`, `release-policy.mjs`,
+  `e2e-last-failed.mjs`) are not `ci-tools` files and make every lane run.
+- **Pictures (`visual`):** `UI visual` runs in its own job and uploads
+  `ui-visual-<attempt>` (`.shots`). On a push its base (`visualBase`) is the
+  commit of its last success, or the nearest release tag when no evidence exists.
+- **Last-failed reruns:** on attempt 2 and later, each E2E shard downloads its
+  own artifact from the previous attempt (`continue-on-error: true`) and runs
+  `tools/ci/e2e-last-failed.mjs`. Only when `.last-run.json` says
+  `status: "failed"` with a non-empty `failedTests` string array does it copy
+  the file and print `--last-failed`; otherwise the full shard runs.
+- **Fallbacks:** `schedule`, `workflow_dispatch` and `workflow_call` never reuse
+  and run `unit`, `visual`, `e2e`, `rust` in full with no `app`. If GitHub cannot
+  be read or git fails, every lane runs and the reason is logged.
 
 Packaging runs only when `package=true` (CIR-03, PR-4):
 `event` is `push` or `pull_request`, the tier is not `docs` or `duplicate`, and at
@@ -65,8 +94,8 @@ the `app` job runs only when `needs.fast.outputs.package == 'true'`.
 | --- | --- |
 | Integration push already at the fetched master SHA | None. This duplicate cannot authorize a release |
 | Only release-meta files (README/CHANGELOG or version-only changes) | None (docs tier) |
-| Only release tooling plus release-meta: `.github/workflows/release.yml`, `.github/actions/package/**`, `tools/ci/**` except `ci-tier.mjs`, `ci-base.mjs`, `ci-config.mjs`, `scripts/bump-version.mjs` | None (ci-tools tier) |
-| Local duplicate finder or trash views, individual UI unit tests and E2E specs | Scoped UI. On master also run Rust; packaging only if a packaging-sensitive path changed |
+| Only release tooling plus release-meta: `.github/workflows/release.yml`, `.github/actions/package/**`, `tools/ci/**` except `ci-tier.mjs`, `ci-base.mjs`, `ci-config.mjs`, `ci-reuse.mjs`, `github-runs.mjs`, `release-policy.mjs`, `e2e-last-failed.mjs`, `scripts/bump-version.mjs` | None (ci-tools tier) |
+| Local duplicate finder or trash views, individual UI unit tests and E2E specs | Scoped UI (`ui` tier); packaging only if a packaging-sensitive path changed |
 | Everything else, including shared UI, test helpers, workflows and backend code | Full UI and Rust; packaging only when a packaging-sensitive path changed beyond version fields |
 
 Scoped UI keeps the normal UI checks with the smoke set, control-size matrix,
@@ -97,10 +126,13 @@ false and `success` when true.
     `.github/actions/ui-browser` composite (Node 24, npm ci, the DESIGN-UI-03
     reference font, Playwright Chromium) and does not use the shared setup action,
     so it installs no Rust, Tauri CLI or libmpv. It runs typecheck, unit tests,
-    preview build, then `node tools/visual/compare.mjs $BASE_SHA` (writes
-    `.shots`), and uploads the `ui-unit-<attempt>` artifact (`.shots`) with
-    `if: always()`, `include-hidden-files: true`, `if-no-files-found: ignore` and
-    14-day retention.
+    preview build and `npm --prefix ui run build`.
+  - `ui-visual` (`UI visual`): Windows UI-only lane using
+    `.github/actions/ui-browser`. It builds the preview bundle, runs
+    `node tools/visual/compare.mjs $env:VISUAL_BASE` (writes `.shots`), and
+    uploads the `ui-visual-<attempt>` artifact (`.shots`) with `if: always()`,
+    `include-hidden-files: true`, `if-no-files-found: ignore` and 14-day
+    retention.
   - `e2e` (`E2E shard <n>`): matrix `strategy` with `fail-fast: false` and
     `shard: fromJSON(needs.fast.outputs.e2e_shards_list)`; each shard gets the same
     `.github/actions/ui-browser` composite and runs
@@ -113,9 +145,8 @@ false and `success` when true.
     `include-hidden-files: true`, `if-no-files-found: ignore` and 14-day
     retention.
   - `ui` (name `UI full`): aggregator on `ubuntu-latest` that needs `fast`,
-    `ui-unit` and `e2e`, runs with `if: always()` and the tier condition, and has
-    one `pwsh` step failing unless both `needs.ui-unit.result` and
-    `needs.e2e.result` are `success` (passed via env, never interpolated).
+    `ui-unit`, `ui-visual` and `e2e`, runs with `if: always() && needs.fast.result == 'success'`, and has
+    one `pwsh` step checking each of `ui-unit`, `ui-visual` and `e2e` against its planned value (run means `success`, reused means `skipped`, all passed via env).
     `ci-required` keeps its needs list unchanged (`fast, ui, rust, app`).
   - `rust`: shared setup (Rust 1.100.0, Tauri CLI 2.12.6, libmpv), then builds the UI app bundle
     (`npm --prefix ui run build`) so the Tauri desktop crate has `ui/dist/app` for
@@ -133,7 +164,7 @@ false and `success` when true.
   Any failure (including a skipped lane after `fast` fails) blocks the required check.
 
 Uploaded artifacts are retained for 30 days for `ci-plan-<attempt>` and 14 days for
-UI failure artifacts. UI failure artifacts cover the `ui-unit-<attempt>` visual
+UI failure artifacts. UI failure artifacts cover the `ui-visual-<attempt>` visual
 shots (`.shots`) and the `ui-e2e-<attempt>-shard-<n>` Playwright traces.
 Only a successful full-tier run with `ci-plan` is eligible for release reuse.
 
@@ -170,7 +201,7 @@ Every composite run step sets `$ErrorActionPreference = 'Stop'` and checks
 ## UI browser composite
 
 `./.github/actions/ui-browser` is the single entry point for UI browser setup
-used by the `ui-unit` and every `e2e` shard job (no inputs, no
+used by `ui-unit`, `ui-visual` and every `e2e` shard job (no inputs, no
 `vars.`/`secrets.`): Node 24 with npm cache on `ui/package-lock.json`,
 `npm --prefix ui ci --no-audit --no-fund`, the DESIGN-UI-03 reference font
 (`NotoSansSC-VF.ttf`, pinned URL and SHA-256 `D68BAFCB…964`, registered with

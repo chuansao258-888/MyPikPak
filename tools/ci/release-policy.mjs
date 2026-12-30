@@ -434,10 +434,14 @@ export function isReleaseMetaDoc(file) {
   return RELEASE_META_DOC.test(String(file));
 }
 
-const FAST_GATE_CI_SCRIPTS = new Set([
+const PLAN_CI_SCRIPTS = new Set([
   'tools/ci/ci-tier.mjs',
   'tools/ci/ci-base.mjs',
   'tools/ci/ci-config.mjs',
+  'tools/ci/ci-reuse.mjs',
+  'tools/ci/github-runs.mjs',
+  'tools/ci/release-policy.mjs',
+  'tools/ci/e2e-last-failed.mjs',
 ]);
 
 export function isCiToolsFile(file) {
@@ -445,8 +449,12 @@ export function isCiToolsFile(file) {
   if (path === '.github/workflows/release.yml') return true;
   if (path.startsWith('.github/actions/package/')) return true;
   if (path === 'scripts/bump-version.mjs') return true;
-  if (path.startsWith('tools/ci/')) return !FAST_GATE_CI_SCRIPTS.has(path);
+  if (path.startsWith('tools/ci/')) return !PLAN_CI_SCRIPTS.has(path);
   return false;
+}
+
+export function isVersionSource(file) {
+  return VERSION_SOURCE_NORMALIZERS.has(String(file));
 }
 
 export function isReleaseMetaFile(file, baseText, headText) {
