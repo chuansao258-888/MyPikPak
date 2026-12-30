@@ -1,4 +1,5 @@
 pub const LIBRARY_REQUEST_PREFIX: &str = "lib:";
+pub const LIBRARY_SUBTITLE_REQUEST_PREFIX: &str = "lib:sub:";
 mod jobs;
 pub mod scrape;
 mod terminal;

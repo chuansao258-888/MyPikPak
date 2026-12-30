@@ -437,6 +437,17 @@ pub fn setup<R: Runtime>(
             let _ = session_init.restore_or_get_session().await;
         },
     );
+    let mut drive_changes = state.search.subscribe_drive_changes();
+    let playback = state.playback.clone();
+    state.tasks.spawn(
+        "playback.drive_changes",
+        mypikpak_core::tasks::TaskScope::Global,
+        async move {
+            while let Some(change) = drive_changes.recv().await {
+                playback.folder_changed(&change.account_scope, &change.parents);
+            }
+        },
+    );
     let share = state.share.clone();
     let upload_sources = state.upload_sources.clone();
     // MAG-1b: a cold start through the `magnet:` protocol handler carries the

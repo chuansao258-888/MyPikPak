@@ -11,4 +11,5 @@ mod playback_common;
 mod behaviour;
 mod budget;
 mod races;
+mod refresh;
 mod support;
