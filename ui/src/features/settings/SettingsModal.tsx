@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActionButton, Button, Dialog, Icon, InlineNotice, NavIndicator, useNavIndicator, type IconName } from "../../components";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import {
   runInterruptibleAnimation,
   VIEW_SWITCH_KEYFRAMES,
   VIEW_SWITCH_OPTIONS,
   VIEW_SWITCH_REDUCED_KEYFRAMES,
 } from "../../components/motion";
+import { formatByteSize } from "../../domain/format";
 import { zhCN } from "../../locales/zh-CN";
 import type { useSettings } from "./hooks/useSettings";
 import { AboutSection } from "./sections/AboutSection";
@@ -58,6 +60,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>("basic");
   const { categories, snapshot, values, loading, loadError } = settings;
+  const [subtitleAiConfirm, setSubtitleAiConfirm] = useState<{ origin: HTMLElement } | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const fadeAnimRef = useRef<Animation | null>(null);
   const contentPhase = loading && !values ? "loading" : loadError || !snapshot || !values ? "error" : "ready";
@@ -191,6 +194,8 @@ export function SettingsModal({
             feedback={settings.feedback}
             onUpdate={(k, v) => void settings.updatePreference(k, v)}
             onPickDirectory={() => void settings.pickDirectory()}
+            subtitleAi={settings.subtitleAi}
+            onDeleteSubtitleAi={(origin) => setSubtitleAiConfirm({ origin })}
           />
         );
       case "notifications":
@@ -241,7 +246,10 @@ export function SettingsModal({
     }
   };
 
+  const ai = settings.subtitleAi;
+
   return (
+    <>
     <Dialog
       open={open}
       labelledBy="mp-settings-title"
@@ -292,5 +300,22 @@ export function SettingsModal({
         </section>
       </div>
     </Dialog>
+    {/* A sibling: inside the settings dialog its cancel and Escape would reach that dialog too. */}
+    {open && subtitleAiConfirm && ai ? (
+      <ConfirmDialog
+        tier="destructive"
+        title={t.download.subtitleAiConfirmTitle}
+        body={t.download.subtitleAiConfirmBody(formatByteSize(ai.installedBytes, "file", "", { compact: true }), ai.busy)}
+        confirmLabel={t.download.subtitleAiDelete}
+        cancelLabel={t.download.subtitleAiCancel}
+        originElement={subtitleAiConfirm.origin}
+        onConfirm={() => {
+          setSubtitleAiConfirm(null);
+          void settings.deleteSubtitleAi();
+        }}
+        onClose={() => setSubtitleAiConfirm(null)}
+      />
+    ) : null}
+    </>
   );
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Toggle } from "../../../components";
+import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import type { KeyFeedback } from "../hooks/useSettings";
-import type { PreferenceKey, SettingsValues } from "../state/types";
+import type { PreferenceKey, SettingsValues, SubtitleAiStorage } from "../state/types";
 import { splitDirLabel } from "../splitDirLabel";
 import { SettingRow } from "../components/SettingRow";
 
@@ -13,6 +14,9 @@ export interface DownloadSectionProps {
   feedback: Partial<Record<PreferenceKey, KeyFeedback>>;
   onUpdate: <K extends PreferenceKey>(key: K, value: SettingsValues[K]) => void;
   onPickDirectory: () => void;
+  subtitleAi?: SubtitleAiStorage | null;
+  /** SAI-R13: opens the confirmation; `origin` gets the focus back. */
+  onDeleteSubtitleAi?: (origin: HTMLElement) => void;
 }
 
 const RATE_KEY = "transfer.global_rate_limit_kib";
@@ -25,6 +29,8 @@ export function DownloadSection({
   feedback,
   onUpdate,
   onPickDirectory,
+  subtitleAi,
+  onDeleteSubtitleAi,
 }: DownloadSectionProps) {
   const t = zhCN.settings.download;
   const directoryLabel = values["download.default_directory"].label;
@@ -148,6 +154,26 @@ export function DownloadSection({
           />
         )}
       />
+      {subtitleAi && subtitleAi.installedBytes > 0 ? (
+        <SettingRow
+          title={t.subtitleAiTitle}
+          description={t.subtitleAiDesc(formatByteSize(subtitleAi.installedBytes, "file", "", { compact: true }))}
+          control={() => {
+            const { head, tail } = splitDirLabel(subtitleAi.folder);
+            return (
+              <div className="mp-dir-control">
+                <span className="mp-dir-label" title={subtitleAi.folder}>
+                  <span className="mp-dir-head mp-text-truncate" title={head}>{head}</span>
+                  <span className="mp-dir-tail mp-text-truncate" title={tail}>{tail}</span>
+                </span>
+                <Button variant="secondary" size="sm" onClick={(event) => onDeleteSubtitleAi?.(event.currentTarget)}>
+                  {t.subtitleAiDelete}
+                </Button>
+              </div>
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }

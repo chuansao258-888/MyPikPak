@@ -13,7 +13,6 @@ const NOTHING_TO_CONFIRM = new Set([
   "features/account/AccountDialog.tsx",
   "features/files/DriveDetails.tsx",
   "features/library/components/LibraryManageDialog.tsx",
-  "features/settings/SettingsModal.tsx",
 ]);
 
 const CONFIRMING_VARIANTS = new Set(["primary"]);

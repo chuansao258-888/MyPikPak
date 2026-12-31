@@ -8,6 +8,8 @@ import {
   type WorkspacePlaybackPort,
 } from "../../ipc/playbackAdapter";
 import { sendPlaybackTimelineMark } from "../../ipc/playbackTimeline";
+import { isSessionChangedError } from "../../domain/portError";
+import { readSubtitleAiNotice } from "../../ipc/subtitleAiSeam";
 import { zhCN } from "../../locales/zh-CN";
 import { shares as shareCopy } from "../../locales/zh-CN/shares";
 import type { PlaybackOrder } from "../../domain/playback";
@@ -33,7 +35,7 @@ export interface UseWorkspaceFeedbackOptions {
   externalShareOpen?: boolean;
   onShare: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onDownload: (entries: DriveEntry[], origin: HTMLElement | null) => void;
-  publishFeedback: (message: string, icon?: IconName) => void;
+  publishFeedback: (message: string, icon?: IconName, action?: { label: string; onClick: () => void }) => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onContentChanged?: () => void;
 }
@@ -110,6 +112,33 @@ export function useWorkspaceFeedback({
       reqSessionId,
       (event: WorkspaceFeedbackEvent) => {
         if (activeSessionIdRef.current !== reqSessionId || event.expectedSessionId !== reqSessionId) {
+          return;
+        }
+        const subtitleAi = readSubtitleAiNotice(event);
+        if (subtitleAi) {
+          const t = zhCN.viewer;
+          if (subtitleAi.kind === "done") {
+            publishRef.current(t.subtitleAiDoneNotice, "check");
+            return;
+          }
+          if (subtitleAi.kind === "failed") {
+            publishRef.current(t.subtitleAiFailedNotice, "alert");
+            return;
+          }
+          publishRef.current(t.subtitleAiContinuesNotice, "info", workspacePlayback.stopSubtitleRun ? {
+            label: t.subtitleAiStop,
+            onClick: () => {
+              void workspacePlayback.stopSubtitleRun?.({ runId: subtitleAi.runId, expectedSessionId: reqSessionId })
+                .catch((err: unknown) => {
+                  if (activeSessionIdRef.current !== reqSessionId) return;
+                  if (isSessionChangedError(err)) {
+                    onSessionChangedRef.current(err as DrivePortError, reqSessionId);
+                    return;
+                  }
+                  publishRef.current(t.subtitleAiStopFailedNotice, "alert");
+                });
+            },
+          } : undefined);
           return;
         }
         if (event.kind === "player_window_opened") {

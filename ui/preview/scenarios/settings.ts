@@ -53,12 +53,25 @@ function createDefaultValues(): SettingsValues {
   };
 }
 
-export function createSyntheticSettingsPort(mode: PreviewSettingsMode = "default"): SettingsPort {
+export interface PreviewSettingsExtras {
+  /** CLI-R2: a backend without the switch. */
+  cliPreference?: "absent";
+  /** SAI-R13: installed by default; "none" = nothing installed, "absent" = a backend without the commands. */
+  saiParts?: "busy" | "none" | "absent";
+  saiDeleteFail?: boolean;
+}
+
+export function createSyntheticSettingsPort(
+  mode: PreviewSettingsMode = "default",
+  extras: PreviewSettingsExtras = {},
+): SettingsPort {
   let values = createDefaultValues();
+  if (extras.cliPreference !== "absent") values.cliEnabled = false;
+  let installedBytes = extras.saiParts === "none" ? 0 : 7.5 * 1024 ** 3;
   let cacheBytes = 12 * 1024 * 1024;
   let debugEnabled = false;
 
-  return {
+  const port: SettingsPort = {
     async get(): Promise<SettingsSnapshot> {
       return {
         categories: ["basic", "appearance", "transfer", "download", "notifications", "proxy", "about"],
@@ -158,4 +171,16 @@ export function createSyntheticSettingsPort(mode: PreviewSettingsMode = "default
     },
     async openLogsDir() {},
   };
+  if (extras.saiParts !== "absent") {
+    port.getSubtitleAiStorage = async () => ({
+      installedBytes,
+      folder: "D:\\MyPikPak\\models",
+      busy: extras.saiParts === "busy",
+    });
+    port.deleteSubtitleAiParts = async () => {
+      if (extras.saiDeleteFail) throw { code: "storage_failed", retry: "manual" };
+      installedBytes = 0;
+    };
+  }
+  return port;
 }
