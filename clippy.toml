@@ -17,6 +17,8 @@ disallowed-methods = [
     { path = "tauri::async_runtime::spawn", reason = "BE-R4: launch tasks through desktop::wiring::registry() (mypikpak_core::tasks::TaskRegistry)" },
     { path = "tokio::task::spawn_blocking", reason = "BE-R4: run blocking work through mypikpak_core::tasks::spawn_blocking" },
     { path = "tauri::async_runtime::spawn_blocking", reason = "BE-R4: run blocking work through mypikpak_core::tasks::spawn_blocking" },
+    { path = "std::process::Command::new", reason = "SAI: programs are started only by desktop::platform::engine_process::spawn::engine_command" },
+    { path = "tokio::process::Command::new", reason = "SAI: programs are started only by desktop::platform::engine_process::spawn::engine_command", allow-invalid = true },
     { path = "std::thread::sleep", reason = "BE-R2: wait through mypikpak_core::retry::{sleep_blocking, sleep_for, sleep_ms, run_retry, pump_for}" },
     { path = "std::thread::park_timeout", reason = "BE-R2: wait through mypikpak_core::retry::pump_for or a named poller under TaskRegistry" },
     { path = "tokio::time::sleep", reason = "BE-R2: wait through mypikpak_core::retry::{sleep_for, sleep_ms, run_retry}" },

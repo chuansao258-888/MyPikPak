@@ -100,6 +100,39 @@ pub const THUMB_MAX_BYTES: usize = 1024 * 1024;
 pub const TICK_THROTTLE_MS: i64 = 250;
 pub const WORK_COVER_ORIGINAL_MAX_BYTES: usize = 32 * 1024 * 1024;
 
+// AI subtitles (SAI)
+/// Length of the first, the second and every later round.
+pub const SAI_FIRST_ROUND_MS: u64 = 60_000;
+pub const SAI_SECOND_ROUND_MS: u64 = 180_000;
+pub const SAI_LATER_ROUND_MS: u64 = 600_000;
+/// SAI-R5: a seek further than this outside the finished part moves the start.
+pub const SAI_SEEK_MOVES_START_MS: u64 = 60_000;
+/// Lines of one block for the translator, and the lines before it as background.
+pub const SAI_BLOCK_LINES: usize = 12;
+pub const SAI_BACKGROUND_LINES: usize = 4;
+/// SAI-R10 b: a good line lasts at most this long or has at least this many signs
+/// per second. The second pass hears pieces of at most `SAI_SECOND_PASS_PIECE_MS`
+/// and keeps lines above this confidence.
+pub const SAI_GOOD_LINE_MAX_MS: u64 = 8_000;
+pub const SAI_GOOD_LINE_SIGNS_PER_SECOND: f32 = 1.5;
+pub const SAI_SECOND_PASS_PIECE_MS: u64 = 10_000;
+pub const SAI_SECOND_PASS_MIN_CONFIDENCE: f32 = -0.8;
+/// SAI-R10 d: a line stands `max(LINE_MIN, LINE_BASE + signs * LINE_PER_SIGN)`.
+pub const SAI_LINE_MIN_MS: u64 = 2_000;
+pub const SAI_LINE_BASE_MS: u64 = 1_500;
+pub const SAI_LINE_PER_SIGN_MS: u64 = 220;
+/// At most one reload of the shown subtitle in this time.
+pub const SAI_RELOAD_INTERVAL_MS: u64 = 2_000;
+/// SAI-R9: the engines end after this idle time; no start on battery below this.
+pub const SAI_ENGINE_IDLE_MS: u64 = 60_000;
+pub const SAI_MIN_BATTERY_PERCENT: u8 = 30;
+/// Runs that wait at once.
+pub const SAI_QUEUE_MAX: usize = 200;
+/// The lines of a run are deleted this long after their last use.
+pub const SAI_RUN_KEEP_MS: i64 = 30 * 86_400 * 1_000;
+/// A language code is one tag of the file name; VWR-B19 pairs up to 12 signs.
+pub const SAI_LANGUAGE_CODE_MAX_CHARS: usize = 12;
+
 // search
 pub const DEFAULT_FOLDER_STATS_MAX_ROWS: u64 = 2_000_000;
 pub const DEFAULT_FOLDER_STATS_TIMEOUT_MS: u64 = 3_000;

@@ -448,6 +448,29 @@ pub struct SwitchVariantResult {
     pub to_variant_id: String,
 }
 
+/// SAI: what an AI subtitle run learns of the player. The service calls it for
+/// every session and entry; an observer returns at once and keeps no lock.
+pub trait PlaybackObserver: Send + Sync {
+    fn opened(&self, key: &SessionKey, entry: &MediaEntryRef);
+    /// A reconnect or a change of quality; `key` holds the new generation.
+    fn generation_changed(&self, key: &SessionKey, entry: &MediaEntryRef);
+    /// At most once per second.
+    fn position(&self, key: &SessionKey, entry: &MediaEntryRef, position_ms: u64);
+    fn buffering(&self, key: &SessionKey, entry: &MediaEntryRef, active: bool);
+    fn closed(&self, key: &SessionKey, entry: &MediaEntryRef);
+}
+
+/// Default observer: ignores everything.
+pub struct NoopPlaybackObserver;
+
+impl PlaybackObserver for NoopPlaybackObserver {
+    fn opened(&self, _key: &SessionKey, _entry: &MediaEntryRef) {}
+    fn generation_changed(&self, _key: &SessionKey, _entry: &MediaEntryRef) {}
+    fn position(&self, _key: &SessionKey, _entry: &MediaEntryRef, _position_ms: u64) {}
+    fn buffering(&self, _key: &SessionKey, _entry: &MediaEntryRef, _active: bool) {}
+    fn closed(&self, _key: &SessionKey, _entry: &MediaEntryRef) {}
+}
+
 pub trait DefaultAppOpener: Send + Sync {
     fn open<'a>(&'a self, entry: &'a EntryId) -> PinFuture<'a, Result<(), DomainError>>;
 }

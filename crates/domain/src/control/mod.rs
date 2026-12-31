@@ -1,0 +1,26 @@
+//! What the command line (`crates/cli`) and the app say to each other over the
+//! pipe (`docs/plans/headless-cli.md`). Types only.
+//!
+//! One connection serves one command: the client sends [`ClientFrame::Hello`],
+//! the app answers with [`AppFrame::Hello`], the client sends one
+//! [`ClientFrame::Request`], and the app sends any number of
+//! [`AppFrame::Event`] and one [`AppFrame::Reply`].
+
+mod error;
+mod reply;
+mod request;
+
+pub use error::{ControlError, ControlErrorCode};
+pub use reply::{
+    AppFrame, AppHello, ControlData, ControlEvent, ControlOutcome, ControlReply, ControlRow,
+    EntryRow, TaskRow, TransferRow,
+};
+pub use request::{
+    ClientFrame, ClientHello, ControlRequest, ControlWait, ControlWrite, OnConflict,
+    TransferSelection,
+};
+
+/// Both sides must have the same number, else `version_mismatch`. It changes
+/// with every change of a type in this module. Only the two hello types keep
+/// their form for ever, because another version has to be able to read them.
+pub const PROTOCOL_VERSION: u32 = 1;

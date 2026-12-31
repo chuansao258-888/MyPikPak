@@ -97,6 +97,9 @@ fn approved(path: &str, owner: &str, name: &str, attr: &Attribute, body: &syn::B
                 "proxied",
             ],
         ),
+        ("crates/desktop/src/platform/engine_process/spawn.rs", "", "engine_command") => {
+            ("SAI entry point", &["std::process::Command::new"])
+        }
         ("crates/desktop/src/wiring/mod.rs", "", "tauri_context") => (
             "third-party tauri::generate_context! expansion logs its panic; BE-R4 desktop assembly entry",
             &["tauri::generate_context!()"],
@@ -267,6 +270,30 @@ fn approval_is_scoped_to_exact_item_lint_reason_and_calls() {
         assert!(
             !clippy_allow_violations(path, &invalid).is_empty(),
             "{invalid}"
+        );
+    }
+}
+
+#[test]
+fn sai_programs_are_started_by_one_function() {
+    let path = "crates/desktop/src/platform/engine_process/spawn.rs";
+    let valid = r#"#[allow(clippy::disallowed_methods, reason = "SAI entry point")] fn engine_command(program:&Path)->Command{std::process::Command::new(program)}"#;
+    assert!(clippy_allow_violations(path, valid).is_empty());
+    for (path, source) in [
+        (
+            "crates/desktop/src/platform/subtitle_ai/whisper.rs",
+            valid.to_owned(),
+        ),
+        (path, valid.replace("engine_command", "other_command")),
+        (
+            path,
+            valid.replace("{std", "{tokio::process::Command::new(program);std"),
+        ),
+    ] {
+        assert_eq!(
+            clippy_allow_violations(path, &source).len(),
+            1,
+            "{path}: {source}"
         );
     }
 }

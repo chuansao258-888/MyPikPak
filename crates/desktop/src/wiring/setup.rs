@@ -510,6 +510,7 @@ pub fn setup<R: Runtime>(
     // DIAG-2: pump the provider's redacted API/thumb timing rings into the log
     // while debug logging is on; nothing is written otherwise.
     super::start_diag_pump();
+    super::control::start(app.handle());
     let handle = app.handle().clone();
     let commit_loop_tasks = watcher_tasks.clone();
     watcher_tasks.spawn(

@@ -85,6 +85,22 @@ const BANNED: &[Banned] = &[
         aliased: "use tauri::async_runtime::spawn_blocking as go;\nfn main() {\n    let _ = go();\n}\n",
     },
     Banned {
+        path: "std::process::Command::new",
+        lint: "disallowed_methods",
+        reported: "std::process::Command::new",
+        qualified: "let _ = std::process::Command::new(\"x\");",
+        used: "use std::process::Command;\nfn main() {\n    let _ = Command::new(\"x\");\n}\n",
+        aliased: "use std::process::Command as Program;\nfn main() {\n    let _ = Program::new(\"x\");\n}\n",
+    },
+    Banned {
+        path: "tokio::process::Command::new",
+        lint: "disallowed_methods",
+        reported: "tokio::process::Command::new",
+        qualified: "tokio::process::Command::new(\"x\");",
+        used: "use tokio::process::Command;\nfn main() {\n    Command::new(\"x\");\n}\n",
+        aliased: "use tokio::process::Command as Program;\nfn main() {\n    Program::new(\"x\");\n}\n",
+    },
+    Banned {
         path: "std::thread::sleep",
         lint: "disallowed_methods",
         reported: "std::thread::sleep",
@@ -223,7 +239,7 @@ fn make_fixture() -> TempDir {
     write_stub(
         root,
         "tokio",
-        "pub mod task {\n    pub fn spawn() {}\n    pub fn spawn_blocking() {}\n}\npub mod time {\n    pub fn sleep(_: std::time::Duration) {}\n    pub struct Instant;\n    impl Instant {\n        pub fn now() -> Self {\n            Instant\n        }\n    }\n}\npub use task::spawn;\n",
+        "pub mod task {\n    pub fn spawn() {}\n    pub fn spawn_blocking() {}\n}\npub mod process {\n    pub struct Command;\n    impl Command {\n        pub fn new(_: &str) {}\n    }\n}\npub mod time {\n    pub fn sleep(_: std::time::Duration) {}\n    pub struct Instant;\n    impl Instant {\n        pub fn now() -> Self {\n            Instant\n        }\n    }\n}\npub use task::spawn;\n",
     );
     write_stub(
         root,

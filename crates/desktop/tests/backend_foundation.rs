@@ -14,6 +14,8 @@
 //! Regeneration (after merges, with explicit orchestrator action):
 //! `MYPIKPAK_REGEN_BEF_ALLOWLIST=1 cargo test -p mypikpak-desktop --test backend_foundation -- --ignored regenerate_allowlist --exact`.
 
+#[path = "support/control_guard.rs"]
+mod control_guard;
 #[path = "support/coverage.rs"]
 mod coverage;
 #[path = "support/db_wait_guard.rs"]
@@ -24,6 +26,8 @@ mod ignored_tests;
 mod lint_scope;
 #[path = "support/read_routes.rs"]
 mod read_routes;
+#[path = "support/subtitle_ai_guard.rs"]
+mod subtitle_ai_guard;
 #[path = "support/mod.rs"]
 mod support;
 
@@ -48,6 +52,7 @@ const CRATES: &[&str] = &[
     "scrape",
     "storage-sqlite",
     "desktop",
+    "cli",
 ];
 
 const R1: &str = "BE-R1";
@@ -649,6 +654,14 @@ fn macro_tokens_compact(mac: &syn::Macro) -> String {
         .to_string()
         .chars()
         .filter(|character| !character.is_whitespace())
+        .collect()
+}
+
+/// The names inside a macro, where nothing is parsed; texts are left out.
+fn macro_words(mac: &syn::Macro) -> Vec<String> {
+    strip_string_literals(&mac.tokens.to_string())
+        .split(|sign: char| !(sign.is_alphanumeric() || sign == '_'))
+        .map(str::to_owned)
         .collect()
 }
 

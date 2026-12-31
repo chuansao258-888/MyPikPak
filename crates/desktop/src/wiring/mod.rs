@@ -5,8 +5,10 @@ mod auth_browser;
 mod captcha_challenge;
 pub mod clip_popup;
 mod close_guard;
+mod control;
 #[cfg(any(debug_assertions, feature = "dev-fake"))]
 mod development;
+pub mod headless;
 mod identity_source;
 mod indexed_image;
 mod library;
@@ -30,6 +32,7 @@ pub mod startup;
 mod state;
 mod stream_proxy;
 mod streams;
+mod subtitle_ai;
 mod subtitle_link;
 mod thumb_assembly;
 mod thumbnail_fallback;

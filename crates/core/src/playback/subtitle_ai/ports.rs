@@ -1,0 +1,130 @@
+//! What the core of the AI subtitles needs from outside. Dropping a future ends
+//! its work: a program is killed, a download keeps its `.part` for the next try.
+
+use super::{Heard, LanguageCode, PartId, PartStatus, Piece, RunKey, StoredRun, TranslateBlock};
+use crate::playback::PinFuture;
+use mypikpak_domain::{error::DomainError, playback::EntryId};
+use std::{fmt, path::PathBuf};
+use tokio::sync::watch;
+
+/// The sound of one piece as a WAV file (16 kHz, mono) in the app data folder.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SoundFile {
+    pub piece: Piece,
+    pub path: PathBuf,
+}
+
+impl fmt::Debug for SoundFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SoundFile")
+            .field("piece", &self.piece)
+            .finish_non_exhaustive()
+    }
+}
+
+pub trait SoundSource: Send + Sync {
+    /// `audio_track`: the track the player uses, `None` for the first one.
+    fn piece<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        audio_track: Option<&'a str>,
+        piece: Piece,
+    ) -> PinFuture<'a, Result<SoundFile, DomainError>>;
+    /// Deletes every sound file and what was written from it: after a round, on
+    /// sign-out and at the start of the app.
+    fn clear(&self) -> PinFuture<'_, ()>;
+}
+
+pub trait SpeechEngine: Send + Sync {
+    /// First pass: `pieces` is empty and the whole file is heard with the voice
+    /// detector. Second pass: only `pieces`, each written down alone.
+    /// `language`: `None` lets the engine find it.
+    // reuse-ignore: port function; `Heard` is what it returns
+    fn listen<'a>(
+        &'a self,
+        sound: &'a SoundFile,
+        language: Option<&'a LanguageCode>,
+        pieces: &'a [Piece],
+    ) -> PinFuture<'a, Result<Heard, DomainError>>;
+}
+
+pub trait TranslateEngine: Send + Sync {
+    /// Sends the prompt that `translate.rs` writes for the block and gives the
+    /// answer of the model as it is; the numbers are checked there.
+    fn translate<'a>(
+        &'a self,
+        block: &'a TranslateBlock,
+    ) -> PinFuture<'a, Result<String, DomainError>>;
+    /// Ends the program and gives its video memory back: before listening when
+    /// both do not fit, after the idle time, and on sign-out.
+    fn release(&self) -> PinFuture<'_, ()>;
+}
+
+/// The programs and models on this computer.
+pub trait PartStore: Send + Sync {
+    /// The parts this computer needs. The value comes from memory and never from
+    /// the disk; it changes with every step of a search or a download.
+    fn watch(&self) -> watch::Receiver<Vec<PartStatus>>;
+    /// SAI-R3: looks for the files again, in the background of the caller.
+    fn detect(&self) -> PinFuture<'_, Result<(), DomainError>>;
+    /// SAI-R4: free and needed bytes at the place of the parts, `folder` being a
+    /// grant of the system dialog and `None` the folder in use.
+    fn space<'a>(
+        &'a self,
+        folder: Option<&'a str>,
+    ) -> PinFuture<'a, Result<PartSpace, DomainError>>;
+    /// SAI-R4: loads every missing part, one file at a time, and returns when all
+    /// are there.
+    fn download<'a>(&'a self, folder: Option<&'a str>) -> PinFuture<'a, Result<(), DomainError>>;
+    /// SAI-R3: uses the file behind a grant of the system dialog for this part.
+    fn use_picked<'a>(
+        &'a self,
+        part: PartId,
+        file: &'a str,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+    /// SAI-R13: deletes only what the app has downloaded.
+    fn delete_downloaded(&self) -> PinFuture<'_, Result<(), DomainError>>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartSpace {
+    pub free_bytes: u64,
+    pub needed_bytes: u64,
+}
+
+/// The table `subtitle_ai_runs`. Blocking, as every store port.
+pub trait RunStore: Send + Sync {
+    fn load_run(&self, key: &RunKey) -> Result<Option<StoredRun>, DomainError>;
+    fn save_run(&self, run: &StoredRun) -> Result<(), DomainError>;
+    /// Runs of this account whose upload may be under way since an earlier start
+    /// of the app.
+    fn list_open_uploads(&self, account: &str) -> Result<Vec<StoredRun>, DomainError>;
+    fn delete_runs_before(&self, updated_at_ms: i64) -> Result<(), DomainError>;
+}
+
+/// Puts the finished file beside the video. `parent` is `None` in the root.
+pub trait SubtitleUpload: Send + Sync {
+    /// Those of `names` that the folder has already, read live.
+    fn taken_names<'a>(
+        &'a self,
+        account: &'a str,
+        parent: Option<&'a EntryId>,
+        names: &'a [String],
+    ) -> PinFuture<'a, Result<Vec<String>, DomainError>>;
+    fn put<'a>(
+        &'a self,
+        account: &'a str,
+        parent: Option<&'a EntryId>,
+        name: &'a str,
+        bytes: Vec<u8>,
+        request_id: &'a str,
+    ) -> PinFuture<'a, Result<EntryId, DomainError>>;
+    /// What became of an earlier `put` with this id; waits for one that is still
+    /// under way. `None`: the queue does not know it.
+    fn outcome<'a>(
+        &'a self,
+        account: &'a str,
+        request_id: &'a str,
+    ) -> PinFuture<'a, Result<Option<EntryId>, DomainError>>;
+}

@@ -185,5 +185,14 @@ pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000;
 /// Per-message byte cap before a diagnostic log line is truncated.
 pub const DIAG_MAX_MESSAGE_BYTES: usize = 512;
 
+/// CLI: the largest frame on the pipe, the rows of one event, the items of one
+/// writing command and the rows of a list without `--limit`.
+pub const CONTROL_FRAME_MAX_BYTES: usize = 1024 * 1024;
+pub const CONTROL_EVENT_MAX_ROWS: usize = 500;
+pub const CONTROL_WRITE_MAX_ITEMS: usize = 1_000;
+pub const CONTROL_LIST_DEFAULT_ROWS: u32 = 100;
+/// CLI: how long the client tries the pipe after it has started the app.
+pub const CONTROL_CONNECT_TIMEOUT_MS: u64 = 15_000;
+
 /// Per-account in-memory external share handle cap (LC-116).
 pub const SHARED_HANDLE_CAP: usize = 16;

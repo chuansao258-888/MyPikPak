@@ -1,8 +1,10 @@
 pub mod clipboard;
 pub(crate) mod clipboard_listener;
 pub mod clock;
+pub mod control_pipe;
 pub mod credentials;
 pub mod diag;
+pub mod engine_process;
 #[cfg(windows)]
 pub(crate) mod file_dialog;
 pub mod login_item;
@@ -16,6 +18,7 @@ pub mod qr;
 pub(crate) mod scrape_staging;
 pub mod secrets;
 pub mod server_subtitle;
+pub mod subtitle_ai;
 pub mod subtitle_picker;
 pub mod thumbnail_cache;
 pub mod token;
@@ -24,6 +27,7 @@ pub(crate) mod upload_drop;
 pub(crate) mod upload_fs;
 #[doc(hidden)]
 pub use upload_fs::gcid_bytes;
+pub mod user_path;
 pub mod wallpaper;
 
 /// Runs one platform settings query/apply on the blocking pool and maps a

@@ -42,19 +42,25 @@ tauri-specta = { version = "=2.0.0-rc.29", features = ["typescript"] }
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-single-instance = "=2.5.5"
 tokio = { workspace = true, features = ["time", "net", "io-util"] }
+# SAI: the engines come as zip files. Only reading deflate, so no zopfli.
+zip = { version = "=9.4.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_Security_Credentials",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_System_IO",
+    "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
     "Win32_System_Performance",
+    "Win32_System_Pipes",
     "Win32_System_Registry",
     "Win32_System_Power",
     "Win32_System_SystemInformation",

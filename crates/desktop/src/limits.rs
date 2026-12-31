@@ -15,6 +15,15 @@ pub const CLIPBOARD_READY_TIMEOUT: Duration = Duration::from_secs(2);
 /// Upper bound on queued popup save orders waiting for the workspace to drain them.
 pub const MAX_PENDING_SAVE_ORDERS: usize = 32;
 
+// Command line (CLI)
+
+/// Connections of the command line at once; one more is told `busy`.
+pub const CONTROL_MAX_CONNECTIONS: usize = 8;
+/// CLI-R12: how long the answer to a `request_id` is kept.
+pub const CONTROL_ANSWER_KEEP: Duration = Duration::from_secs(600);
+/// CLI-R5: an app that was never shown ends after this time without work.
+pub const HEADLESS_IDLE_END: Duration = Duration::from_secs(60);
+
 // Diagnostics
 
 /// Rotation threshold of `mypikpak.log` in bytes.

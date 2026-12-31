@@ -11,7 +11,7 @@ pub struct TransferId(pub String);
 
 /// The queue has one state machine for local downloads and uploads.  The
 /// direction is deliberately a value on the task rather than a second queue.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferKind {
     Download,
@@ -181,7 +181,7 @@ pub struct UploadFolderJobRecord {
     pub completed_at: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferState {
     Queued,

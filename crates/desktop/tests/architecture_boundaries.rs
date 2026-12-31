@@ -295,6 +295,7 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-provider-pikpak",
             "mypikpak-storage-sqlite",
             "mypikpak-desktop",
+            "mypikpak-cli",
             "mypikpak-scrape",
             "mypikpak-probe"
         ])
@@ -385,6 +386,14 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "getrandom",
                 "sha1",
                 "qrcode",
+                "zip",
+            ],
+            // CLI-R1: the client opens no database, no network, no credentials.
+            "mypikpak-cli" => &[
+                "mypikpak-domain",
+                "mypikpak-core",
+                "serde_json",
+                "windows-sys",
             ],
             "mypikpak-probe" => &[
                 // CA-2: the probe shares the provider's signing/identity/auth primitives
@@ -529,6 +538,7 @@ fn violations(
                 .into_iter()
                 .any(has),
                 "provider-pikpak" => ["tauri", "rusqlite", "windows_sys"].into_iter().any(has),
+                "cli" => has("net"),
                 "core" => {
                     io() || (own == "ledger"
                         && path.first().is_some_and(|part| part == "crate")
@@ -582,6 +592,7 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
         "provider-pikpak",
         "storage-sqlite",
         "desktop",
+        "cli",
     ] {
         let dir = root().join("crates").join(layer).join("src");
         for file in rust_files(&dir) {
@@ -731,6 +742,7 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "trash.rs",
             "fn f() { std::env::var(\"MYPIKPAK_FAKE_SCENARIO\"); }",
         ),
+        ("cli", "connect/pipe.rs", "use std::net::TcpStream;"),
         ("provider-pikpak", "lib.rs", "use tauri::Manager;"),
         ("provider-pikpak", "lib.rs", "use rusqlite::Connection;"),
         (

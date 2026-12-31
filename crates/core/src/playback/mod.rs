@@ -18,6 +18,7 @@ mod seek_rate;
 mod server_subtitle;
 mod service;
 mod session;
+pub mod subtitle_ai;
 pub mod subtitle_auto;
 mod text;
 pub(crate) use text::decode_text;
@@ -36,12 +37,12 @@ pub use open::PLAYBACK_OPEN_TIMEOUT;
 pub use ports::{
     BootstrappedPlayback, DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings,
     HostActionSink, IMAGE_MAX_BYTES, MediaBytes, MediaContent, MediaDescriptor,
-    MediaSessionController, MediaStart, OpenedPlayback, PickedSubtitle, PinFuture,
-    PlayHistoryRemote, PlaybackClock, PlaybackRemote, RememberedSubtitleChoice, ResolvedOpen,
-    SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES, ServerSubtitleFetcher, SiblingSource, SiblingsPage,
-    StreamFailureLookup, SubtitleChoiceStore, SubtitlePicker, SubtitleSource, SubtitleStart,
-    SwitchVariantResult, TEXT_MAX_BYTES, THUMB_MAX_BYTES, TextBytes, TextRead,
-    UpstreamFailureClass, WORK_COVER_ORIGINAL_MAX_BYTES,
+    MediaSessionController, MediaStart, NoopPlaybackObserver, OpenedPlayback, PickedSubtitle,
+    PinFuture, PlayHistoryRemote, PlaybackClock, PlaybackObserver, PlaybackRemote,
+    RememberedSubtitleChoice, ResolvedOpen, SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES,
+    ServerSubtitleFetcher, SiblingSource, SiblingsPage, StreamFailureLookup, SubtitleChoiceStore,
+    SubtitlePicker, SubtitleSource, SubtitleStart, SwitchVariantResult, TEXT_MAX_BYTES,
+    THUMB_MAX_BYTES, TextBytes, TextRead, UpstreamFailureClass, WORK_COVER_ORIGINAL_MAX_BYTES,
 };
 pub use server_subtitle::SERVER_SUBTITLE_MATCH_LIMIT;
 pub use service::{
