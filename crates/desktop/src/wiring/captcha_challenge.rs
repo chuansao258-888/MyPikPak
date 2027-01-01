@@ -1,9 +1,28 @@
-use std::sync::{Arc, Mutex as StdMutex, atomic::AtomicBool};
+use std::sync::{
+    Arc, Mutex as StdMutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 use mypikpak_core::session::PortFuture;
 use mypikpak_provider_pikpak::auth::{ChallengeOutcome, ChallengeRequest, ChallengeSolver};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::oneshot;
+
+static NEEDS_WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// Reports whether a challenge was refused because no window existed.
+pub fn human_check_needs_window() -> bool {
+    NEEDS_WINDOW.load(Ordering::Acquire)
+}
+
+fn note_missing_window(has_window: bool) -> bool {
+    if !has_window {
+        NEEDS_WINDOW.store(true, Ordering::Release);
+        return true;
+    }
+    NEEDS_WINDOW.store(false, Ordering::Release);
+    false
+}
 
 /// CAP-01 (ruling R7): the interactive `captcha/init` challenge page, opened
 /// exactly like the AUTH-02 window — InPrivate (SES-R1), navigation to the
@@ -30,6 +49,9 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
     fn solve(&self, request: ChallengeRequest) -> PortFuture<'static, ChallengeOutcome> {
         let handle = self.handle.clone();
         Box::pin(async move {
+            if note_missing_window(!handle.webview_windows().is_empty()) {
+                return ChallengeOutcome::Cancelled;
+            }
             let Ok(redirect) = tauri::Url::parse(&request.redirect_uri) else {
                 return ChallengeOutcome::Cancelled;
             };
@@ -103,5 +125,15 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
             }
             outcome
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cli_r6_a_human_check_without_a_window_is_noted() {
+        assert!(super::note_missing_window(false));
+        assert!(super::human_check_needs_window());
+        assert!(!super::note_missing_window(true));
     }
 }

@@ -12,6 +12,7 @@ mod control;
 mod counts;
 pub(in crate::transfers) mod feeder;
 pub mod files;
+mod held;
 mod notices;
 pub(in crate::transfers) mod runs;
 pub(in crate::transfers) mod settle;
@@ -56,6 +57,8 @@ pub(in crate::transfers) struct FolderJobRuntime {
     pub speed_seen: u64,
     /// When the last flush saw a file of this job being sent.
     pub sent_at: Option<u64>,
+    /// CLI-R16: paused in memory only, by a start without a window.
+    pub held: Option<(UploadFolderJobState, Option<String>)>,
 }
 
 impl FolderJobRuntime {
@@ -85,6 +88,7 @@ impl FolderJobRuntime {
             speed_bps: 0,
             speed_seen: bytes_done,
             sent_at: None,
+            held: None,
         }
     }
 

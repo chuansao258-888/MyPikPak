@@ -18044,7 +18044,7 @@
       "kind": "rust-struct",
       "name": "Engine",
       "path": "crates/core/src/transfers/engine/core.rs",
-      "line": 330,
+      "line": 334,
       "signature": "pub(in crate::transfers) struct Engine",
       "doc": ""
     },
@@ -18052,7 +18052,7 @@
       "kind": "rust-fn",
       "name": "fence",
       "path": "crates/core/src/transfers/engine/core.rs",
-      "line": 399,
+      "line": 405,
       "signature": "pub(in crate::transfers) fn fence( &self, expected: &str, epoch: Option<u64>, ) -> Result<(u64, AccountScope), DomainError>",
       "doc": ""
     },
@@ -18060,7 +18060,7 @@
       "kind": "rust-fn",
       "name": "session_stale",
       "path": "crates/core/src/transfers/engine/core.rs",
-      "line": 410,
+      "line": 416,
       "signature": "pub(in crate::transfers) fn session_stale(&self) -> bool",
       "doc": ""
     },
@@ -18068,7 +18068,7 @@
       "kind": "rust-fn",
       "name": "teardown",
       "path": "crates/core/src/transfers/engine/core.rs",
-      "line": 417,
+      "line": 423,
       "signature": "pub(in crate::transfers) async fn teardown(&mut self)",
       "doc": ""
     },
@@ -18076,7 +18076,7 @@
       "kind": "rust-fn",
       "name": "ensure_session",
       "path": "crates/core/src/transfers/engine/core.rs",
-      "line": 469,
+      "line": 475,
       "signature": "pub(in crate::transfers) async fn ensure_session( &mut self, expected: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -18084,7 +18084,7 @@
       "kind": "rust-fn",
       "name": "register",
       "path": "crates/core/src/transfers/engine/core.rs",
-      "line": 575,
+      "line": 581,
       "signature": "pub(in crate::transfers) async fn register( &mut self, expected: &str, epoch: u64, tasks: Vec<TransferTask>, ) -> Result<TransferSnapshot, DomainError>",
       "doc": ""
     },
@@ -18868,7 +18868,7 @@
       "kind": "rust-fn",
       "name": "store",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 297,
+      "line": 298,
       "signature": "pub(in crate::transfers) fn store(&self) -> Result<Arc<dyn TransferStore>, DomainError>",
       "doc": ""
     },
@@ -18876,7 +18876,7 @@
       "kind": "rust-fn",
       "name": "remote",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 301,
+      "line": 302,
       "signature": "pub(in crate::transfers) fn remote(&self) -> Result<Arc<dyn TransferRemote>, DomainError>",
       "doc": ""
     },
@@ -18884,7 +18884,7 @@
       "kind": "rust-fn",
       "name": "send_command",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 310,
+      "line": 311,
       "signature": "pub(in crate::transfers) fn send_command(&self, command: EngineCommand)",
       "doc": "Fire-and-forget command (LUP-B10 scan progress): a closed engine"
     },
@@ -18892,7 +18892,7 @@
       "kind": "rust-fn",
       "name": "local_session",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 316,
+      "line": 317,
       "signature": "pub(in crate::transfers) fn local_session( &self, expected: &str, ) -> Result<String, DomainError>",
       "doc": "The store + non-empty-session preamble shared by the local read/control"
     },
@@ -18900,15 +18900,23 @@
       "kind": "rust-fn",
       "name": "request",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 327,
+      "line": 328,
       "signature": "pub(in crate::transfers) async fn request<T>( &self, make: impl FnOnce(oneshot::Sender<Result<T, DomainError>>) -> EngineCommand, ) -> Result<T, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "hold_restored_folders",
+      "path": "crates/core/src/transfers/service/facade.rs",
+      "line": 342,
+      "signature": "pub fn hold_restored_folders(&self, hold: bool)",
+      "doc": "CLI-R16: while held, folder uploads of an earlier run load paused."
+    },
+    {
+      "kind": "rust-fn",
       "name": "set_download_rate",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 338,
+      "line": 346,
       "signature": "pub fn set_download_rate(&self, rate_bytes_per_sec: u64)",
       "doc": ""
     },
@@ -18916,7 +18924,7 @@
       "kind": "rust-fn",
       "name": "set_max_concurrent",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 344,
+      "line": 352,
       "signature": "pub async fn set_max_concurrent(&self, max: usize) -> Result<(), DomainError>",
       "doc": "Updates the running scheduler concurrency limit. Raising admits queued"
     },
@@ -18924,7 +18932,7 @@
       "kind": "rust-fn",
       "name": "set_max_concurrent_for",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 356,
+      "line": 364,
       "signature": "pub async fn set_max_concurrent_for( &self, kind: crate::transfers::scheduler::TransferKind, max: usize, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -18932,7 +18940,7 @@
       "kind": "rust-fn",
       "name": "set_prevent_sleep",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 372,
+      "line": 380,
       "signature": "pub fn set_prevent_sleep(&self, enabled: bool)",
       "doc": ""
     },
@@ -18940,7 +18948,7 @@
       "kind": "rust-fn",
       "name": "queue_counts",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 376,
+      "line": 384,
       "signature": "pub fn queue_counts(&self) -> (usize, usize)",
       "doc": ""
     },
@@ -18948,7 +18956,7 @@
       "kind": "rust-fn",
       "name": "busy",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 383,
+      "line": 391,
       "signature": "pub fn busy(&self) -> bool",
       "doc": ""
     },
@@ -18956,7 +18964,7 @@
       "kind": "rust-fn",
       "name": "local_transfer_count",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 388,
+      "line": 396,
       "signature": "pub fn local_transfer_count(&self) -> usize",
       "doc": "LC-70: unfinished single transfers plus unfinished folder jobs."
     },
@@ -18964,7 +18972,7 @@
       "kind": "rust-fn",
       "name": "observe_power",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 392,
+      "line": 400,
       "signature": "pub fn observe_power(&self) -> watch::Receiver<bool>",
       "doc": ""
     },
@@ -18972,7 +18980,7 @@
       "kind": "rust-fn",
       "name": "observe_terminal",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 396,
+      "line": 404,
       "signature": "pub async fn observe_terminal( &self, ) -> Result< ( Vec<mypikpak_domain::settings::TerminalEvent>, mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>, ), DomainError, >",
       "doc": ""
     },
@@ -18980,7 +18988,7 @@
       "kind": "rust-fn",
       "name": "snapshot",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 409,
+      "line": 417,
       "signature": "pub async fn snapshot(&self, expected: &str) -> Result<TransferSnapshot, DomainError>",
       "doc": ""
     },
@@ -18988,7 +18996,7 @@
       "kind": "rust-fn",
       "name": "subscribe",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 419,
+      "line": 427,
       "signature": "pub async fn subscribe( &self, expected: &str, ) -> Result<mpsc::Receiver<TransferEvent>, DomainError>",
       "doc": ""
     },
@@ -18996,7 +19004,7 @@
       "kind": "rust-fn",
       "name": "control",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 432,
+      "line": 440,
       "signature": "pub async fn control( &self, expected: &str, action: ControlAction, ids: Vec<TransferId>, ) -> Result<ControlOutcome, DomainError>",
       "doc": ""
     },
@@ -19004,7 +19012,7 @@
       "kind": "rust-fn",
       "name": "remove",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 462,
+      "line": 470,
       "signature": "pub async fn remove( &self, expected: &str, ids: Vec<TransferId>, delete_local_files: bool, ) -> Result<RemoveOutcome, DomainError>",
       "doc": ""
     },
@@ -19012,7 +19020,7 @@
       "kind": "rust-fn",
       "name": "reveal",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 482,
+      "line": 490,
       "signature": "pub async fn reveal( &self, expected: &str, id: &TransferId, ) -> Result<RevealResult, DomainError>",
       "doc": ""
     },
@@ -19812,7 +19820,7 @@
       "kind": "rust-fn",
       "name": "handle_control_folders",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 54,
+      "line": 55,
       "signature": "pub(in crate::transfers) async fn handle_control_folders( &mut self, action: FolderControlAction, job_ids: Vec<String>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19820,7 +19828,7 @@
       "kind": "rust-fn",
       "name": "set_job_state",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 203,
+      "line": 208,
       "signature": "pub(in crate::transfers) async fn set_job_state( &mut self, job_id: &str, state: UploadFolderJobState, reason: Option<String>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19828,7 +19836,7 @@
       "kind": "rust-fn",
       "name": "park_job_tasks",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 245,
+      "line": 251,
       "signature": "pub(super) fn park_job_tasks(&mut self, job_id: &str)",
       "doc": ""
     },
@@ -19836,7 +19844,7 @@
       "kind": "rust-fn",
       "name": "handle_pace_change",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 264,
+      "line": 270,
       "signature": "pub(in crate::transfers) async fn handle_pace_change(&mut self)",
       "doc": ""
     },
@@ -19844,7 +19852,7 @@
       "kind": "rust-fn",
       "name": "persist_unsettled_job_files",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 293,
+      "line": 299,
       "signature": "async fn persist_unsettled_job_files(&mut self, job_id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19852,7 +19860,7 @@
       "kind": "rust-fn",
       "name": "resume_job_tasks",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 325,
+      "line": 331,
       "signature": "async fn resume_job_tasks(&mut self, job_id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19860,7 +19868,7 @@
       "kind": "rust-fn",
       "name": "cancel_job",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 361,
+      "line": 367,
       "signature": "pub(super) async fn cancel_job(&mut self, job_id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19868,7 +19876,7 @@
       "kind": "rust-fn",
       "name": "remove_cancelled_job",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 424,
+      "line": 430,
       "signature": "pub(super) async fn remove_cancelled_job(&mut self, job_id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19876,7 +19884,7 @@
       "kind": "rust-fn",
       "name": "resume_folder_job",
       "path": "crates/core/src/transfers/upload/folder_jobs/control.rs",
-      "line": 446,
+      "line": 452,
       "signature": "pub(super) async fn resume_folder_job(&mut self, job_id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19972,7 +19980,7 @@
       "kind": "rust-fn",
       "name": "register_folder_jobs",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 248,
+      "line": 251,
       "signature": "pub(in crate::transfers) async fn register_folder_jobs( &mut self, expected: &str, epoch: u64, jobs: Vec<(UploadFolderJobRecord, Option<String>)>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19980,7 +19988,7 @@
       "kind": "rust-fn",
       "name": "open_job_tasks",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 292,
+      "line": 295,
       "signature": "pub(in crate::transfers) fn open_job_tasks(&self) -> usize",
       "doc": ""
     },
@@ -19988,7 +19996,7 @@
       "kind": "rust-fn",
       "name": "job_feed_state",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 301,
+      "line": 304,
       "signature": "pub(in crate::transfers) fn job_feed_state( &self, job_id: &str, ) -> Option<(bool, UploadFolderJobRecord)>",
       "doc": "The feedable flag and a snapshot of the job record, read without"
     },
@@ -19996,7 +20004,7 @@
       "kind": "rust-fn",
       "name": "next_folder_job",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 312,
+      "line": 315,
       "signature": "pub(super) fn next_folder_job( &self, eligible: impl Fn(&FolderJobRuntime) -> bool, ) -> Option<UploadFolderJobRecord>",
       "doc": "The first job in the order of the drops, LC-75. LUP-B29: a job whose list has"
     },
@@ -20004,7 +20012,7 @@
       "kind": "rust-fn",
       "name": "maybe_feed",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 336,
+      "line": 339,
       "signature": "pub(in crate::transfers) async fn maybe_feed(&mut self)",
       "doc": ""
     },
@@ -20012,7 +20020,7 @@
       "kind": "rust-fn",
       "name": "job_list_failed",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 392,
+      "line": 395,
       "signature": "pub(super) async fn job_list_failed(&mut self, job_id: &str, error: DomainError)",
       "doc": "LUP-B24/B29: a cut network or a refused list is no reason to stop, the"
     },
@@ -20020,7 +20028,7 @@
       "kind": "rust-fn",
       "name": "job_list_read",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 416,
+      "line": 419,
       "signature": "pub(super) fn job_list_read(&mut self, job_id: &str)",
       "doc": ""
     },
@@ -20028,7 +20036,7 @@
       "kind": "rust-fn",
       "name": "handle_portion_ready",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 425,
+      "line": 428,
       "signature": "pub(in crate::transfers) async fn handle_portion_ready( &mut self, job_id: String, portion: PreparedPortion, )",
       "doc": ""
     },
@@ -20036,7 +20044,7 @@
       "kind": "rust-struct",
       "name": "DirectoryListing",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 528,
+      "line": 531,
       "signature": "pub(in crate::transfers) struct DirectoryListing",
       "doc": ""
     },
@@ -20044,7 +20052,7 @@
       "kind": "rust-fn",
       "name": "is_job_task",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 656,
+      "line": 659,
       "signature": "pub(in crate::transfers) fn is_job_task(record: &UploadTaskRecord) -> bool",
       "doc": "The marker the worker reads to skip the per-file target-label read."
     },
@@ -20169,10 +20177,26 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "hold_restored_jobs",
+      "path": "crates/core/src/transfers/upload/folder_jobs/held.rs",
+      "line": 10,
+      "signature": "pub(super) fn hold_restored_jobs(&mut self)",
+      "doc": "The jobs that would go on by themselves wait, in memory only: their rows"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_hold_restored",
+      "path": "crates/core/src/transfers/upload/folder_jobs/held.rs",
+      "line": 21,
+      "signature": "pub(in crate::transfers) async fn set_hold_restored(&mut self, hold: bool)",
+      "doc": ""
+    },
+    {
       "kind": "rust-enum",
       "name": "FolderScanKey",
       "path": "crates/core/src/transfers/upload/folder_jobs/mod.rs",
-      "line": 26,
+      "line": 27,
       "signature": "pub(in crate::transfers) enum FolderScanKey",
       "doc": "Who a background count belongs to: a grant while the confirm dialog is"
     },
@@ -20180,7 +20204,7 @@
       "kind": "rust-struct",
       "name": "FolderJobRuntime",
       "path": "crates/core/src/transfers/upload/folder_jobs/mod.rs",
-      "line": 34,
+      "line": 35,
       "signature": "pub(in crate::transfers) struct FolderJobRuntime",
       "doc": "Engine-side state of one job. The durable truth is the job row plus the"
     },
@@ -20188,7 +20212,7 @@
       "kind": "rust-fn",
       "name": "add_unsent",
       "path": "crates/core/src/transfers/upload/folder_jobs/mod.rs",
-      "line": 63,
+      "line": 66,
       "signature": "pub fn add_unsent(&mut self, bytes: u64)",
       "doc": "Bytes that count as done although this app did not send them now."
     },
@@ -20196,7 +20220,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/transfers/upload/folder_jobs/mod.rs",
-      "line": 68,
+      "line": 71,
       "signature": "pub(in crate::transfers) fn new( record: UploadFolderJobRecord, files_failed: u64, now: u64, ) -> Self",
       "doc": ""
     },
@@ -20204,7 +20228,7 @@
       "kind": "rust-fn",
       "name": "waits_for_tomorrow",
       "path": "crates/core/src/transfers/upload/folder_jobs/mod.rs",
-      "line": 93,
+      "line": 97,
       "signature": "pub(in crate::transfers) fn waits_for_tomorrow(&self) -> bool",
       "doc": "LUP-B25: stopped by the daily number. It goes on by itself, so nobody"
     },
@@ -27017,10 +27041,18 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "human_check_needs_window",
+      "path": "crates/desktop/src/wiring/captcha_challenge.rs",
+      "line": 14,
+      "signature": "pub fn human_check_needs_window() -> bool",
+      "doc": "Reports whether a challenge was refused because no window existed."
+    },
+    {
       "kind": "rust-struct",
       "name": "TauriChallengeSolver",
       "path": "crates/desktop/src/wiring/captcha_challenge.rs",
-      "line": 13,
+      "line": 32,
       "signature": "pub struct TauriChallengeSolver<R: Runtime>",
       "doc": "CAP-01 (ruling R7): the interactive `captcha/init` challenge page, opened"
     },
@@ -27028,7 +27060,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/captcha_challenge.rs",
-      "line": 18,
+      "line": 37,
       "signature": "pub fn new(handle: AppHandle<R>) -> Self",
       "doc": ""
     },
@@ -27036,7 +27068,7 @@
       "kind": "rust-fn",
       "name": "solve",
       "path": "crates/desktop/src/wiring/captcha_challenge.rs",
-      "line": 30,
+      "line": 49,
       "signature": "fn solve(&self, request: ChallengeRequest) -> PortFuture<'static, ChallengeOutcome>",
       "doc": ""
     },
@@ -27641,12 +27673,244 @@
       "doc": ""
     },
     {
+      "kind": "rust-struct",
+      "name": "IdleEnd",
+      "path": "crates/desktop/src/wiring/headless/idle.rs",
+      "line": 9,
+      "signature": "pub struct IdleEnd",
+      "doc": "Tracks idle time and the work sources that keep a hidden app alive."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/wiring/headless/idle.rs",
+      "line": 17,
+      "signature": "pub fn new(now: Duration, shown: bool) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "register_gauge",
+      "path": "crates/desktop/src/wiring/headless/idle.rs",
+      "line": 26,
+      "signature": "pub fn register_gauge(&mut self, gauge: Arc<dyn BusyGauge>)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "shown",
+      "path": "crates/desktop/src/wiring/headless/idle.rs",
+      "line": 30,
+      "signature": "pub fn shown(&mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_shown",
+      "path": "crates/desktop/src/wiring/headless/idle.rs",
+      "line": 35,
+      "signature": "pub fn is_shown(&self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "second_launch",
+      "path": "crates/desktop/src/wiring/headless/idle.rs",
+      "line": 39,
+      "signature": "pub fn second_launch(&mut self, now: Duration)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "poll",
+      "path": "crates/desktop/src/wiring/headless/idle.rs",
+      "line": 44,
+      "signature": "pub fn poll(&mut self, now: Duration) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "finish",
+      "path": "crates/desktop/src/wiring/headless/idle.rs",
+      "line": 58,
+      "signature": "pub fn finish(&mut self, now: Duration) -> bool",
+      "doc": "Recheck after acceptance has stopped and before releasing the lock."
+    },
+    {
       "kind": "rust-trait",
       "name": "BusyGauge",
-      "path": "crates/desktop/src/wiring/headless.rs",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
       "line": 8,
       "signature": "pub trait BusyGauge: Send + Sync",
       "doc": "CLI-R5: one source of work that keeps an app without a window alive, such as"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "work_under_way",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 13,
+      "signature": "fn work_under_way(&self) -> usize",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "WindowGate",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 31,
+      "signature": "pub struct WindowGate",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "begin",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 55,
+      "signature": "fn begin(&mut self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "update_worker",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 63,
+      "signature": "fn update_worker(&mut self, session: Option<&str>, account: Option<&str>) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "finish",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 69,
+      "signature": "fn finish(&mut self, success: bool)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_open",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 80,
+      "signature": "pub fn is_open(&self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "was_shown",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 84,
+      "signature": "pub fn was_shown(&self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "worker_session_changed",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 88,
+      "signature": "pub fn worker_session_changed<R: Runtime>( &self, app: &tauri::AppHandle<R>, session: Option<&str>, account: Option<&str>, )",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "session_changed",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 103,
+      "signature": "pub fn session_changed(&self, session: Option<&str>) -> bool",
+      "doc": "Keeps the session for a later opening. `true`: the windows are open, so"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "prewarm",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 109,
+      "signature": "pub fn prewarm<R: Runtime>(&self, app: &tauri::AppHandle<R>, label: &str)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "start_index",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 128,
+      "signature": "pub async fn start_index<R: Runtime>(app: &tauri::AppHandle<R>, id: String)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "apply_selection",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 137,
+      "signature": "pub fn apply_selection<R: Runtime>( app: &tauri::AppHandle<R>, label: &'static str, outcome: SelectOutcome, )",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "open_windows",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 164,
+      "signature": "pub fn open_windows<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), tauri::Error>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "wait_for_windows",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 217,
+      "signature": "pub async fn wait_for_windows<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), tauri::Error>",
+      "doc": "Waits for a concurrent opening before handling a second launch."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "IdleRuntime",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 235,
+      "signature": "pub struct IdleRuntime",
+      "doc": "Lifecycle state and the control listener's acceptance switch."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "register_gauge",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 243,
+      "signature": "pub fn register_gauge(&self, gauge: Arc<dyn BusyGauge>)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_acceptance_callback",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 248,
+      "signature": "pub fn set_acceptance_callback(&self, callback: AcceptanceCallback)",
+      "doc": "The control lane installs a synchronous switch before accepting clients."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "second_launch",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 252,
+      "signature": "pub fn second_launch(&self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "exiting",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 256,
+      "signature": "pub fn exiting(&self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "install",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 262,
+      "signature": "pub fn install<R: Runtime>(app: &tauri::AppHandle<R>, shown: bool)",
+      "doc": "Installs the lifecycle before control starts, so it can register its gauge."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "start",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 273,
+      "signature": "pub fn start<R: Runtime>(app: &tauri::AppHandle<R>, shown: bool)",
+      "doc": "Registers transfers and starts the hidden lifecycle."
     },
     {
       "kind": "rust-fn",
@@ -28476,7 +28740,7 @@
       "kind": "rust-fn",
       "name": "accept_event",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 67,
+      "line": 68,
       "signature": "pub fn accept_event(event: &TerminalEvent) -> bool",
       "doc": ""
     },
@@ -28484,7 +28748,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 70,
+      "line": 71,
       "signature": "pub fn new(port: Arc<dyn NotificationPort>) -> Self",
       "doc": ""
     },
@@ -28492,15 +28756,31 @@
       "kind": "rust-fn",
       "name": "set_enabled",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 80,
+      "line": 82,
       "signature": "pub fn set_enabled(&self, completed: bool, failed: bool)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_hidden",
+      "path": "crates/desktop/src/wiring/notifications.rs",
+      "line": 86,
+      "signature": "pub fn set_hidden(&self, hidden: bool)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "suppress_delivery",
+      "path": "crates/desktop/src/wiring/notifications.rs",
+      "line": 90,
+      "signature": "fn suppress_delivery(&self) -> bool",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "set_focused",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 84,
+      "line": 94,
       "signature": "pub fn set_focused(&self, focused: bool)",
       "doc": ""
     },
@@ -28508,7 +28788,7 @@
       "kind": "rust-fn",
       "name": "seen_len",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 88,
+      "line": 98,
       "signature": "pub fn seen_len(&self) -> usize",
       "doc": ""
     },
@@ -28516,7 +28796,7 @@
       "kind": "rust-fn",
       "name": "record_baseline",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 92,
+      "line": 102,
       "signature": "pub fn record_baseline(&self, baseline: &[TerminalEvent])",
       "doc": ""
     },
@@ -28524,7 +28804,7 @@
       "kind": "rust-fn",
       "name": "collect",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 100,
+      "line": 110,
       "signature": "pub fn collect(&self, event: TerminalEvent) -> bool",
       "doc": "Accepts one new terminal event and merges it into the pending summary."
     },
@@ -28532,7 +28812,7 @@
       "kind": "rust-fn",
       "name": "flush",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 120,
+      "line": 130,
       "signature": "pub async fn flush(&self, topics: &[NotificationTopic])",
       "doc": "Drops or delivers the pending summaries for the given topics."
     },
@@ -28540,7 +28820,7 @@
       "kind": "rust-fn",
       "name": "announce",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 153,
+      "line": 163,
       "signature": "pub async fn announce(&self, topic: NotificationTopic, done: u32, failed: u32)",
       "doc": "LC-124 R7: announces a finished save (share or cloud add) using the"
     },
@@ -28548,7 +28828,7 @@
       "kind": "rust-fn",
       "name": "has_pending",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 183,
+      "line": 193,
       "signature": "fn has_pending(&self, topics: &[NotificationTopic]) -> bool",
       "doc": ""
     },
@@ -28556,7 +28836,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 188,
+      "line": 198,
       "signature": "pub async fn run( self: Arc<Self>, mut rx: mpsc::UnboundedReceiver<TerminalEvent>, topics: &'static [NotificationTopic], busy: impl Fn() -> bool + Send, )",
       "doc": ""
     },
@@ -28564,7 +28844,7 @@
       "kind": "rust-fn",
       "name": "start_observers",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 216,
+      "line": 226,
       "signature": "pub fn start_observers( self: &Arc<Self>, tasks: &mypikpak_core::tasks::TaskRegistry, transfer: Arc<TransferService>, cloud: Arc<CloudService>, library: Option<Arc<LibraryService>>, )",
       "doc": ""
     },
@@ -28572,7 +28852,7 @@
       "kind": "rust-fn",
       "name": "focus_workspace",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 263,
+      "line": 273,
       "signature": "pub fn focus_workspace<R: tauri::Runtime>(app: &tauri::AppHandle<R>)",
       "doc": "Notification click handler: focuses the workspace window only."
     },
@@ -29613,14 +29893,14 @@
       "name": "setup",
       "path": "crates/desktop/src/wiring/setup.rs",
       "line": 350,
-      "signature": "pub fn setup<R: Runtime>( app: &mut tauri::App<R>, boot_proxy: ProxyConfig, ) -> Result<(), Box<dyn std::error::Error>>",
+      "signature": "pub fn setup<R: Runtime>( app: &mut tauri::App<R>, boot_proxy: ProxyConfig, mode: crate::bootstrap::LaunchMode, ) -> Result<(), Box<dyn std::error::Error>>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "shutdown_state",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 658,
+      "line": 621,
       "signature": "pub(crate) async fn shutdown_state(state: &AppState)",
       "doc": "Shuts down every task registered on the shared host registry (desktop and"
     },
@@ -29628,7 +29908,7 @@
       "kind": "rust-fn",
       "name": "shutdown_on_exit",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 665,
+      "line": 628,
       "signature": "pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>)",
       "doc": "Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every"
     },
@@ -29636,7 +29916,7 @@
       "kind": "rust-fn",
       "name": "prune_wallpapers",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 673,
+      "line": 636,
       "signature": "pub async fn prune_wallpapers( settings: &mypikpak_core::settings::SettingsService, wallpaper: &Arc<crate::platform::wallpaper::WindowsWallpaperStore>, )",
       "doc": ""
     },
@@ -29644,7 +29924,7 @@
       "kind": "rust-fn",
       "name": "open_transfer_store",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 684,
+      "line": 647,
       "signature": "pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores>",
       "doc": ""
     },
@@ -30186,9 +30466,25 @@
     },
     {
       "kind": "rust-fn",
-      "name": "select",
+      "name": "hold",
       "path": "crates/desktop/src/wiring/startup.rs",
       "line": 67,
+      "signature": "pub fn hold(&mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "release",
+      "path": "crates/desktop/src/wiring/startup.rs",
+      "line": 71,
+      "signature": "pub fn release(&mut self) -> Option<(&'static str, SelectOutcome)>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "select",
+      "path": "crates/desktop/src/wiring/startup.rs",
+      "line": 81,
       "signature": "pub fn select(&mut self, label: &'static str) -> SelectOutcome",
       "doc": "Records the commit's latest selected main label."
     },
@@ -30196,7 +30492,7 @@
       "kind": "rust-fn",
       "name": "main_painted",
       "path": "crates/desktop/src/wiring/startup.rs",
-      "line": 84,
+      "line": 100,
       "signature": "pub fn main_painted(&mut self, label: &'static str) -> Option<&'static str>",
       "doc": "The page of `label` painted its first frame. Returns the label to"
     },
@@ -30204,7 +30500,7 @@
       "kind": "rust-fn",
       "name": "fallback_due",
       "path": "crates/desktop/src/wiring/startup.rs",
-      "line": 97,
+      "line": 116,
       "signature": "pub fn fallback_due(&mut self, selection: u64) -> Option<&'static str>",
       "doc": "The fallback for `selection` fired. Returns the label to present only"
     },
@@ -30212,7 +30508,7 @@
       "kind": "rust-fn",
       "name": "is_presented",
       "path": "crates/desktop/src/wiring/startup.rs",
-      "line": 112,
+      "line": 131,
       "signature": "pub fn is_presented(&self) -> bool",
       "doc": ""
     },
@@ -30220,7 +30516,7 @@
       "kind": "rust-fn",
       "name": "present_main_window",
       "path": "crates/desktop/src/wiring/startup.rs",
-      "line": 119,
+      "line": 138,
       "signature": "pub fn present_main_window<R: Runtime>(app: &AppHandle<R>, label: &str)",
       "doc": "DESK-R4: present one main window in the other's place (the handover body"
     },

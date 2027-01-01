@@ -430,32 +430,71 @@ pub fn on_second_instance<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     args: impl IntoIterator<Item = String>,
 ) {
-    let queued = app
-        .try_state::<wiring::AppState>()
-        .map(|state| state.queue_external_magnets(args))
-        .unwrap_or(0);
-    if queued == 0 {
-        windows::workspace::activate(app);
+    if let Some(idle) = app.try_state::<wiring::headless::IdleRuntime>() {
+        idle.second_launch();
+    }
+    let args: Vec<String> = args.into_iter().collect();
+    if !second_launch_opens(&args) {
         return;
     }
     let handle = app.clone();
     wiring::registry().spawn(
-        "clip_popup.external_magnet",
+        "setup.second_instance",
         wiring::TaskScope::Global,
         async move {
+            if handle.try_state::<wiring::headless::WindowGate>().is_none() {
+                return;
+            }
+            if wiring::headless::wait_for_windows(&handle).await.is_err() {
+                return;
+            }
             let Some(state) = handle.try_state::<wiring::AppState>() else {
-                windows::workspace::activate(&handle);
                 return;
             };
-            if state.open_external_magnets().await {
+            let queued = state.queue_external_magnets(args);
+            if queued == 0 || state.open_external_magnets().await {
                 windows::workspace::activate(&handle);
-                let _ = handle.emit_to("workspace", "external_magnet_received", ());
+                if queued != 0 {
+                    let _ = handle.emit_to("workspace", "external_magnet_received", ());
+                }
             }
         },
     );
 }
 
+fn second_launch_opens(args: &[String]) -> bool {
+    args.iter().any(|arg| arg.starts_with("magnet:"))
+        || bootstrap::LaunchMode::from_args(args.iter().cloned())
+            != bootstrap::LaunchMode::Background
+}
+
+#[cfg(test)]
+mod cli_r4_tests {
+    #[test]
+    fn cli_r4_an_end_with_a_code_is_never_refused() {
+        assert!(!super::refuse_exit(Some(0), false));
+        assert!(!super::refuse_exit(Some(1), false));
+        assert!(super::refuse_exit(None, false));
+        assert!(!super::refuse_exit(None, true));
+    }
+
+    #[test]
+    fn cli_r4_a_second_launch_in_background_opens_nothing() {
+        assert!(!super::second_launch_opens(&["--background".into()]));
+        assert!(super::second_launch_opens(&[]));
+        assert!(super::second_launch_opens(&[
+            "--background".into(),
+            "magnet:?xt=test".into()
+        ]));
+    }
+}
+
+fn refuse_exit(code: Option<i32>, shown: bool) -> bool {
+    code.is_none() && !shown
+}
+
 pub fn run() {
+    let mode = bootstrap::LaunchMode::from_args(std::env::args());
     wiring::mark_startup_origin();
     let boot_preferences =
         wiring::read_boot_preferences(wiring::bootstrap_database_path().as_deref());
@@ -519,7 +558,10 @@ pub fn run() {
                     wiring::NotificationBridge::focus_workspace(&handle);
                 });
             }
-            wiring::setup(app, boot_proxy.clone())
+            wiring::headless::install(app.handle(), mode != bootstrap::LaunchMode::Background);
+            wiring::setup(app, boot_proxy.clone(), mode)?;
+            wiring::headless::start(app.handle(), mode != bootstrap::LaunchMode::Background);
+            Ok(())
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -598,10 +640,16 @@ pub fn run() {
         })
         .build(wiring::tauri_context());
     let app = built.unwrap_or_else(|_| std::process::exit(1));
-    app.run(|app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
-            wiring::shutdown_on_exit(app_handle);
+    app.run(|app_handle, event| match event {
+        tauri::RunEvent::Exit => wiring::shutdown_on_exit(app_handle),
+        tauri::RunEvent::ExitRequested { api, code, .. }
+            if app_handle
+                .try_state::<wiring::headless::WindowGate>()
+                .is_some_and(|gate| refuse_exit(code, gate.was_shown())) =>
+        {
+            api.prevent_exit();
         }
+        _ => {}
     });
 }
 

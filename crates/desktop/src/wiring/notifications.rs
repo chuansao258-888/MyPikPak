@@ -61,6 +61,7 @@ pub struct NotificationBridge {
     seen: Mutex<SeenRing>,
     pending: Mutex<HashMap<NotificationTopic, NotificationSummary>>,
     focused: AtomicBool,
+    hidden: AtomicBool,
 }
 
 impl NotificationBridge {
@@ -74,11 +75,20 @@ impl NotificationBridge {
             seen: Mutex::new(SeenRing::default()),
             pending: Mutex::new(HashMap::new()),
             focused: AtomicBool::new(false),
+            hidden: AtomicBool::new(false),
         }
     }
 
     pub fn set_enabled(&self, completed: bool, failed: bool) {
         *lock(&self.switches) = (completed, failed);
+    }
+
+    pub fn set_hidden(&self, hidden: bool) {
+        self.hidden.store(hidden, Ordering::SeqCst);
+    }
+
+    fn suppress_delivery(&self) -> bool {
+        self.focused.load(Ordering::SeqCst) || self.hidden.load(Ordering::SeqCst)
     }
 
     pub fn set_focused(&self, focused: bool) {
@@ -105,7 +115,7 @@ impl NotificationBridge {
         if !lock(&self.seen).insert((event.task_id, event.revision)) {
             return false;
         }
-        if self.focused.load(Ordering::SeqCst) {
+        if self.suppress_delivery() {
             return false;
         }
         let mut pending = lock(&self.pending);
@@ -125,7 +135,7 @@ impl NotificationBridge {
                 .filter_map(|topic| pending.remove(topic))
                 .collect()
         };
-        if summaries.is_empty() || self.focused.load(Ordering::SeqCst) {
+        if summaries.is_empty() || self.suppress_delivery() {
             return;
         }
         let (completed_on, failed_on) = *lock(&self.switches);
@@ -140,7 +150,7 @@ impl NotificationBridge {
             Ok(NotificationPermission::Denied) | Err(_) => return,
             Ok(NotificationPermission::Granted | NotificationPermission::Unknown) => {}
         }
-        if self.focused.load(Ordering::SeqCst) {
+        if self.suppress_delivery() {
             return;
         }
         for summary in summaries {
@@ -157,7 +167,7 @@ impl NotificationBridge {
         ) {
             return;
         }
-        if self.focused.load(Ordering::SeqCst) {
+        if self.suppress_delivery() {
             return;
         }
         let summary = NotificationSummary {
@@ -174,7 +184,7 @@ impl NotificationBridge {
             Ok(NotificationPermission::Denied) | Err(_) => return,
             Ok(NotificationPermission::Granted | NotificationPermission::Unknown) => {}
         }
-        if self.focused.load(Ordering::SeqCst) {
+        if self.suppress_delivery() {
             return;
         }
         let _ = self.port.deliver(summary).await;
@@ -267,5 +277,29 @@ impl NotificationBridge {
             let _ = window.show();
             let _ = window.set_focus();
         }
+    }
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+    use mypikpak_provider_fake::settings::FakeNotificationPort;
+
+    #[tokio::test]
+    async fn cli_r4_a_hidden_app_sends_no_system_notification() {
+        let port = Arc::new(FakeNotificationPort::default());
+        let bridge = NotificationBridge::new(port.clone());
+        bridge.set_hidden(true);
+        assert!(!bridge.collect(TerminalEvent {
+            task_id: "task".into(),
+            revision: 1,
+            source: TerminalSource::Upload,
+            kind: NotificationKind::TaskCompleted,
+            files_done: 1,
+            files_failed: 0,
+        }));
+        bridge.flush(TRANSFER_TOPICS).await;
+        bridge.announce(NotificationTopic::ShareSave, 1, 0).await;
+        assert!(port.delivered().is_empty());
     }
 }

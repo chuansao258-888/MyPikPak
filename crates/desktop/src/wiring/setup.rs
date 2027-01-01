@@ -350,6 +350,7 @@ pub fn production_state<R: Runtime>(
 pub fn setup<R: Runtime>(
     app: &mut tauri::App<R>,
     boot_proxy: ProxyConfig,
+    mode: crate::bootstrap::LaunchMode,
 ) -> Result<(), Box<dyn std::error::Error>> {
     super::mark_startup_origin();
     let data_dir = data_dir(app)?;
@@ -401,6 +402,12 @@ pub fn setup<R: Runtime>(
     let ports = super::pikpak_real::release_ports(app.handle(), &data_dir, boot_proxy.clone());
     #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
     let state = production_state(instance, &data_dir, app.handle(), ports)?;
+    let hidden = mode == crate::bootstrap::LaunchMode::Background;
+    if hidden {
+        state.transfer.hold_restored_folders(true);
+        state.notifications.set_hidden(true);
+        mypikpak_core::sync::lock(&state.startup).hold();
+    }
     super::log_startup_stage("state_assembled");
     state
         .session
@@ -496,15 +503,10 @@ pub fn setup<R: Runtime>(
         });
     let watcher_tasks = state.tasks.clone();
     app.manage(state);
-    // Config windows are `create: false`: build them once AppState is managed
-    // (no command races setup) and before the commit listener below runs, so a
-    // fast session restore can still switch login -> workspace.
-    for config in app.config().app.windows.clone() {
-        tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+    app.manage(super::headless::WindowGate::default());
+    if !hidden {
+        super::headless::open_windows(app.handle())?;
     }
-    // CLD-POP-1 (R-CLD1b): register the native clipboard listener once; it
-    // reads nothing until the switch is on and a session is committed.
-    super::clip_popup::install(app.handle());
     #[cfg(debug_assertions)]
     diag::playback_timeline_attach(app.handle());
     // DIAG-2: pump the provider's redacted API/thumb timing rings into the log
@@ -512,13 +514,10 @@ pub fn setup<R: Runtime>(
     super::start_diag_pump();
     super::control::start(app.handle());
     let handle = app.handle().clone();
-    let commit_loop_tasks = watcher_tasks.clone();
     watcher_tasks.spawn(
         "setup.commit_watcher",
         mypikpak_core::tasks::TaskScope::Global,
         async move {
-            let watcher_tasks = commit_loop_tasks;
-            let mut prewarm_scheduled = false;
             let mut active_session: Option<String> = None;
             let mut active_account: Option<String> = None;
             let mut search_signed_in: Option<String> = None;
@@ -554,6 +553,12 @@ pub fn setup<R: Runtime>(
                     active_session = active.map(str::to_owned);
                     active_account = account.map(str::to_owned);
                     search_signed_in = None;
+                    handle
+                        .state::<super::headless::WindowGate>()
+                        .session_changed(None);
+                    handle
+                        .state::<super::headless::WindowGate>()
+                        .worker_session_changed(&handle, None, None);
                     app_state.cancel_stale_preview(active);
                     app_state.thumbnail_handles.clear_all();
                     app_state.clear_link_preview_cache();
@@ -571,20 +576,19 @@ pub fn setup<R: Runtime>(
                     && search_signed_in.as_deref() != Some(session_id)
                 {
                     search_signed_in = Some(session_id.to_owned());
-                    let search = Arc::clone(&handle.state::<AppState>().search);
-                    let session_id = session_id.to_owned();
-                    let _ = crate::ipc::command::run_blocking(move || {
-                        search.on_sign_in(&session_id);
-                        Ok(())
-                    })
-                    .await;
+                    if handle
+                        .state::<super::headless::WindowGate>()
+                        .session_changed(Some(session_id))
+                    {
+                        super::headless::start_index(&handle, session_id.to_owned()).await;
+                    }
                 }
                 upload_sources.select_session(active);
                 // SCRX R2: one subtitle worker per account; a session change stops
                 // the old one and starts a fresh one.
                 handle
-                    .state::<AppState>()
-                    .reconcile_subtitle_worker(&handle, active, account);
+                    .state::<super::headless::WindowGate>()
+                    .worker_session_changed(&handle, active, account);
                 // TRF-U06 (UPL-PR-2): the upload completion slot follows the
                 // session selection; a cleared session empties it.
                 handle
@@ -600,52 +604,11 @@ pub fn setup<R: Runtime>(
                 } else {
                     "login"
                 };
-                // M8-R98b-3: once, about 3 s after the workspace was selected,
-                // at idle, silently pre-warm the player (no visible window).
-                if label == "workspace" && !prewarm_scheduled {
-                    prewarm_scheduled = true;
-                    if let Some(mpv) = handle
-                        .try_state::<AppState>()
-                        .and_then(|state| state.mpv_controller.clone())
-                    {
-                        watcher_tasks.spawn(
-                            "setup.prewarm_timer",
-                            mypikpak_core::tasks::TaskScope::Global,
-                            async move {
-                                mypikpak_core::retry::sleep_for(
-                                    crate::limits::STARTUP_PREWARM_DELAY,
-                                )
-                                .await;
-                                mpv.prewarm();
-                            },
-                        );
-                    }
-                }
-                match handle.state::<AppState>().startup_select(label) {
-                    super::startup::SelectOutcome::Unchanged => {}
-                    super::startup::SelectOutcome::ShowNow => {
-                        super::startup::present_main_window(&handle, label);
-                    }
-                    super::startup::SelectOutcome::Wait { selection } => {
-                        let timer_handle = handle.clone();
-                        watcher_tasks.spawn(
-                            "setup.present_fallback",
-                            mypikpak_core::tasks::TaskScope::Global,
-                            async move {
-                                mypikpak_core::retry::sleep_for(
-                                    super::startup::MAIN_PRESENT_FALLBACK,
-                                )
-                                .await;
-                                if let Some(label) = timer_handle
-                                    .state::<AppState>()
-                                    .startup_fallback_due(selection)
-                                {
-                                    super::startup::present_main_window(&timer_handle, label);
-                                }
-                            },
-                        );
-                    }
-                }
+                let outcome = handle.state::<AppState>().startup_select(label);
+                handle
+                    .state::<super::headless::WindowGate>()
+                    .prewarm(&handle, label);
+                super::headless::apply_selection(&handle, label, outcome);
             }
         },
     );
