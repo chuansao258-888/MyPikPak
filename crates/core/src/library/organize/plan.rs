@@ -388,7 +388,7 @@ impl LibraryService {
         };
         self.refence(expected, epoch, &account)?;
         self.organize_state
-            .store_plan(plan, expected, epoch, preview)?;
+            .store_plan(plan, expected, epoch, preview, self.store.now_ms())?;
         self.organize_state
             .watch_session(expected, epoch, &self.session, &self.tasks);
         Ok(OrganizePlanStart {
@@ -415,10 +415,19 @@ impl LibraryService {
             return Err(DomainError::InvalidInput);
         }
         let (epoch, account) = self.account_epoch(expected)?;
-        let plan = self.organize_state.plan(expected, epoch, plan_id)?;
+        let plan = self
+            .organize_state
+            .plan(expected, epoch, plan_id, self.store.now_ms())?;
         let page = page_of(&plan.rows, cursor, limit)?;
         self.refence(expected, epoch, &account)?;
         Ok(page)
+    }
+
+    /// Ruling 1: counts active organize runs plus open plans used within `idle_ms`.
+    // reuse-ignore: public LibraryService wrapper delegating to organize_state.active_work_count
+    pub fn organize_busy_count(&self, idle_ms: i64) -> usize {
+        self.organize_state
+            .active_work_count(self.store.now_ms(), idle_ms)
     }
 }
 

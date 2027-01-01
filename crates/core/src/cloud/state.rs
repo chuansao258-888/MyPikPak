@@ -115,6 +115,7 @@ pub fn view_of(record: CloudTaskRecord) -> CloudTaskView {
         kind: record.kind,
         state: record.state,
         file_name: record.file_name,
+        file_id: record.file_id,
         size_bytes: record.size_bytes,
         progress_permille: record.progress_permille.min(1000),
         error_code: record.error_code,

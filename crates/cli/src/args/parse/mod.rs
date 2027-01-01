@@ -1,16 +1,18 @@
 //! From the arguments to a request. A usage error names the wrong part and the
 //! nearest right one.
 
+mod drive;
+mod library;
+mod look;
+mod queue;
+mod shares;
+mod when;
+
 use std::time::Duration;
 
 use mypikpak_domain::{
-    cloud::CloudTaskState,
-    control::{
-        ControlError, ControlErrorCode, ControlRequest, ControlWait, ControlWrite, OnConflict,
-        TransferSelection,
-    },
+    control::{ControlError, ControlErrorCode, ControlRequest, ControlWait, ControlWrite},
     limits,
-    search::SearchFilter,
 };
 
 use super::{
@@ -25,13 +27,25 @@ pub(crate) struct Globals {
     pub(crate) no_launch: bool,
 }
 
+/// What `--from` fills after parsing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FromKind {
+    Items,
+    Pairs,
+}
+
 /// A request for the app. The request id is filled in when it is sent.
+// reuse-ignore: one parsed CLI call, not the upload runner
 #[derive(Debug, PartialEq)]
 pub(crate) struct Call {
     pub(crate) request: ControlRequest,
     pub(crate) yes: bool,
     /// `add -`.
     pub(crate) links_from_stdin: bool,
+    /// `--from <file|->`.
+    pub(crate) from: Option<(String, FromKind)>,
+    pub(crate) password_stdin: bool,
+    pub(crate) passcode_stdin: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -43,11 +57,31 @@ pub(crate) enum Action {
     Send(Box<Call>),
 }
 
-fn usage(message: impl Into<String>, hint: impl Into<String>) -> ControlError {
+pub(crate) fn item_of(typed: &str) -> Result<String, ControlError> {
+    if typed.starts_with('/') || typed.strip_prefix("id:").is_some_and(|id| !id.is_empty()) {
+        return Ok(typed.to_owned());
+    }
+    Err(usage(
+        format!("Not an item of the drive: {typed}"),
+        "Write /A/B or id:<id>.",
+    ))
+}
+
+pub(super) struct TwoOperands<'a> {
+    pub(super) list: &'a [String],
+    pub(super) first: &'a str,
+    pub(super) second: &'a str,
+}
+
+pub(super) fn operand(operands: &[String], index: usize) -> &str {
+    operands.get(index).map(String::as_str).unwrap_or_default()
+}
+
+pub(super) fn usage(message: impl Into<String>, hint: impl Into<String>) -> ControlError {
     ControlError::new(ControlErrorCode::Usage, message, hint)
 }
 
-fn see(spec: &Spec) -> String {
+pub(super) fn see(spec: &Spec) -> String {
     format!("See: mypikpak {} --help", spec.name)
 }
 
@@ -102,6 +136,12 @@ fn split(args: &[String]) -> Result<Words, ControlError> {
                 }
             }
             if !takes_value && value.is_some() && all_flags().any(|flag| flag.name == name) {
+                if name == "--password" {
+                    return Err(usage(
+                        "--password is never a flag value.",
+                        "Use --password-stdin.",
+                    ));
+                }
                 return Err(usage(
                     format!("{name} takes no value."),
                     "See: mypikpak --help",
@@ -116,6 +156,7 @@ fn split(args: &[String]) -> Result<Words, ControlError> {
 }
 
 /// The command named by the first one or two operands, which are taken off.
+// reuse-ignore: names the CLI command from the first operands
 fn command(operands: &mut Vec<String>) -> Result<Option<&'static Spec>, ControlError> {
     let Some(first) = operands.first() else {
         return Ok(None);
@@ -142,18 +183,18 @@ fn command(operands: &mut Vec<String>) -> Result<Option<&'static Spec>, ControlE
     ))
 }
 
-struct Given<'a> {
-    spec: &'static Spec,
+pub(super) struct Given<'a> {
+    pub(super) spec: &'static Spec,
     flags: &'a [(String, Option<String>)],
 }
 
 impl Given<'_> {
-    fn has(&self, name: &str) -> bool {
+    pub(super) fn has(&self, name: &str) -> bool {
         self.flags.iter().any(|(flag, _)| flag == name)
     }
 
     /// The last one wins.
-    fn value(&self, name: &str) -> Option<&str> {
+    pub(super) fn value(&self, name: &str) -> Option<&str> {
         self.flags
             .iter()
             .rev()
@@ -161,7 +202,15 @@ impl Given<'_> {
             .and_then(|(_, value)| value.as_deref())
     }
 
-    fn one_of<T: Copy>(
+    pub(super) fn values(&self, name: &str) -> Vec<&str> {
+        self.flags
+            .iter()
+            .filter(|(flag, _)| flag == name)
+            .filter_map(|(_, value)| value.as_deref())
+            .collect()
+    }
+
+    pub(super) fn one_of<T: Copy>(
         &self,
         name: &str,
         choices: &[(&str, T)],
@@ -197,7 +246,7 @@ impl Given<'_> {
             .transpose()
     }
 
-    fn rows(&self) -> Result<Option<u32>, ControlError> {
+    pub(super) fn rows(&self) -> Result<Option<u32>, ControlError> {
         if self.has("--all") {
             if self.has("--limit") {
                 return Err(usage(
@@ -213,14 +262,16 @@ impl Given<'_> {
         ))
     }
 
-    fn write(&self) -> ControlWrite {
+    // reuse-ignore: the write part of a parsed CLI command
+    pub(super) fn write(&self) -> ControlWrite {
         ControlWrite {
             request_id: String::new(),
             dry_run: self.has("--dry-run"),
         }
     }
 
-    fn wait(&self) -> ControlWait {
+    // reuse-ignore: --wait and --follow of a parsed CLI command
+    pub(super) fn wait(&self) -> ControlWait {
         if self.has("--follow") {
             ControlWait::Follow
         } else if self.has("--wait") {
@@ -230,23 +281,29 @@ impl Given<'_> {
         }
     }
 
-    /// CLI-R9: `/A/B` or `id:<id>`.
-    fn item(&self, typed: &str) -> Result<String, ControlError> {
-        if typed.starts_with('/') || typed.strip_prefix("id:").is_some_and(|id| !id.is_empty()) {
-            return Ok(typed.to_owned());
-        }
-        Err(usage(
-            format!("Not an item of the drive: {typed}"),
-            "Write /A/B or id:<id>.",
-        ))
+    pub(super) fn size(&self, name: &str) -> Result<Option<u64>, ControlError> {
+        self.value(name)
+            .map(|typed| when::size_bytes(name, typed, self.spec))
+            .transpose()
     }
 
-    fn items(&self, typed: &[String]) -> Result<Vec<String>, ControlError> {
+    pub(super) fn day(&self, name: &str) -> Result<Option<String>, ControlError> {
+        self.value(name)
+            .map(|typed| when::day_start_utc(name, typed, self.spec))
+            .transpose()
+    }
+
+    /// CLI-R9: `/A/B` or `id:<id>`.
+    pub(super) fn item(&self, typed: &str) -> Result<String, ControlError> {
+        item_of(typed)
+    }
+
+    pub(super) fn items(&self, typed: &[String]) -> Result<Vec<String>, ControlError> {
         typed.iter().map(|item| self.item(item)).collect()
     }
 
     /// CLI-R9: the app takes absolute local paths only.
-    fn local(&self, typed: &str) -> Result<String, ControlError> {
+    pub(super) fn local(&self, typed: &str) -> Result<String, ControlError> {
         std::path::absolute(typed)
             .ok()
             .and_then(|path| path.into_os_string().into_string().ok())
@@ -255,7 +312,7 @@ impl Given<'_> {
 }
 
 /// A trash or transfer id, with or without `id:`.
-fn ids(typed: &[String]) -> Vec<String> {
+pub(super) fn ids(typed: &[String]) -> Vec<String> {
     typed
         .iter()
         .map(|id| id.strip_prefix("id:").unwrap_or(id).to_owned())
@@ -264,24 +321,61 @@ fn ids(typed: &[String]) -> Vec<String> {
 
 /// At most `CONTROL_WRITE_MAX_ITEMS` items in one writing command.
 pub(crate) fn check_count(count: usize) -> Result<(), ControlError> {
-    if count <= limits::CONTROL_WRITE_MAX_ITEMS {
+    check_count_at_most(count, limits::CONTROL_WRITE_MAX_ITEMS)
+}
+
+fn check_count_at_most(count: usize, max: usize) -> Result<(), ControlError> {
+    if count <= max {
         return Ok(());
     }
     Err(usage(
-        format!(
-            "{count} items; one command takes at most {}.",
-            limits::CONTROL_WRITE_MAX_ITEMS
-        ),
+        format!("{count} items; one command takes at most {}.", max),
         "Split them into several commands.",
     ))
 }
 
-fn check_operands(spec: &Spec, operands: &[String], all: bool) -> Result<(), ControlError> {
+fn from_kind(kind: Kind) -> Option<FromKind> {
+    match kind {
+        Kind::Mv | Kind::Cp | Kind::Rm | Kind::Download => Some(FromKind::Items),
+        Kind::Rename => Some(FromKind::Pairs),
+        _ => None,
+    }
+}
+
+fn check_operands(
+    spec: &Spec,
+    operands: &[String],
+    all: bool,
+    from: bool,
+) -> Result<(), ControlError> {
+    if from {
+        if from_kind(spec.kind).is_none() {
+            return Err(usage(
+                format!("{} does not take --from.", spec.name),
+                see(spec),
+            ));
+        }
+        let expected = match spec.kind {
+            Kind::Mv | Kind::Cp => 1,
+            _ => 0,
+        };
+        if operands.len() != expected {
+            return Err(usage(
+                "--from and items on the command line do not go together.",
+                format!(
+                    "Usage: mypikpak {} --from <file> {}",
+                    spec.name, spec.synopsis
+                ),
+            ));
+        }
+        return Ok(());
+    }
     let count = operands.len();
     let (enough, too_many) = match spec.operands {
         Operands::Nothing => (true, count > 0),
         Operands::AtMostOne => (true, count > 1),
         Operands::One => (count >= 1, count > 1),
+        Operands::OneOrTwo => (count >= 1, count > 2),
         Operands::Two => (count >= 2, count > 2),
         Operands::OneOrMore => (count >= 1, false),
         Operands::ItemsAndFolder => (count >= 2, false),
@@ -302,203 +396,102 @@ fn check_operands(spec: &Spec, operands: &[String], all: bool) -> Result<(), Con
 
 // reuse-ignore: parses arguments into the existing control request
 fn request(given: &Given<'_>, operands: &[String]) -> Result<ControlRequest, ControlError> {
-    let first = || operands.first().map(String::as_str).unwrap_or_default();
-    let second = || operands.get(1).map(String::as_str).unwrap_or_default();
-    // `mv` and `cp`: the last one is the folder.
-    let sources_and_folder = || -> Result<(Vec<String>, String), ControlError> {
-        let mut items = given.items(operands)?;
-        let folder = items.pop().unwrap_or_default();
-        check_count(items.len())?;
-        Ok((items, folder))
-    };
-    let many = || -> Result<Vec<String>, ControlError> {
-        check_count(operands.len())?;
-        given.items(operands)
-    };
-    let transfers = || -> Result<TransferSelection, ControlError> {
-        if given.has("--all") {
-            return Ok(TransferSelection::All);
-        }
-        check_count(operands.len())?;
-        Ok(TransferSelection::Ids(ids(operands)))
-    };
-    if given.spec.kind == Kind::Status {
-        return Ok(ControlRequest::AppStatus);
+    match given.spec.kind {
+        Kind::AppStatus
+        | Kind::Quota
+        | Kind::Ls
+        | Kind::Info
+        | Kind::Search
+        | Kind::Find
+        | Kind::Duplicates
+        | Kind::History => look::request(given, operands, operand(operands, 0)),
+        Kind::Mkdir
+        | Kind::Mv
+        | Kind::Cp
+        | Kind::Rename
+        | Kind::Rm
+        | Kind::TrashList
+        | Kind::TrashRestore
+        | Kind::Star
+        | Kind::Unstar
+        | Kind::ArchiveList
+        | Kind::ArchiveStatus
+        | Kind::ArchiveUnpack => drive::request(
+            given,
+            &TwoOperands {
+                list: operands,
+                first: operand(operands, 0),
+                second: operand(operands, 1),
+            },
+        ),
+        Kind::Upload
+        | Kind::Download
+        | Kind::TransfersList
+        | Kind::TransfersPause
+        | Kind::TransfersResume
+        | Kind::TransfersCancel
+        | Kind::Add
+        | Kind::TasksList
+        | Kind::Subtitle => queue::request(given, operands, operand(operands, 0)),
+        Kind::LibraryRoots
+        | Kind::LibraryAdd
+        | Kind::LibraryRemove
+        | Kind::LibraryWorks
+        | Kind::LibraryInfo
+        | Kind::LibraryNames
+        | Kind::LibraryTag
+        | Kind::LibraryTagRename
+        | Kind::LibraryCode
+        | Kind::LibrarySync
+        | Kind::LibraryScrape
+        | Kind::LibraryScrapeResults
+        | Kind::LibraryScrapeChoose
+        | Kind::LibraryScrapeApply
+        | Kind::LibraryOrganize
+        | Kind::LibraryOrganizeRun
+        | Kind::LibraryOrganizeStatus
+        | Kind::LibraryOrganizeStop
+        | Kind::LibraryOrganizeResume
+        | Kind::LibraryOrganizeUndo => library::request(
+            given,
+            &TwoOperands {
+                list: operands,
+                first: operand(operands, 0),
+                second: operand(operands, 1),
+            },
+        ),
+        Kind::CollectionsList
+        | Kind::CollectionsShow
+        | Kind::CollectionsCreate
+        | Kind::CollectionsRename
+        | Kind::CollectionsMove
+        | Kind::CollectionsAdd
+        | Kind::CollectionsRemove
+        | Kind::SharesList
+        | Kind::SharesInfo
+        | Kind::SharesCreate
+        | Kind::SharesView
+        | Kind::SharesSave => shares::request(
+            given,
+            &TwoOperands {
+                list: operands,
+                first: operand(operands, 0),
+                second: operand(operands, 1),
+            },
+        ),
+        Kind::Completion | Kind::Help => Err(usage("Nothing to send.", "See: mypikpak --help")),
     }
-    Ok(match given.spec.kind {
-        Kind::Quota => ControlRequest::Quota,
-        Kind::Ls => ControlRequest::Ls {
-            folder: operands
-                .first()
-                .map(|folder| given.item(folder))
-                .transpose()?,
-            limit: given.rows()?,
-        },
-        Kind::Info => ControlRequest::Info {
-            item: given.item(first())?,
-        },
-        Kind::Search => ControlRequest::Search {
-            text: first().to_owned(),
-            filter: given.one_of(
-                "--type",
-                &[
-                    ("starred", SearchFilter::Starred),
-                    ("audio", SearchFilter::Audio),
-                    ("image", SearchFilter::Image),
-                    ("video", SearchFilter::Video),
-                    ("folder", SearchFilter::Folder),
-                    ("shared", SearchFilter::Shared),
-                    ("uploaded", SearchFilter::Uploaded),
-                ],
-            )?,
-            limit: given.rows()?,
-        },
-        Kind::Mkdir => {
-            if !first().starts_with('/') {
-                return Err(usage(
-                    format!("Not a path of the drive: {}", first()),
-                    "Write /A/B.",
-                ));
-            }
-            ControlRequest::Mkdir {
-                write: given.write(),
-                path: first().to_owned(),
-                parents: given.has("--parents"),
-            }
-        }
-        Kind::Mv => {
-            let (items, folder) = sources_and_folder()?;
-            ControlRequest::Mv {
-                write: given.write(),
-                items,
-                folder,
-            }
-        }
-        Kind::Cp => {
-            let (items, folder) = sources_and_folder()?;
-            ControlRequest::Cp {
-                write: given.write(),
-                items,
-                folder,
-            }
-        }
-        Kind::Rename => {
-            if second().is_empty() || second().contains('/') {
-                return Err(usage(
-                    format!("Not a name: {}", second()),
-                    "A new name is not empty and has no /.",
-                ));
-            }
-            ControlRequest::Rename {
-                write: given.write(),
-                item: given.item(first())?,
-                name: second().to_owned(),
-            }
-        }
-        Kind::Rm => ControlRequest::Rm {
-            write: given.write(),
-            items: many()?,
-            confirmed: given.has("--yes"),
-        },
-        Kind::TrashList => ControlRequest::TrashList {
-            limit: given.rows()?,
-        },
-        Kind::TrashRestore => {
-            check_count(operands.len())?;
-            ControlRequest::TrashRestore {
-                write: given.write(),
-                ids: ids(operands),
-            }
-        }
-        Kind::Upload => {
-            check_count(operands.len())?;
-            let Some(folder) = given.value("--to") else {
-                return Err(usage("upload needs --to <folder>.", see(given.spec)));
-            };
-            ControlRequest::Upload {
-                write: given.write(),
-                local_paths: operands
-                    .iter()
-                    .map(|path| given.local(path))
-                    .collect::<Result<_, _>>()?,
-                folder: given.item(folder)?,
-                on_conflict: given
-                    .one_of(
-                        "--on-conflict",
-                        &[
-                            ("skip", OnConflict::Skip),
-                            ("keep-both", OnConflict::KeepBoth),
-                            ("fail", OnConflict::Fail),
-                        ],
-                    )?
-                    .unwrap_or_default(),
-                wait: given.wait(),
-            }
-        }
-        Kind::Download => ControlRequest::Download {
-            write: given.write(),
-            items: many()?,
-            local_folder: given
-                .value("--to")
-                .map(|dir| given.local(dir))
-                .transpose()?,
-            wait: given.wait(),
-        },
-        Kind::TransfersList => ControlRequest::TransfersList,
-        Kind::TransfersPause => ControlRequest::TransfersPause {
-            write: given.write(),
-            transfers: transfers()?,
-        },
-        Kind::TransfersResume => ControlRequest::TransfersResume {
-            write: given.write(),
-            transfers: transfers()?,
-        },
-        Kind::TransfersCancel => ControlRequest::TransfersCancel {
-            write: given.write(),
-            transfers: transfers()?,
-            confirmed: given.has("--yes"),
-        },
-        Kind::Add => {
-            check_count(operands.len())?;
-            ControlRequest::Add {
-                write: given.write(),
-                links: operands
-                    .iter()
-                    .filter(|link| *link != "-")
-                    .cloned()
-                    .collect(),
-                folder: given.value("--to").map(|to| given.item(to)).transpose()?,
-                wait: given.wait(),
-            }
-        }
-        Kind::TasksList => ControlRequest::TasksList {
-            state: given.one_of(
-                "--state",
-                &[
-                    ("queued", CloudTaskState::Queued),
-                    ("running", CloudTaskState::Running),
-                    ("paused", CloudTaskState::Paused),
-                    ("completed", CloudTaskState::Completed),
-                    ("failed", CloudTaskState::Failed),
-                    ("removed", CloudTaskState::Removed),
-                    ("outcome_unknown", CloudTaskState::OutcomeUnknown),
-                ],
-            )?,
-            limit: given.rows()?,
-        },
-        Kind::Subtitle => ControlRequest::Subtitle {
-            write: given.write(),
-            video: given.item(first())?,
-            to_lang: given.value("--to-lang").unwrap_or("zh").to_owned(),
-            wait: given.wait(),
-        },
-        // `parse` answers these two itself.
-        _ => {
-            return Err(usage("Nothing to send.", "See: mypikpak --help"));
-        }
-    })
 }
 
+fn valued_secret_flag(name: &str) -> bool {
+    matches!(
+        name,
+        "--password" | "--passcode" | "--password-stdin" | "--passcode-stdin"
+    ) && name != "--password-stdin"
+        && name != "--passcode-stdin"
+}
+
+// reuse-ignore: parses the CLI arguments by hand
 pub(crate) fn parse(args: &[String]) -> Result<(Globals, Action), ControlError> {
     let mut words = split(args)?;
     let asked = |name: &str| words.flags.iter().any(|(flag, _)| flag == name);
@@ -513,13 +506,28 @@ pub(crate) fn parse(args: &[String]) -> Result<(Globals, Action), ControlError> 
     if help {
         return Ok((globals, Action::Help(spec.map(|spec| spec.name))));
     }
+    if let Some((name, _)) = words.flags.iter().find(|(name, value)| {
+        matches!(name.as_str(), "--password" | "--passcode") && value.is_some()
+    }) {
+        return Err(usage(
+            format!("{name} is never a flag value."),
+            "Use --password-stdin or --passcode-stdin.",
+        ));
+    }
     let own: &[Flag] = spec.map_or(&[], |spec| spec.flags);
     let known = || GLOBAL_FLAGS.iter().chain(own).map(|flag| flag.name);
-    if let Some((wrong, _)) = words
+    if let Some((wrong, value)) = words
         .flags
         .iter()
         .find(|(flag, _)| !known().any(|name| name == flag))
     {
+        if valued_secret_flag(wrong) || matches!(wrong.as_str(), "--password" | "--passcode") {
+            return Err(usage(
+                format!("{wrong} is never a flag value."),
+                "Use --password-stdin or --passcode-stdin.",
+            ));
+        }
+        let _ = value;
         let hint = nearest(wrong, known()).unwrap_or("--help");
         return Err(usage(
             format!("Unknown flag: {wrong}"),
@@ -548,7 +556,18 @@ pub(crate) fn parse(args: &[String]) -> Result<(Globals, Action), ControlError> 
         })?;
         globals.timeout = Some(Duration::from_secs(seconds));
     }
-    check_operands(spec, &words.operands, given.has("--all"))?;
+    if given.has("--password") && given.value("--password").is_some() {
+        return Err(usage(
+            "--password is never a flag value.",
+            "Use --password-stdin.",
+        ));
+    }
+    check_operands(
+        spec,
+        &words.operands,
+        given.has("--all"),
+        given.has("--from"),
+    )?;
     let action = match spec.kind {
         Kind::Help => {
             let mut named = words.operands.clone();
@@ -563,12 +582,31 @@ pub(crate) fn parse(args: &[String]) -> Result<(Globals, Action), ControlError> 
             }
             Action::Completion
         }
-        _ => Action::Send(Box::new(Call {
-            request: request(&given, &words.operands)?,
-            yes: given.has("--yes"),
-            links_from_stdin: spec.kind == Kind::Add
-                && words.operands.iter().any(|link| link == "-"),
-        })),
+        _ => {
+            let from = given
+                .value("--from")
+                .zip(from_kind(spec.kind))
+                .map(|(path, kind)| (path.to_owned(), kind));
+            let password_stdin = given.has("--password-stdin");
+            let passcode_stdin = given.has("--passcode-stdin");
+            if from.as_ref().is_some_and(|(path, _)| path == "-")
+                && (password_stdin || passcode_stdin)
+            {
+                return Err(usage(
+                    "--from - and a password from stdin do not go together.",
+                    see(spec),
+                ));
+            }
+            Action::Send(Box::new(Call {
+                request: request(&given, &words.operands)?,
+                yes: given.has("--yes"),
+                links_from_stdin: spec.kind == Kind::Add
+                    && words.operands.iter().any(|link| link == "-"),
+                from,
+                password_stdin,
+                passcode_stdin,
+            }))
+        }
     };
     Ok((globals, action))
 }

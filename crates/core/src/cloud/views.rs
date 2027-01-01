@@ -60,6 +60,7 @@ pub struct CloudTaskView {
     pub kind: CloudTaskKind,
     pub state: CloudTaskState,
     pub file_name: String,
+    pub file_id: Option<String>,
     pub size_bytes: Option<u64>,
     pub progress_permille: u32,
     pub error_code: Option<String>,

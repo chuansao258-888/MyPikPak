@@ -16,12 +16,13 @@ pub use place::{
     CONTROL_APP_IDENTIFIER, CONTROL_SWITCH_VALUE, control_pipe_name, control_switch_key,
 };
 pub use reply::{
-    AppFrame, AppHello, ControlData, ControlEvent, ControlOutcome, ControlReply, ControlRow,
-    EntryRow, TaskRow, TransferRow,
+    AppFrame, AppHello, ArchiveRow, CollectionRow, ControlData, ControlEvent, ControlOutcome,
+    ControlReply, ControlRow, DuplicateRow, EntryRow, HistoryRow, ItemRow, NameRow, OrganizeRow,
+    RootRow, ScrapeCandidate, ScrapeRow, ShareRow, TaskRow, TransferRow, WorkMore, WorkRow,
 };
 pub use request::{
-    ClientFrame, ClientHello, ControlRequest, ControlWait, ControlWrite, OnConflict,
-    TransferSelection,
+    ClientFrame, ClientHello, ControlRequest, ControlSecret, ControlWait, ControlWrite, FindSort,
+    OnConflict, RenamePair, TransferSelection,
 };
 
 /// Both sides must have the same number, else `version_mismatch`. It changes

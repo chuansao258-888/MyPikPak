@@ -144,6 +144,7 @@ impl CloudRemote for RecordingPorts {
                 kind: CloudTaskKind::Url,
                 state,
                 file_name: "placeholder.bin".into(),
+                file_id: None,
                 size_bytes: None,
                 progress_permille: 0,
                 created_at_unix_ms: None,

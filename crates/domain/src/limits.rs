@@ -191,8 +191,17 @@ pub const CONTROL_FRAME_MAX_BYTES: usize = 1024 * 1024;
 pub const CONTROL_EVENT_MAX_ROWS: usize = 500;
 pub const CONTROL_WRITE_MAX_ITEMS: usize = 1_000;
 pub const CONTROL_LIST_DEFAULT_ROWS: u32 = 100;
+/// CLI-R10: sizes are parsed and shown in binary steps of 1024 bytes.
+pub const CONTROL_SIZE_STEP: u64 = 1_024;
+/// CLI: minimum interval between streamed transfer updates while waiting.
+pub const CONTROL_WAIT_EVENT_INTERVAL_MS: u64 = 250;
 /// CLI: how long the client tries the pipe after it has started the app.
 pub const CONTROL_CONNECT_TIMEOUT_MS: u64 = 15_000;
+/// CLI library lookup page bounds.
+pub const LIBRARY_ENTITY_PAGE_MAX: u32 = 500;
+pub const LIBRARY_WORKS_PAGE_MAX: u32 = 96;
+/// CLI-R17 `find`: keep a bounded heap below this result limit, else sort all.
+pub const SEARCH_FIND_HEAP_CAP_THRESHOLD: usize = 10_000;
 
 /// Per-account in-memory external share handle cap (LC-116).
 pub const SHARED_HANDLE_CAP: usize = 16;

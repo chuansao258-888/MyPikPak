@@ -1,7 +1,8 @@
 //! CLI-R12: keeps `request_id -> running or finished answer` per account so a
 //! retried writing command returns the same result without running twice.
 //! Each write runs as its own registered task; disconnecting stops waiting,
-//! never the work itself.
+//! never the work itself. Rows emitted by the write are kept (up to
+//! `CONTROL_ANSWER_MAX_ROWS`) and replayed to every connection that waits on it.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -11,14 +12,21 @@ use std::{
 };
 
 use mypikpak_core::tasks::{TaskRegistry, TaskScope};
-use mypikpak_domain::control::{
-    ControlError, ControlErrorCode, ControlOutcome, ControlReply, ControlRequest,
+use mypikpak_domain::{
+    control::{
+        ControlError, ControlErrorCode, ControlOutcome, ControlReply, ControlRequest, ControlRow,
+    },
+    limits::CONTROL_EVENT_MAX_ROWS,
 };
 use tokio::sync::watch;
 
-use crate::limits::{CONTROL_ANSWER_KEEP, CONTROL_ANSWER_MAX_ENTRIES};
+use crate::limits::{CONTROL_ANSWER_KEEP, CONTROL_ANSWER_MAX_ENTRIES, CONTROL_ANSWER_MAX_ROWS};
 
-use super::{ControlGauge, ControlWorkGuard, errors::fixed_error};
+use super::{
+    ControlGauge, ControlWorkGuard,
+    errors::fixed_error,
+    read::{BoxFuture, EventSink},
+};
 
 /// Stores running and recently finished answers keyed by `request_id` for the
 /// current account.
@@ -39,27 +47,106 @@ struct AnswerState {
 
 struct AnswerEntry {
     request: ControlRequest,
-    status: EntryStatus,
+    log: Arc<AnswerLog>,
+    finished_at: Option<Instant>,
 }
 
-enum EntryStatus {
-    Running {
-        tx: watch::Sender<Option<ControlReply>>,
-    },
-    Finished {
-        reply: ControlReply,
-        finished_at: Instant,
-    },
+struct AnswerLogState {
+    rows: Vec<ControlRow>,
+    /// Latest `Changed` event per row id with its monotonic sequence number.
+    changed: HashMap<String, (u64, ControlRow)>,
+    next_change_seq: u64,
+    reply: Option<ControlReply>,
+}
+
+struct AnswerLog {
+    state: Mutex<AnswerLogState>,
+    version_tx: watch::Sender<u64>,
+}
+
+impl AnswerLog {
+    fn new() -> Arc<Self> {
+        let (version_tx, _version_rx) = watch::channel(0);
+        Arc::new(Self {
+            state: Mutex::new(AnswerLogState {
+                rows: Vec::new(),
+                changed: HashMap::new(),
+                next_change_seq: 0,
+                reply: None,
+            }),
+            version_tx,
+        })
+    }
+
+    fn push_rows(&self, incoming: Vec<ControlRow>) {
+        if incoming.is_empty() {
+            return;
+        }
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        let room = CONTROL_ANSWER_MAX_ROWS.saturating_sub(state.rows.len());
+        if room == 0 {
+            return;
+        }
+        state.rows.extend(incoming.into_iter().take(room));
+        self.version_tx.send_modify(|v| *v = v.wrapping_add(1));
+    }
+
+    fn push_changed(&self, row: ControlRow) {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        state.next_change_seq = state.next_change_seq.wrapping_add(1);
+        let seq = state.next_change_seq;
+        if let Some(id) = row_id(&row) {
+            state.changed.insert(id, (seq, row));
+        } else {
+            state.changed.insert(format!("__seq:{seq}"), (seq, row));
+        }
+        self.version_tx.send_modify(|v| *v = v.wrapping_add(1));
+    }
+
+    fn finish(&self, reply: ControlReply) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        if state.reply.is_some() {
+            return false;
+        }
+        state.reply = Some(reply);
+        self.version_tx.send_modify(|v| *v = v.wrapping_add(1));
+        true
+    }
+}
+
+/// Sink handed to a writing command task. It records rows and the latest
+/// changed event per id inside the command's [`AnswerLog`], and never blocks or
+/// fails when a client disconnects (CLI-R12).
+#[derive(Clone)]
+pub struct AnswerSink {
+    log: Arc<AnswerLog>,
+}
+
+impl EventSink for AnswerSink {
+    // reuse-ignore: records write-command rows into AnswerLog so disconnected clients never stop the work
+    fn send_rows(&mut self, rows: Vec<ControlRow>) -> BoxFuture<'_, bool> {
+        self.log.push_rows(rows);
+        Box::pin(async { true })
+    }
+
+    // reuse-ignore: records the latest changed row per id inside AnswerLog without growing memory
+    fn send_changed(&mut self, row: ControlRow) -> BoxFuture<'_, bool> {
+        self.log.push_changed(row);
+        Box::pin(async { true })
+    }
+
+    // reuse-ignore: a write command outlives any single client, so its AnswerSink never closes
+    fn closed(&mut self) -> BoxFuture<'_, ()> {
+        Box::pin(std::future::pending())
+    }
 }
 
 enum StartOutcome {
-    Ready(ControlReply),
     Conflict(ControlError),
-    Wait(watch::Receiver<Option<ControlReply>>),
+    Attach(Arc<AnswerLog>),
     Run {
         generation: u64,
-        tx: watch::Sender<Option<ControlReply>>,
-        rx: watch::Receiver<Option<ControlReply>>,
+        log: Arc<AnswerLog>,
     },
 }
 
@@ -95,8 +182,8 @@ impl AnswerStore {
 
     /// Runs a writing request as a registered task of its own (CLI-R12), or
     /// waits for / reuses the answer already stored under `request_id` for the
-    /// same account. Dropping the returned future stops waiting only; the
-    /// work and its gauge guard continue until completion.
+    /// same account. Every waiting connection receives the rows emitted so far
+    /// and each new row. A slow or gone client never holds the work up.
     #[allow(clippy::too_many_arguments)]
     // reuse-ignore: CLI-R12 request_id ledger around a write; ControlConnectionHandler::handle serves the connection
     pub async fn execute_write<F, Fut>(
@@ -107,42 +194,41 @@ impl AnswerStore {
         registry: &TaskRegistry,
         scope: TaskScope,
         gauge: &Arc<ControlGauge>,
+        sink: &mut dyn EventSink,
         work: F,
     ) -> ControlReply
     where
-        F: FnOnce() -> Fut + Send + 'static,
+        F: FnOnce(AnswerSink) -> Fut + Send + 'static,
         Fut: Future<Output = ControlReply> + Send + 'static,
     {
         let now = crate::wiring::monotonic_now();
         let outcome = self.lookup_or_insert(&account, &request_id, &request, now);
         match outcome {
-            StartOutcome::Ready(reply) => reply,
             StartOutcome::Conflict(error) => ControlReply {
                 account,
                 outcome: ControlOutcome::Error(error),
             },
-            StartOutcome::Wait(mut rx) => wait_for_reply(&mut rx, account).await,
-            StartOutcome::Run {
-                generation,
-                tx,
-                mut rx,
-            } => {
+            StartOutcome::Attach(log) => tail_log(log, sink, account).await,
+            StartOutcome::Run { generation, log } => {
+                let write_sink = AnswerSink {
+                    log: Arc::clone(&log),
+                };
                 let mut guard = CompletionGuard {
                     inner: Arc::clone(&self.inner),
                     generation,
                     request_id,
                     account: account.clone(),
-                    tx,
+                    log: Arc::clone(&log),
                     keep: self.keep,
                     max_entries: self.max_entries,
                     settled: false,
                     work_guard: Some(gauge.enter_request()),
                 };
                 drop(registry.spawn("control.write", scope, async move {
-                    let reply = work().await;
+                    let reply = work(write_sink).await;
                     guard.finish(reply);
                 }));
-                wait_for_reply(&mut rx, account).await
+                tail_log(log, sink, account).await
             }
         }
     }
@@ -167,25 +253,22 @@ impl AnswerStore {
                     "Use a new request id for each distinct command.",
                 ));
             }
-            return match &entry.status {
-                EntryStatus::Finished { reply, .. } => StartOutcome::Ready(reply.clone()),
-                EntryStatus::Running { tx } => StartOutcome::Wait(tx.subscribe()),
-            };
+            return StartOutcome::Attach(Arc::clone(&entry.log));
         }
 
-        let (tx, rx) = watch::channel(None);
+        let log = AnswerLog::new();
         state.entries.insert(
             request_id.to_owned(),
             AnswerEntry {
                 request: request.clone(),
-                status: EntryStatus::Running { tx: tx.clone() },
+                log: Arc::clone(&log),
+                finished_at: None,
             },
         );
         evict_over_cap_locked(&mut state, self.max_entries);
         StartOutcome::Run {
             generation: state.generation,
-            tx,
-            rx,
+            log,
         }
     }
 
@@ -212,7 +295,7 @@ struct CompletionGuard {
     generation: u64,
     request_id: String,
     account: Option<String>,
-    tx: watch::Sender<Option<ControlReply>>,
+    log: Arc<AnswerLog>,
     keep: Duration,
     max_entries: usize,
     settled: bool,
@@ -227,18 +310,11 @@ impl CompletionGuard {
             &self.inner,
             self.generation,
             &self.request_id,
-            reply.clone(),
             finished_at,
             self.keep,
             self.max_entries,
         );
-        let _ = self.tx.send_if_modified(|slot| {
-            if slot.is_some() {
-                return false;
-            }
-            *slot = Some(reply);
-            true
-        });
+        let _ = self.log.finish(reply);
         drop(self.work_guard.take());
     }
 }
@@ -256,18 +332,11 @@ impl Drop for CompletionGuard {
                 &self.inner,
                 self.generation,
                 &self.request_id,
-                reply.clone(),
                 finished_at,
                 self.keep,
                 self.max_entries,
             );
-            let _ = self.tx.send_if_modified(|slot| {
-                if slot.is_some() {
-                    return false;
-                }
-                *slot = Some(reply);
-                true
-            });
+            let _ = self.log.finish(reply);
         }
         drop(self.work_guard.take());
     }
@@ -278,7 +347,6 @@ fn finish_entry_if_running(
     inner: &Arc<Mutex<AnswerState>>,
     generation: u64,
     request_id: &str,
-    reply: ControlReply,
     finished_at: Instant,
     keep: Duration,
     max_entries: usize,
@@ -290,10 +358,10 @@ fn finish_entry_if_running(
     let Some(entry) = state.entries.get_mut(request_id) else {
         return false;
     };
-    if !matches!(entry.status, EntryStatus::Running { .. }) {
+    if entry.finished_at.is_some() {
         return false;
     }
-    entry.status = EntryStatus::Finished { reply, finished_at };
+    entry.finished_at = Some(finished_at);
     state
         .finished_order
         .push_back((finished_at, request_id.to_owned()));
@@ -344,10 +412,7 @@ fn remove_if_finished_at(
     let matches = matches!(
         entries.get(id),
         Some(AnswerEntry {
-            status: EntryStatus::Finished {
-                finished_at: entry_ts,
-                ..
-            },
+            finished_at: Some(entry_ts),
             ..
         }) if *entry_ts == finished_at
     );
@@ -356,28 +421,120 @@ fn remove_if_finished_at(
     }
 }
 
-// reuse-ignore: waits for a running request_id answer; disconnect yields outcome_unknown
-async fn wait_for_reply(
-    rx: &mut watch::Receiver<Option<ControlReply>>,
+// reuse-ignore: extracts a stable key for deduplicating Changed events per row id
+fn row_id(row: &ControlRow) -> Option<String> {
+    match row {
+        ControlRow::Entry(r) => Some(format!("entry:{}", r.id)),
+        ControlRow::Transfer(r) => Some(format!("transfer:{}", r.id)),
+        ControlRow::Task(r) => Some(format!("task:{}", r.id)),
+        ControlRow::Item(r) => Some(format!("item:{}", r.item)),
+        ControlRow::Duplicate(r) => Some(format!("duplicate:{}", r.entry.id)),
+        ControlRow::Archive(r) => Some(format!("archive:{}", r.path)),
+        ControlRow::History(r) => Some(format!("history:{}", r.entry.id)),
+        ControlRow::Work(r) => Some(format!("work:{}", r.id)),
+        ControlRow::Name(r) => Some(format!("name:{}", r.id)),
+        ControlRow::Root(r) => Some(format!("root:{}", r.id)),
+        ControlRow::Scrape(r) => Some(format!("scrape:{}", r.work)),
+        ControlRow::Organize(r) => Some(format!("organize:{}", r.id)),
+        ControlRow::Collection(r) => Some(format!("collection:{}", r.id)),
+        ControlRow::Share(r) => Some(format!("share:{}", r.id)),
+    }
+}
+
+// reuse-ignore: streams all rows and latest Changed events of a write AnswerLog to one client
+async fn tail_log(
+    log: Arc<AnswerLog>,
+    sink: &mut dyn EventSink,
     account: Option<String>,
 ) -> ControlReply {
-    match rx.wait_for(Option::is_some).await {
-        Ok(value) => value.as_ref().cloned().unwrap_or_else(|| ControlReply {
-            account,
-            outcome: ControlOutcome::Error(fixed_error(ControlErrorCode::OutcomeUnknown)),
-        }),
-        Err(_) => ControlReply {
-            account,
-            outcome: ControlOutcome::Error(fixed_error(ControlErrorCode::OutcomeUnknown)),
-        },
+    let mut version_rx = log.version_tx.subscribe();
+    let mut sent_rows = 0usize;
+    let mut sent_change_seq = 0u64;
+    let mut sink_alive = true;
+
+    loop {
+        let _seen = *version_rx.borrow_and_update();
+        let (new_rows, mut new_changed, reply) = {
+            let state = log.state.lock().unwrap_or_else(|error| error.into_inner());
+            let new_rows = if sink_alive && sent_rows < state.rows.len() {
+                state.rows[sent_rows..].to_vec()
+            } else {
+                Vec::new()
+            };
+            let new_changed = if sink_alive && state.reply.is_none() {
+                state
+                    .changed
+                    .values()
+                    .filter(|(seq, _)| *seq > sent_change_seq)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            (new_rows, new_changed, state.reply.clone())
+        };
+
+        if sink_alive && !new_rows.is_empty() {
+            sent_rows += new_rows.len();
+            let mut iter = new_rows.into_iter();
+            loop {
+                let chunk: Vec<ControlRow> = iter.by_ref().take(CONTROL_EVENT_MAX_ROWS).collect();
+                if chunk.is_empty() {
+                    break;
+                }
+                if !sink.send_rows(chunk).await {
+                    sink_alive = false;
+                    break;
+                }
+            }
+        }
+
+        if sink_alive && !new_changed.is_empty() {
+            new_changed.sort_by_key(|(seq, _)| *seq);
+            for (seq, row) in new_changed {
+                sent_change_seq = sent_change_seq.max(seq);
+                if !sink.send_changed(row).await {
+                    sink_alive = false;
+                    break;
+                }
+            }
+        }
+
+        if let Some(reply) = reply {
+            return reply;
+        }
+        if !sink_alive {
+            return ControlReply {
+                account,
+                outcome: ControlOutcome::Error(fixed_error(ControlErrorCode::OutcomeUnknown)),
+            };
+        }
+        let changed = tokio::select! {
+            result = version_rx.changed() => result,
+            () = sink.closed() => {
+                return ControlReply {
+                    account,
+                    outcome: ControlOutcome::Error(fixed_error(ControlErrorCode::OutcomeUnknown)),
+                };
+            }
+        };
+        if changed.is_err() {
+            return ControlReply {
+                account,
+                outcome: ControlOutcome::Error(fixed_error(ControlErrorCode::OutcomeUnknown)),
+            };
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wiring::headless::BusyGauge;
-    use mypikpak_domain::control::{ControlData, ControlWrite};
+    use crate::wiring::{control::NoopSink, headless::BusyGauge};
+    use mypikpak_domain::{
+        control::{ControlData, ControlWrite, EntryRow},
+        drive::EntryCategory,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::Notify;
 
@@ -402,6 +559,50 @@ mod tests {
         }
     }
 
+    fn entry_row(id: &str) -> ControlRow {
+        ControlRow::Entry(EntryRow {
+            id: id.to_owned(),
+            name: format!("{id}.txt"),
+            category: EntryCategory::Doc,
+            path: Some(format!("/{id}.txt")),
+            size_bytes: None,
+            modified_at: None,
+            old_path: None,
+            starred: None,
+        })
+    }
+
+    #[derive(Default)]
+    struct CollectingSink {
+        rows: Vec<ControlRow>,
+        changed: Vec<ControlRow>,
+    }
+
+    impl EventSink for CollectingSink {
+        fn send_rows(&mut self, rows: Vec<ControlRow>) -> BoxFuture<'_, bool> {
+            self.rows.extend(rows);
+            Box::pin(async { true })
+        }
+
+        fn send_changed(&mut self, row: ControlRow) -> BoxFuture<'_, bool> {
+            self.changed.push(row);
+            Box::pin(async { true })
+        }
+    }
+
+    struct FailingSink {
+        fail_after: usize,
+        seen: usize,
+    }
+
+    impl EventSink for FailingSink {
+        fn send_rows(&mut self, rows: Vec<ControlRow>) -> BoxFuture<'_, bool> {
+            self.seen += rows.len();
+            let alive = self.seen <= self.fail_after;
+            Box::pin(async move { alive })
+        }
+    }
+
     #[tokio::test]
     async fn cli_r12_the_same_request_id_gives_the_same_answer() {
         let store = AnswerStore::with_limits(Duration::from_secs(600), 2);
@@ -422,6 +623,7 @@ mod tests {
         let gauge_a = Arc::clone(&gauge);
         let req_a = req.clone();
         let first = tokio::spawn(async move {
+            let mut sink = NoopSink;
             store_a
                 .execute_write(
                     Some("acc-a".into()),
@@ -430,7 +632,8 @@ mod tests {
                     &reg_a,
                     scope_a,
                     &gauge_a,
-                    move || async move {
+                    &mut sink,
+                    move |_| async move {
                         first_runs.fetch_add(1, Ordering::AcqRel);
                         first_started.notify_one();
                         first_release.notified().await;
@@ -442,7 +645,6 @@ mod tests {
 
         started.notified().await;
 
-        // Same id while running waits for the same result without starting a second task.
         let second_runs = Arc::clone(&runs);
         let store_b = store.clone();
         let reg_b = registry.clone();
@@ -450,6 +652,7 @@ mod tests {
         let gauge_b = Arc::clone(&gauge);
         let req_b = req.clone();
         let second = tokio::spawn(async move {
+            let mut sink = NoopSink;
             store_b
                 .execute_write(
                     Some("acc-a".into()),
@@ -458,7 +661,8 @@ mod tests {
                     &reg_b,
                     scope_b,
                     &gauge_b,
-                    move || async move {
+                    &mut sink,
+                    move |_| async move {
                         second_runs.fetch_add(1, Ordering::AcqRel);
                         written_reply(Some("acc-a"), 99)
                     },
@@ -475,8 +679,8 @@ mod tests {
         assert_eq!(reply_b, reply_a);
         assert_eq!(runs.load(Ordering::Acquire), 1);
 
-        // Same id after finish still returns the kept answer without running again.
         let third_runs = Arc::clone(&runs);
+        let mut sink = NoopSink;
         let reply_c = store
             .execute_write(
                 Some("acc-a".into()),
@@ -485,7 +689,8 @@ mod tests {
                 &registry,
                 scope.clone(),
                 &gauge,
-                move || async move {
+                &mut sink,
+                move |_| async move {
                     third_runs.fetch_add(1, Ordering::AcqRel);
                     written_reply(Some("acc-a"), 2)
                 },
@@ -494,7 +699,6 @@ mod tests {
         assert_eq!(reply_c, reply_a);
         assert_eq!(runs.load(Ordering::Acquire), 1);
 
-        // Account switch discards old answers; same id runs fresh for acc-b.
         let fourth_runs = Arc::clone(&runs);
         let reply_d = store
             .execute_write(
@@ -504,7 +708,8 @@ mod tests {
                 &registry,
                 scope.clone(),
                 &gauge,
-                move || async move {
+                &mut sink,
+                move |_| async move {
                     fourth_runs.fetch_add(1, Ordering::AcqRel);
                     written_reply(Some("acc-b"), 3)
                 },
@@ -513,7 +718,6 @@ mod tests {
         assert_eq!(reply_d, written_reply(Some("acc-b"), 3));
         assert_eq!(runs.load(Ordering::Acquire), 2);
 
-        // Cap eviction keeps at most `max_entries` finished answers.
         for idx in 2..=3 {
             let id = format!("req-{idx}");
             let r = mkdir_request(&id, "/B");
@@ -525,13 +729,13 @@ mod tests {
                     &registry,
                     scope.clone(),
                     &gauge,
-                    || async { written_reply(Some("acc-b"), 1) },
+                    &mut sink,
+                    |_| async { written_reply(Some("acc-b"), 1) },
                 )
                 .await;
         }
         assert_eq!(store.len(), 2);
 
-        // TTL expiry removes finished answers after `CONTROL_ANSWER_KEEP`.
         let future_now = crate::wiring::monotonic_now() + Duration::from_secs(601);
         store.prune_at(future_now);
         assert_eq!(store.len(), 0);
@@ -559,6 +763,7 @@ mod tests {
         let client_gauge = Arc::clone(&gauge);
         let client_req = req.clone();
         let client = tokio::spawn(async move {
+            let mut sink = NoopSink;
             client_store
                 .execute_write(
                     Some("acc-a".into()),
@@ -567,7 +772,8 @@ mod tests {
                     &client_reg,
                     client_scope,
                     &client_gauge,
-                    move || async move {
+                    &mut sink,
+                    move |_| async move {
                         work_runs.fetch_add(1, Ordering::AcqRel);
                         work_started.notify_one();
                         work_release.notified().await;
@@ -581,24 +787,21 @@ mod tests {
         started.notified().await;
         assert_eq!(gauge.work_under_way(), 1);
 
-        // Client disconnects: abort only the waiting task.
         client.abort();
         let _ = client.await;
 
-        // Work and gauge stay active after the client is gone.
         tokio::task::yield_now().await;
         assert_eq!(gauge.work_under_way(), 1);
 
         release.notify_one();
         finished.notified().await;
-        // Let the spawned task store the result and drop its gauge guard.
         while gauge.work_under_way() > 0 {
             tokio::task::yield_now().await;
         }
         assert_eq!(runs.load(Ordering::Acquire), 1);
 
-        // A later retry with the same id gets the finished answer without re-running.
         let retry_runs = Arc::clone(&runs);
+        let mut sink = NoopSink;
         let reply = store
             .execute_write(
                 Some("acc-a".into()),
@@ -607,7 +810,8 @@ mod tests {
                 &registry,
                 scope,
                 &gauge,
-                move || async move {
+                &mut sink,
+                move |_| async move {
                     retry_runs.fetch_add(1, Ordering::AcqRel);
                     written_reply(Some("acc-a"), 999)
                 },
@@ -615,6 +819,161 @@ mod tests {
             .await;
         assert_eq!(reply, written_reply(Some("acc-a"), 7));
         assert_eq!(runs.load(Ordering::Acquire), 1);
+    }
+
+    #[tokio::test]
+    async fn cli_r12_a_second_connection_gets_the_same_rows() {
+        let store = AnswerStore::with_limits(Duration::from_secs(600), 16);
+        let registry = TaskRegistry::new();
+        let scope = TaskScope::named("test.answers.rows");
+        let gauge = ControlGauge::new();
+        let emitted_first = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        let runs = Arc::new(AtomicUsize::new(0));
+        let req = mkdir_request("req-rows", "/Rows");
+
+        let work_runs = Arc::clone(&runs);
+        let work_first = Arc::clone(&emitted_first);
+        let work_release = Arc::clone(&release);
+        let store_a = store.clone();
+        let reg_a = registry.clone();
+        let scope_a = scope.clone();
+        let gauge_a = Arc::clone(&gauge);
+        let req_a = req.clone();
+        let first = tokio::spawn(async move {
+            let mut sink = CollectingSink::default();
+            let reply = store_a
+                .execute_write(
+                    Some("acc-a".into()),
+                    "req-rows".into(),
+                    req_a,
+                    &reg_a,
+                    scope_a,
+                    &gauge_a,
+                    &mut sink,
+                    move |mut write_sink| async move {
+                        work_runs.fetch_add(1, Ordering::AcqRel);
+                        write_sink.send_rows(vec![entry_row("r1")]).await;
+                        work_first.notify_one();
+                        work_release.notified().await;
+                        write_sink
+                            .send_rows(vec![entry_row("r2"), entry_row("r3")])
+                            .await;
+                        written_reply(Some("acc-a"), 3)
+                    },
+                )
+                .await;
+            (reply, sink.rows)
+        });
+
+        emitted_first.notified().await;
+
+        let store_b = store.clone();
+        let reg_b = registry.clone();
+        let scope_b = scope.clone();
+        let gauge_b = Arc::clone(&gauge);
+        let req_b = req.clone();
+        let second = tokio::spawn(async move {
+            let mut sink = CollectingSink::default();
+            let reply = store_b
+                .execute_write(
+                    Some("acc-a".into()),
+                    "req-rows".into(),
+                    req_b,
+                    &reg_b,
+                    scope_b,
+                    &gauge_b,
+                    &mut sink,
+                    |_| async { written_reply(Some("acc-a"), 99) },
+                )
+                .await;
+            (reply, sink.rows)
+        });
+
+        tokio::task::yield_now().await;
+        release.notify_one();
+
+        let (reply_a, rows_a) = first.await.unwrap();
+        let (reply_b, rows_b) = second.await.unwrap();
+        let expected = vec![entry_row("r1"), entry_row("r2"), entry_row("r3")];
+        assert_eq!(reply_a, written_reply(Some("acc-a"), 3));
+        assert_eq!(reply_b, reply_a);
+        assert_eq!(rows_a, expected);
+        assert_eq!(rows_b, expected);
+
+        let mut sink_c = CollectingSink::default();
+        let reply_c = store
+            .execute_write(
+                Some("acc-a".into()),
+                "req-rows".into(),
+                req,
+                &registry,
+                scope,
+                &gauge,
+                &mut sink_c,
+                |_| async { written_reply(Some("acc-a"), 100) },
+            )
+            .await;
+        assert_eq!(reply_c, reply_a);
+        assert_eq!(sink_c.rows, expected);
+        assert_eq!(runs.load(Ordering::Acquire), 1);
+    }
+
+    #[tokio::test]
+    async fn cli_r12_a_lost_client_does_not_stop_the_rows() {
+        let store = AnswerStore::with_limits(Duration::from_secs(600), 16);
+        let registry = TaskRegistry::new();
+        let scope = TaskScope::named("test.answers.lost_client");
+        let gauge = ControlGauge::new();
+        let req = mkdir_request("req-lost", "/Lost");
+
+        let mut failing = FailingSink {
+            fail_after: 0,
+            seen: 0,
+        };
+        let _ = store
+            .execute_write(
+                Some("acc-a".into()),
+                "req-lost".into(),
+                req.clone(),
+                &registry,
+                scope.clone(),
+                &gauge,
+                &mut failing,
+                |mut write_sink| async move {
+                    assert!(write_sink.send_rows(vec![entry_row("a")]).await);
+                    assert!(
+                        write_sink
+                            .send_rows(vec![entry_row("b"), entry_row("c")])
+                            .await
+                    );
+                    written_reply(Some("acc-a"), 3)
+                },
+            )
+            .await;
+
+        while gauge.work_under_way() > 0 {
+            tokio::task::yield_now().await;
+        }
+
+        let mut replay = CollectingSink::default();
+        let reply = store
+            .execute_write(
+                Some("acc-a".into()),
+                "req-lost".into(),
+                req,
+                &registry,
+                scope,
+                &gauge,
+                &mut replay,
+                |_| async { written_reply(Some("acc-a"), 99) },
+            )
+            .await;
+        assert_eq!(reply, written_reply(Some("acc-a"), 3));
+        assert_eq!(
+            replay.rows,
+            vec![entry_row("a"), entry_row("b"), entry_row("c")]
+        );
     }
 
     #[tokio::test]
@@ -627,6 +986,7 @@ mod tests {
 
         let first = mkdir_request("req-same", "/First");
         let other = mkdir_request("req-same", "/Other");
+        let mut sink = NoopSink;
 
         let reply_first = store
             .execute_write(
@@ -636,7 +996,8 @@ mod tests {
                 &registry,
                 scope.clone(),
                 &gauge,
-                || async { written_reply(Some("acc-a"), 1) },
+                &mut sink,
+                |_| async { written_reply(Some("acc-a"), 1) },
             )
             .await;
         assert_eq!(reply_first, written_reply(Some("acc-a"), 1));
@@ -650,7 +1011,8 @@ mod tests {
                 &registry,
                 scope,
                 &gauge,
-                move || async move {
+                &mut sink,
+                move |_| async move {
                     check_runs.fetch_add(1, Ordering::AcqRel);
                     written_reply(Some("acc-a"), 2)
                 },
@@ -684,6 +1046,7 @@ mod tests {
         let client_gauge = Arc::clone(&gauge);
         let client_req = req.clone();
         let client = tokio::spawn(async move {
+            let mut sink = NoopSink;
             client_store
                 .execute_write(
                     Some("acc-a".into()),
@@ -692,7 +1055,8 @@ mod tests {
                     &client_reg,
                     client_scope,
                     &client_gauge,
-                    move || async move {
+                    &mut sink,
+                    move |_| async move {
                         work_runs.fetch_add(1, Ordering::AcqRel);
                         work_started.notify_one();
                         std::future::pending::<ControlReply>().await
@@ -721,8 +1085,8 @@ mod tests {
         }
         assert_eq!(gauge.work_under_way(), 0);
 
-        // A later retry in the same generation gets outcome_unknown without running again.
         let retry_runs = Arc::clone(&runs);
+        let mut sink = NoopSink;
         let retry = store
             .execute_write(
                 Some("acc-a".into()),
@@ -731,7 +1095,8 @@ mod tests {
                 &registry,
                 scope,
                 &gauge,
-                move || async move {
+                &mut sink,
+                move |_| async move {
                     retry_runs.fetch_add(1, Ordering::AcqRel);
                     written_reply(Some("acc-a"), 1)
                 },

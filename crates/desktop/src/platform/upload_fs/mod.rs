@@ -12,7 +12,7 @@ pub(crate) use scan::{count_deferred, scan_dropped_paths, scan_paths};
 mod budget_support;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, File},
     io::{BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -134,10 +134,40 @@ pub(crate) struct Selection {
     deferred: Option<DeferredFolder>,
 }
 
+impl Selection {
+    pub(crate) fn display_name(&self) -> &str {
+        &self.candidate.display_name
+    }
+
+    pub(crate) fn is_folder(&self) -> bool {
+        self.candidate.kind == mypikpak_domain::transfers::UploadCandidateKind::Directory
+    }
+
+    /// Renames the root upload target before a grant is issued (CLI-R14 keep-both).
+    pub(crate) fn rename_target(&mut self, new_name: String) {
+        if self.is_folder() {
+            if let Some(deferred) = &mut self.deferred {
+                deferred.name.clone_from(&new_name);
+            }
+            for file in &mut self.files {
+                if let Some(rest) = file.relative_dir.split_once('/').map(|(_, tail)| tail) {
+                    file.relative_dir = format!("{new_name}/{rest}");
+                } else if !file.relative_dir.is_empty() {
+                    file.relative_dir.clone_from(&new_name);
+                }
+            }
+        } else if let Some(file) = self.files.first_mut() {
+            file.name.clone_from(&new_name);
+        }
+        self.candidate.display_name = new_name;
+    }
+}
+
 #[derive(Default)]
 struct Grants {
     session: Option<String>,
     by_id: HashMap<SourceGrantId, Selection>,
+    exclusive: HashSet<SourceGrantId>,
     portion: Arc<Mutex<Option<portion::PortionWalk>>>,
 }
 
@@ -160,6 +190,7 @@ impl NativeSources {
         let mut owner = mypikpak_core::sync::lock(&self.grants);
         if owner.session.as_deref() != session {
             owner.by_id.clear();
+            owner.exclusive.clear();
             owner.portion = Arc::default();
             owner.session = session.map(str::to_string);
         }
@@ -174,12 +205,54 @@ impl NativeSources {
         let mut selection = scan::scan(path, false)?;
         selection.files[0].name.clone_from(&name);
         selection.candidate.display_name = name;
+        self.issue_fresh(session, selection)
+            .map(|(candidate, _)| candidate.source_grant_id)
+    }
+
+    /// Issues a separate grant even when a dialog already selected this path.
+    pub(crate) fn issue_fresh(
+        &self,
+        session: &str,
+        selection: Selection,
+    ) -> Result<(UploadCandidate, u32), DomainError> {
         let mut grants = mypikpak_core::sync::lock(&self.grants);
         if grants.session.as_deref() != Some(session) {
             return Err(DomainError::SessionChanged);
         }
-        // LIB-B09: retries must never reuse a picker grant for the same path.
-        insert_grant(&mut grants, selection).map(|(candidate, _)| candidate.source_grant_id)
+        let issued = insert_grant(&mut grants, selection)?;
+        grants.exclusive.insert(issued.0.source_grant_id.clone());
+        Ok(issued)
+    }
+
+    /// Issues separate grants for every selection in a batch (CLI-R14).
+    /// If any insertion fails, grants issued earlier in this batch are removed
+    /// so nothing is left behind.
+    pub(crate) fn issue_fresh_batch(
+        &self,
+        session: &str,
+        selections: Vec<Selection>,
+    ) -> Result<Vec<(UploadCandidate, u32)>, DomainError> {
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
+        if grants.session.as_deref() != Some(session) {
+            return Err(DomainError::SessionChanged);
+        }
+        let mut issued = Vec::with_capacity(selections.len());
+        for selection in selections {
+            match insert_grant(&mut grants, selection) {
+                Ok(entry) => {
+                    grants.exclusive.insert(entry.0.source_grant_id.clone());
+                    issued.push(entry);
+                }
+                Err(error) => {
+                    for (candidate, _) in issued {
+                        grants.by_id.remove(&candidate.source_grant_id);
+                        grants.exclusive.remove(&candidate.source_grant_id);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(issued)
     }
 
     // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
@@ -191,16 +264,16 @@ impl NativeSources {
         let mut grants = mypikpak_core::sync::lock(&self.grants);
         if grants.session.as_deref() != Some(session) {
             grants.by_id.clear();
+            grants.exclusive.clear();
             grants.portion = Arc::default();
             grants.session = Some(session.to_string());
         }
         let mut issued = Vec::new();
         for selection in selections {
-            if let Some(existing) = grants
-                .by_id
-                .values()
-                .find(|existing| existing.root == selection.root)
-            {
+            if let Some(existing) = grants.by_id.iter().find(|(id, existing)| {
+                !grants.exclusive.contains(*id) && existing.root == selection.root
+            }) {
+                let existing = existing.1;
                 issued.push((existing.candidate.clone(), existing.empty));
                 continue;
             }
@@ -520,6 +593,7 @@ impl SourceGrants for NativeSources {
         if grants.session.as_deref() == Some(session) {
             for id in ids {
                 grants.by_id.remove(id);
+                grants.exclusive.remove(id);
             }
         }
     }
@@ -609,6 +683,42 @@ mod tests {
     use std::io::Write;
     use std::sync::Mutex;
     use std::time::Duration;
+
+    #[test]
+    fn cli_upload_grants_are_not_shared_with_a_dialog() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file.txt");
+        fs::write(&path, b"content").unwrap();
+        let sources = NativeSources::new(false);
+        sources.select_session(Some("session"));
+        let selection = scan::scan(path, false).unwrap();
+        let dialog = sources.issue("session", vec![selection.clone()]).unwrap();
+        let cli = sources.issue_fresh("session", selection.clone()).unwrap();
+        let second_cli = sources.issue_fresh("session", selection).unwrap();
+        assert_ne!(dialog[0].0.source_grant_id, cli.0.source_grant_id);
+        assert_ne!(cli.0.source_grant_id, second_cli.0.source_grant_id);
+        sources.consume("session", std::slice::from_ref(&cli.0.source_grant_id));
+        assert!(sources.resolve("session", &cli.0.source_grant_id).is_err());
+        assert!(
+            sources
+                .resolve("session", &dialog[0].0.source_grant_id)
+                .is_ok()
+        );
+        assert!(
+            sources
+                .resolve("session", &second_cli.0.source_grant_id)
+                .is_ok()
+        );
+
+        sources.consume(
+            "session",
+            std::slice::from_ref(&dialog[0].0.source_grant_id),
+        );
+        let selection = scan::scan(dir.path().join("file.txt"), false).unwrap();
+        let cli = sources.issue_fresh("session", selection.clone()).unwrap();
+        let later_dialog = sources.issue("session", vec![selection]).unwrap();
+        assert_ne!(cli.0.source_grant_id, later_dialog[0].0.source_grant_id);
+    }
 
     fn hex_upper(bytes: &[u8]) -> String {
         bytes.iter().map(|byte| format!("{byte:02X}")).collect()

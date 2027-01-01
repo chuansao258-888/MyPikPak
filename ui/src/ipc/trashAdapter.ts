@@ -1,6 +1,7 @@
+import { Channel } from "@tauri-apps/api/core";
 import { callIpc, hasCapability } from "./client";
 import { commands } from "./commands";
-import { type CapabilitySnapshotDto } from "./generated/bindings";
+import { type CapabilitySnapshotDto, type TrashChangeDto } from "./generated/bindings";
 import type { TrashPort } from "../features/trash";
 
 export function createTrashAdapter(capabilities: CapabilitySnapshotDto) {
@@ -14,6 +15,18 @@ export function createTrashAdapter(capabilities: CapabilitySnapshotDto) {
           filterCategory: input.filterCategory ?? null,
           sortDirection: input.sortDirection ?? null,
         }))
+      : undefined,
+    subscribeChanges: hasCapability(capabilities, "trash.list")
+      ? ({ expectedSessionId }, onEvent) => {
+          const channel = new Channel<TrashChangeDto>((event) => onEvent(event));
+          void callIpc("trash_subscribe_changes", () =>
+            commands.trashSubscribeChanges({ expectedSessionId }, channel)).catch(() => {
+            channel.onmessage = () => {};
+          });
+          return () => {
+            channel.onmessage = () => {};
+          };
+        }
       : undefined,
     moveToTrash: hasCapability(capabilities, "trash.entry.remove")
       ? (input) => callIpc("trash_move", () => commands.trashMove(input)).then((out) => out.results) : undefined,

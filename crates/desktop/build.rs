@@ -90,6 +90,7 @@ fn main() {
             "drive_copy",
             "drive_reconcile_mutation",
             "trash_move",
+            "trash_subscribe_changes",
             "trash_list",
             "trash_snapshot",
             "trash_restore",

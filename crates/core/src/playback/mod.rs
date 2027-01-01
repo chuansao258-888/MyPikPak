@@ -26,9 +26,10 @@ mod tracks;
 mod variant;
 mod volume_preference;
 
+pub use crate::limits::HISTORY_MAX_LIST_PAGES;
 pub use diag_port::{NoopPlaybackDiag, PlaybackDiag};
 pub use events::TICK_THROTTLE_MS;
-pub use film::{FILM_PAGE_CAP, FILM_QUEUE_LIMIT};
+pub use film::{FILM_PAGE_CAP, FILM_QUEUE_LIMIT, to_drive_category};
 pub use history::CLEAR_TOKEN_LIMIT;
 pub use history::HistoryService;
 pub use history::report_throttle::{PlayProgress, PlayReport, REPORT_INTERVAL_MS, ReportThrottle};

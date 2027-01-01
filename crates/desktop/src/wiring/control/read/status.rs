@@ -9,9 +9,10 @@ use super::ReadContext;
 pub async fn run(ctx: &dyn ReadContext, session_id: Option<&str>) -> (ControlOutcome, u64) {
     match ctx.index_status(session_id).await {
         Ok(snapshot) => (
-            ControlOutcome::Data(ControlData::Status {
+            ControlOutcome::Data(ControlData::AppStatus {
                 index: snapshot.index,
                 indexed_entries: snapshot.indexed_entries,
+                index_updated_at: snapshot.index_updated_at,
             }),
             0,
         ),

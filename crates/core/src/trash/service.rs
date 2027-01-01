@@ -134,6 +134,8 @@ pub struct TrashService {
     pub(in crate::trash) tokens: Mutex<TokenRegistry>,
     pub(in crate::trash) token_source: TokenSource,
     pub(in crate::trash) write_gate: tokio::sync::Mutex<()>,
+    pub(in crate::trash) change_subscribers:
+        Mutex<Vec<crate::trash::changes::TrashChangeSubscriber>>,
 }
 
 impl TrashService {
@@ -155,6 +157,7 @@ impl TrashService {
             tokens: Mutex::default(),
             token_source,
             write_gate: tokio::sync::Mutex::default(),
+            change_subscribers: Mutex::default(),
         }
     }
 
@@ -201,6 +204,25 @@ impl TrashService {
         captures: HashMap<EntryId, Capture>,
         scope_update: impl FnOnce(&mut ScopeState),
     ) -> Result<TrashOutcome, DomainError> {
+        let account = self.session.committed_account(expected_session_id)?;
+        let changed = match &outcome {
+            TrashOutcome::Remove { results, timed_out } => {
+                *timed_out
+                    || results
+                        .iter()
+                        .any(|item| item.outcome != MutationOutcome::Failed)
+            }
+            TrashOutcome::Restore {
+                outcome, timed_out, ..
+            } => {
+                *timed_out
+                    || matches!(outcome, Some(RestoreOutcome::Restored(results)) if results.iter().any(|item| item.outcome != MutationOutcome::Failed))
+            }
+            TrashOutcome::Purge { results } => results
+                .iter()
+                .any(|item| item.outcome != MutationOutcome::Failed),
+            TrashOutcome::Empty => true,
+        };
         crate::shared::write_ledger::settle_in_session(
             &self.session,
             expected_session_id,
@@ -241,6 +263,10 @@ impl TrashService {
                 let mut scope = crate::shared::sync::lock(&self.scope);
                 scope.select_session(expected_session_id);
                 scope_update(&mut scope);
+                drop(scope);
+                if changed {
+                    self.publish_change(account);
+                }
                 Ok(outcome)
             },
         )

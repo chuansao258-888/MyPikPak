@@ -69,6 +69,8 @@ pub(crate) struct SiteBrowser {
     unsettled: AtomicBool,
     /// SBR-R26: a lookup ended without a pass and still needs the user's check.
     needed: AtomicBool,
+    /// B2/CLI-R4: true when the app runs without a window; never calls `ensure_window`.
+    windows_disabled: AtomicBool,
     activity: Arc<RwLock<()>>,
     last_use: Arc<StdMutex<tokio::time::Instant>>,
     now: Arc<dyn Fn() -> tokio::time::Instant + Send + Sync>,
@@ -150,6 +152,7 @@ impl SiteBrowser {
             misses: AtomicU32::new(0),
             unsettled: AtomicBool::new(false),
             needed: AtomicBool::new(false),
+            windows_disabled: AtomicBool::new(false),
             activity: Arc::new(RwLock::new(())),
             last_use: Arc::new(StdMutex::new(last_use)),
             now,
@@ -168,8 +171,16 @@ impl SiteBrowser {
         self.needed.load(Ordering::Acquire)
     }
 
+    /// B2/CLI-R4: prevents opening the site window while the app has no window.
+    pub(crate) fn set_windows_disabled(&self, disabled: bool) {
+        self.windows_disabled.store(disabled, Ordering::Release);
+    }
+
     /// The answer without asking the site, while the user or a rest is awaited.
     fn may_ask(&self) -> Result<(), DomainError> {
+        if self.windows_disabled.load(Ordering::Acquire) {
+            return Err(DomainError::ScrapeCheckRequired);
+        }
         if !self.has_answer() && !self.known() {
             return Err(DomainError::ScrapeCheckRequired);
         }

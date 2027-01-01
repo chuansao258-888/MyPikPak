@@ -79,10 +79,16 @@ export interface TrashEmptyResult {
   newScopeEpoch: number;
 }
 
+export interface TrashChangeEvent {
+  accountScope: string;
+}
+
 export interface TrashPort {
   list(input: TrashListInput): Promise<TrashListOutput>;
   /** STU-B04: persisted first page painted before the silent server refresh. */
   loadSnapshot?(input: TrashListInput): Promise<TrashListOutput | null>;
+  /** CLI-R13: subscribe to account-scoped trash changes. */
+  subscribeChanges?(input: { expectedSessionId: string }, onEvent: (event: TrashChangeEvent) => void): () => void;
   moveToTrash?(input: TrashMoveInput): Promise<BatchItemResult[]>;
   restore?(input: TrashRestoreInput): Promise<TrashRestoreResult>;
   issueConfirmation?(input: { scope: ConfirmationScopeInput; expectedSessionId: string }): Promise<ConfirmationTicket>;

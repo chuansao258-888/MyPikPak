@@ -98,6 +98,13 @@ impl<'a> Output<'a> {
         }
     }
 
+    /// CLI-R11: what failed stands on stderr in the table mode.
+    pub(crate) fn failed_items(&mut self, rows: &[ControlRow]) {
+        if !self.json {
+            self.message(&table::failed_text(rows));
+        }
+    }
+
     /// Prints the error and gives its exit code.
     pub(crate) fn error(&mut self, account: Option<&str>, error: &ControlError) -> u8 {
         if self.json {
@@ -109,6 +116,24 @@ impl<'a> Output<'a> {
             0
         } else {
             error.code.exit_code()
+        }
+    }
+
+    pub(crate) fn error_with_rows(
+        &mut self,
+        account: Option<&str>,
+        error: &ControlError,
+        rows: &[ControlRow],
+    ) -> u8 {
+        if self.json && !rows.is_empty() {
+            self.answer(&json::partial_error_document(account, error, rows));
+            if self.closed {
+                0
+            } else {
+                error.code.exit_code()
+            }
+        } else {
+            self.error(account, error)
         }
     }
 }

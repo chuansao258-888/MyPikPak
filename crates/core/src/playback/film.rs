@@ -69,7 +69,7 @@ pub(super) fn resolve_film_order(
     resolve_parent_sort(display_store, account, parent_id)
 }
 
-fn to_drive_category(category: MediaCategory) -> EntryCategory {
+pub fn to_drive_category(category: MediaCategory) -> EntryCategory {
     match category {
         MediaCategory::Video => EntryCategory::Video,
         MediaCategory::Image => EntryCategory::Image,

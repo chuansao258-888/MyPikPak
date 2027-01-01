@@ -39,6 +39,7 @@ impl FakeCloud {
             kind: CloudTaskKind::Url,
             state,
             file_name: node.entry.name.clone(),
+            file_id: None,
             size_bytes: node.entry.size_bytes,
             progress_permille,
             created_at_unix_ms: None,

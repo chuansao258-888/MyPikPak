@@ -1,11 +1,31 @@
 use super::common::{BatchItemResultDto, batch_results, safe_integer};
-use mypikpak_core::trash::{DeleteOutcome, EmptyResult, TrashListOutcome};
+use mypikpak_core::trash::{DeleteOutcome, EmptyResult, TrashChange, TrashListOutcome};
 use mypikpak_domain::drive::{EntryCategory, EntryKind, FilterCategory, SortDirection};
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::trash::{ConfirmationScope, ConfirmationTicket, TrashEntry, TrashListQuery};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use specta_typescript::Number;
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrashSubscribeChangesInputDto {
+    pub expected_session_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashChangeDto {
+    pub account_scope: String,
+}
+
+impl From<TrashChange> for TrashChangeDto {
+    fn from(value: TrashChange) -> Self {
+        Self {
+            account_scope: value.account_scope,
+        }
+    }
+}
 
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -250,3 +250,33 @@ pub struct IndexStatusRecord {
     /// The newest generation row (building/failed/active), when any exists.
     pub latest: Option<GenerationRecord>,
 }
+
+/// Sort order for CLI `find` scans over the local index (CLI-R17).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FindSortOrder {
+    Size,
+    Date,
+    #[default]
+    Name,
+}
+
+/// Filter criteria for CLI `find` (CLI-R17, Ruling 3).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FindQuery {
+    pub folder_id: Option<String>,
+    pub folded_name: Option<String>,
+    pub filter: Option<mypikpak_domain::search::SearchFilter>,
+    pub min_size_bytes: Option<u64>,
+    pub max_size_bytes: Option<u64>,
+    pub older_than_ms: Option<i64>,
+    pub newer_than_ms: Option<i64>,
+    pub sort: FindSortOrder,
+    pub limit: usize,
+}
+
+/// Ordered entry ids from `find_ids`; rows are fetched in batches (B6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindHits {
+    pub entry_ids: Vec<String>,
+    pub more: bool,
+}

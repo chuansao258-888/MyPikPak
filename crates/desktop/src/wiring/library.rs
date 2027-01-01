@@ -269,6 +269,7 @@ pub(super) fn queue(
     })
 }
 
+#[derive(Clone)]
 pub(crate) struct ScrapeRuntime {
     pub queue: Arc<PreviewQueue>,
     cloud: Arc<Cloud>,

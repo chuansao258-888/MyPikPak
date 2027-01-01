@@ -132,6 +132,7 @@ fn record_of(wire: TaskWire) -> Option<CloudTaskRecord> {
         progress_permille: progress_permille(&wire),
         created_at_unix_ms: wire.created_ms(),
         error_code,
+        file_id: wire.file_id,
     })
 }
 

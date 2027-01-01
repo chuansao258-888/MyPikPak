@@ -23,6 +23,10 @@ pub const CONTROL_MAX_CONNECTIONS: usize = 8;
 pub const CONTROL_PIPE_INSTANCE_HEADROOM: usize = 2;
 /// CLI-R12: how long the answer to a `request_id` is kept.
 pub const CONTROL_ANSWER_KEEP: Duration = Duration::from_secs(600);
+/// How long an open CLI scrape job or organize plan keeps the app alive.
+pub const CONTROL_JOB_KEEP: Duration = Duration::from_secs(600);
+/// CLI-R12: maximum rows retained per writing command answer.
+pub const CONTROL_ANSWER_MAX_ROWS: usize = 20_000;
 /// CLI-R12: maximum kept answers per account before oldest finished entries are evicted.
 pub const CONTROL_ANSWER_MAX_ENTRIES: usize = 1_024;
 /// CLI-R5: an app that was never shown ends after this time without work.

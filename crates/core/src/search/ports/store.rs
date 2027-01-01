@@ -239,6 +239,27 @@ pub trait SearchIndexStore: Send + Sync {
             .collect()
     }
 
+    /// CLI-R17 / Ruling 3 / B5 / B6: one pass over the account's active or
+    /// building generation on the read pool, keeping only `(sort_key, entry_id)`.
+    /// Returns `Ok(None)` when no index generation exists.
+    fn find_ids(
+        &self,
+        _account: &str,
+        _query: &FindQuery,
+    ) -> Result<Option<FindHits>, DomainError> {
+        Ok(None)
+    }
+
+    /// CLI-R17 / B6: fetches one chunk of `entry_ids` in caller order with
+    /// location labels resolved.
+    fn find_rows(
+        &self,
+        account: &str,
+        entry_ids: &[String],
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.entries_by_ids(account, entry_ids)
+    }
+
     /// Computes recursive descendant stats (`folder_count`, `file_count`,
     /// `total_size_bytes`, `partial`) for `folder_id` in the selected
     /// generation using `idx_search_entries_parent`. Returns `Ok(None)` when

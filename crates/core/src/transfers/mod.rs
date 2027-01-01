@@ -15,6 +15,9 @@ mod upload;
 
 pub(crate) use state::sanitize_segment;
 pub use state::{is_quota_code, quota_error, stable_code};
+pub use upload::conflicts::{
+    ConflictDecision, ConflictPlan, TargetConflictError, check_target_conflicts, resolve_conflicts,
+};
 pub use upload::{
     ListingStamp, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAdmissionMetrics,
     UploadAnswer, UploadAssembly, UploadCompletionObserver, UploadCompletionSlot,

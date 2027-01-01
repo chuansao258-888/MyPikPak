@@ -1,4 +1,5 @@
 pub use crate::trash_common::*;
+use mypikpak_domain::trash::ConfirmationScope;
 
 #[tokio::test]
 async fn cursor_chain_matches_drive_semantics() {

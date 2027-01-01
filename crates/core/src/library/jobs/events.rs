@@ -1,5 +1,12 @@
 use mypikpak_domain::library::{ScrapeCandidate, ScrapeProgressEvent};
 
+/// B8/B14: who started an open scrape preview job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrapeOwner {
+    Page,
+    Cli,
+}
+
 /// LIB-B33b: named works join the front of a live job, 「刮削全部」 adds to the back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrapePlacement {

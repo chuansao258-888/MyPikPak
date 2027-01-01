@@ -16,7 +16,7 @@ impl LibraryService {
         if request_id.trim().is_empty()
             || request_id.len() > 128
             || folder_ids.is_empty()
-            || folder_ids.len() > 500
+            || folder_ids.len() > crate::limits::LIBRARY_TAG_WORKS_MAX
             || add.len() > 200
             || remove.len() > 500
             || remove.iter().any(|id| *id <= 0)

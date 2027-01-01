@@ -1,7 +1,5 @@
 //! CLI-R2: opens and closes the control pipe according to the allow switch.
-//! The preference lands in a later step, so `control_allowed()` defaults to
-//! `false` with a test override. Two quick calls to `set_allowed` always
-//! converge to the last requested state.
+//! Two quick calls to `set_allowed` converge to the last requested state.
 
 use std::sync::{
     Arc, OnceLock,
@@ -19,15 +17,15 @@ use crate::platform::{
 
 static ALLOWED_OVERRIDE: AtomicBool = AtomicBool::new(false);
 static HAS_OVERRIDE: AtomicBool = AtomicBool::new(false);
+static ALLOWED: AtomicBool = AtomicBool::new(false);
 
 /// Reads whether command-line control is allowed (CLI-R2).
-/// Returns `false` until the preference is wired in a later step.
 // reuse-ignore: CLI allow switch defaulting to off until the preference lands
 pub fn control_allowed() -> bool {
     if HAS_OVERRIDE.load(Ordering::Acquire) {
         ALLOWED_OVERRIDE.load(Ordering::Acquire)
     } else {
-        false
+        ALLOWED.load(Ordering::Acquire)
     }
 }
 
@@ -86,16 +84,16 @@ impl ControlGate {
                     ) {
                         Ok(opened) => {
                             server = Some(opened);
-                            let _ = loop_running_tx.send(true);
+                            loop_running_tx.send_replace(true);
                         }
                         Err(error) => {
                             log_open_failure(&error);
-                            let _ = loop_running_tx.send(false);
+                            loop_running_tx.send_replace(false);
                         }
                     }
                 } else if !desired && let Some(opened) = server.take() {
                     opened.close().await;
-                    let _ = loop_running_tx.send(false);
+                    loop_running_tx.send_replace(false);
                 }
 
                 if desired_rx.changed().await.is_err() {
@@ -104,7 +102,7 @@ impl ControlGate {
             }
             if let Some(opened) = server.take() {
                 opened.close().await;
-                let _ = loop_running_tx.send(false);
+                loop_running_tx.send_replace(false);
             }
         }));
 
@@ -155,6 +153,7 @@ pub(super) fn install_process_gate(gate: ControlGate) {
 /// Opens or closes the process-wide control pipe at run time (CLI-R2).
 // reuse-ignore: process-wide CLI allow switch; ControlGate::set_allowed is the instance method
 pub fn set_allowed(allowed: bool) {
+    ALLOWED.store(allowed, Ordering::Release);
     if let Some(gate) = PROCESS_GATE.get() {
         gate.set_allowed(allowed);
     }
@@ -202,7 +201,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cli_r2_nothing_listens_until_it_is_allowed() {
+    async fn cli_r2_the_switch_opens_and_closes_the_pipe() {
         set_control_allowed_for_test(None);
         assert!(!control_allowed());
 

@@ -24,13 +24,30 @@ pub(crate) fn write_of(request: &ControlRequest) -> Option<&ControlWrite> {
         | Ls { .. }
         | Info { .. }
         | Search { .. }
+        | Find { .. }
         | TrashList { .. }
         | TransfersList
-        | TasksList { .. } => None,
+        | TasksList { .. }
+        | Duplicates { .. }
+        | ArchiveList { .. }
+        | ArchiveStatus { .. }
+        | HistoryList { .. }
+        | LibraryRoots
+        | LibraryWorks { .. }
+        | LibraryInfo { .. }
+        | LibraryNames { .. }
+        | ScrapeResults { .. }
+        | OrganizeStatus
+        | CollectionsList
+        | CollectionItems { .. }
+        | SharesList { .. }
+        | ShareInfo { .. }
+        | ShareView { .. } => None,
         Mkdir { write, .. }
         | Mv { write, .. }
         | Cp { write, .. }
         | Rename { write, .. }
+        | RenameMany { write, .. }
         | Rm { write, .. }
         | TrashRestore { write, .. }
         | Upload { write, .. }
@@ -39,7 +56,30 @@ pub(crate) fn write_of(request: &ControlRequest) -> Option<&ControlWrite> {
         | TransfersResume { write, .. }
         | TransfersCancel { write, .. }
         | Add { write, .. }
-        | Subtitle { write, .. } => Some(write),
+        | Subtitle { write, .. }
+        | Star { write, .. }
+        | Unpack { write, .. }
+        | LibraryRootAdd { write, .. }
+        | LibraryRootRemove { write, .. }
+        | LibraryTag { write, .. }
+        | LibraryTagRename { write, .. }
+        | LibraryCode { write, .. }
+        | LibrarySync { write, .. }
+        | ScrapePreview { write, .. }
+        | ScrapeChoose { write, .. }
+        | ScrapeApply { write, .. }
+        | OrganizePlan { write, .. }
+        | OrganizeRun { write, .. }
+        | OrganizeStop { write, .. }
+        | OrganizeResume { write, .. }
+        | OrganizeUndo { write, .. }
+        | CollectionCreate { write, .. }
+        | CollectionRename { write, .. }
+        | CollectionMove { write, .. }
+        | CollectionAdd { write, .. }
+        | CollectionRemove { write, .. }
+        | ShareCreate { write, .. }
+        | ShareSave { write, .. } => Some(write),
     }
 }
 
@@ -52,13 +92,30 @@ pub(crate) fn write_of_mut(request: &mut ControlRequest) -> Option<&mut ControlW
         | Ls { .. }
         | Info { .. }
         | Search { .. }
+        | Find { .. }
         | TrashList { .. }
         | TransfersList
-        | TasksList { .. } => None,
+        | TasksList { .. }
+        | Duplicates { .. }
+        | ArchiveList { .. }
+        | ArchiveStatus { .. }
+        | HistoryList { .. }
+        | LibraryRoots
+        | LibraryWorks { .. }
+        | LibraryInfo { .. }
+        | LibraryNames { .. }
+        | ScrapeResults { .. }
+        | OrganizeStatus
+        | CollectionsList
+        | CollectionItems { .. }
+        | SharesList { .. }
+        | ShareInfo { .. }
+        | ShareView { .. } => None,
         Mkdir { write, .. }
         | Mv { write, .. }
         | Cp { write, .. }
         | Rename { write, .. }
+        | RenameMany { write, .. }
         | Rm { write, .. }
         | TrashRestore { write, .. }
         | Upload { write, .. }
@@ -67,7 +124,30 @@ pub(crate) fn write_of_mut(request: &mut ControlRequest) -> Option<&mut ControlW
         | TransfersResume { write, .. }
         | TransfersCancel { write, .. }
         | Add { write, .. }
-        | Subtitle { write, .. } => Some(write),
+        | Subtitle { write, .. }
+        | Star { write, .. }
+        | Unpack { write, .. }
+        | LibraryRootAdd { write, .. }
+        | LibraryRootRemove { write, .. }
+        | LibraryTag { write, .. }
+        | LibraryTagRename { write, .. }
+        | LibraryCode { write, .. }
+        | LibrarySync { write, .. }
+        | ScrapePreview { write, .. }
+        | ScrapeChoose { write, .. }
+        | ScrapeApply { write, .. }
+        | OrganizePlan { write, .. }
+        | OrganizeRun { write, .. }
+        | OrganizeStop { write, .. }
+        | OrganizeResume { write, .. }
+        | OrganizeUndo { write, .. }
+        | CollectionCreate { write, .. }
+        | CollectionRename { write, .. }
+        | CollectionMove { write, .. }
+        | CollectionAdd { write, .. }
+        | CollectionRemove { write, .. }
+        | ShareCreate { write, .. }
+        | ShareSave { write, .. } => Some(write),
     }
 }
 
@@ -79,7 +159,12 @@ fn waits(request: &ControlRequest) -> bool {
         Upload { wait, .. }
         | Download { wait, .. }
         | Add { wait, .. }
-        | Subtitle { wait, .. } if *wait != ControlWait::Queued
+        | Subtitle { wait, .. }
+        | Unpack { wait, .. }
+        | ScrapePreview { wait, .. }
+        | ScrapeApply { wait, .. }
+        | OrganizeRun { wait, .. }
+        | OrganizeUndo { wait, .. } if *wait != ControlWait::Queued
     )
 }
 
@@ -95,6 +180,27 @@ fn look_at(request: &ControlRequest) -> &'static str {
         | TransfersCancel { .. } => "Look with: mypikpak transfers list",
         Add { .. } => "Look with: mypikpak tasks list",
         Rm { .. } | TrashRestore { .. } => "Look with: mypikpak trash list",
+        LibraryRootAdd { .. }
+        | LibraryRootRemove { .. }
+        | LibraryTag { .. }
+        | LibraryTagRename { .. }
+        | LibraryCode { .. }
+        | LibrarySync { .. }
+        | ScrapePreview { .. }
+        | ScrapeChoose { .. }
+        | ScrapeApply { .. } => "Look with: mypikpak library works",
+        OrganizePlan { .. }
+        | OrganizeRun { .. }
+        | OrganizeStop { .. }
+        | OrganizeResume { .. }
+        | OrganizeUndo { .. } => "Look with: mypikpak library organize-status",
+        CollectionCreate { .. }
+        | CollectionRename { .. }
+        | CollectionMove { .. }
+        | CollectionAdd { .. }
+        | CollectionRemove { .. } => "Look with: mypikpak collections list",
+        ShareCreate { .. } | ShareSave { .. } => "Look with: mypikpak shares list",
+        Unpack { .. } => "Look with: mypikpak ls",
         _ => "Look with: mypikpak ls",
     }
 }

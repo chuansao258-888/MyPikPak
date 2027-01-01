@@ -29,3 +29,51 @@ pub mod subtitle_ai;
 pub mod transfers;
 pub mod trash;
 pub mod window;
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn subscribe_account_changes<R, T, D, F>(
+    window: &tauri::WebviewWindow<R>,
+    state: &crate::wiring::AppState,
+    expected_session_id: String,
+    kind: crate::wiring::StreamKind,
+    operation: &'static str,
+    mut events: tokio::sync::mpsc::Receiver<T>,
+    on_event: tauri::ipc::Channel<D>,
+    scope_of: F,
+) -> Result<(), crate::ipc::error::IpcError>
+where
+    R: tauri::Runtime,
+    T: Send + Into<D> + 'static,
+    D: serde::Serialize + Send + 'static,
+    F: Fn(&T) -> &str + Send + 'static,
+{
+    crate::ipc::command::require_scope(window, crate::ipc::command::WindowScope::Workspace)?;
+    state
+        .session
+        .committed_account(&expected_session_id)
+        .map_err(|error| {
+            crate::ipc::error::IpcError::drive(
+                error,
+                crate::ipc::error::DriveContext::Initial,
+                operation,
+            )
+        })?;
+    let label = window.label().to_owned();
+    state.streams.abort(&label, kind.clone());
+    let session = state.session.clone();
+    let generation = state.streams.next_generation();
+    state.streams.replace(&label, kind, generation, async move {
+        while let Some(change) = events.recv().await {
+            let Ok(account) = session.committed_account(&expected_session_id) else {
+                break;
+            };
+            if account != scope_of(&change) {
+                continue;
+            }
+            if on_event.send(change.into()).is_err() {
+                break;
+            }
+        }
+    });
+    Ok(())
+}

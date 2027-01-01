@@ -63,10 +63,15 @@ pub async fn settings_update<R: Runtime>(
             ) => Some(token.clone()),
             _ => None,
         };
+        let is_cli_switch = input.key == PreferenceKey::CliEnabled;
         let result = state
             .settings
             .update(&input.expected_session_id, input.key, input.value.into())
             .await;
+        if is_cli_switch && matches!(result, Ok(SettingsApplyStatus::Applied)) {
+            let enabled = state.settings.cli_enabled().await.unwrap_or(false);
+            crate::wiring::control::set_allowed(enabled);
+        }
         if matches!(result, Ok(SettingsApplyStatus::Applied))
             && let Some(token) = committed_wallpaper_token
         {

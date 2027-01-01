@@ -1,7 +1,7 @@
 use mypikpak_domain::{
     drive::{
-        DriveEntryDetail, DriveEntryHead, DriveFacetQuery, DriveListQuery, DrivePage, EntryId,
-        FilterCategory,
+        DriveEntry, DriveEntryDetail, DriveEntryHead, DriveFacetQuery, DriveListQuery, DrivePage,
+        EntryId, FilterCategory,
     },
     error::DomainError,
 };
@@ -9,6 +9,33 @@ use mypikpak_domain::{
 use super::{DriveService, FACET_OPERATION, GET_OPERATION, LIST_OPERATION, service::FacetChainKey};
 
 impl DriveService {
+    /// CLI-R9: every page of a folder, live, and an unreadable row is an error.
+    pub async fn list_folder_strict(
+        &self,
+        session_id: &str,
+        folder: Option<&EntryId>,
+    ) -> Result<Vec<DriveEntry>, DomainError> {
+        let mut query = DriveListQuery {
+            parent_id: folder.cloned(),
+            ..Default::default()
+        };
+        let mut entries = Vec::new();
+        loop {
+            let page = self
+                .list_directory_page(session_id, query.clone(), true)
+                .await?;
+            entries.extend(
+                page.items
+                    .into_iter()
+                    .filter(|entry| !mypikpak_domain::drive::is_internal_staging_name(&entry.name)),
+            );
+            query.cursor = page.next_cursor;
+            if query.cursor.is_none() {
+                return Ok(entries);
+            }
+        }
+    }
+
     pub async fn list_directory(
         &self,
         expected_session_id: &str,

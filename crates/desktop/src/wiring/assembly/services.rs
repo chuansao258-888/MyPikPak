@@ -453,6 +453,7 @@ impl AppState {
             subtitle_ai,
             play_history,
             media_handles: Arc::new(super::super::media_handles::MediaHandleRegistry::default()),
+            data_dir: thumbnail_data_dir,
             thumbnails,
             thumbnail_handles: Arc::new(
                 super::super::thumbnail_handles::ThumbnailHandleRegistry::default(),

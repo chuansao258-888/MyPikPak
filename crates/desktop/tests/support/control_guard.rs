@@ -13,6 +13,7 @@ const CLIENT_OUTPUT: &str = "crates/cli/src/output/";
 /// only with a rule in `docs/plans/headless-cli.md`; permanent delete, emptying
 /// the trash and taking back a share need the user's words (CLI-R7).
 const FIXED_LIST: &[&str] = &[
+    "ControlSecret(String)",
     "ClientHello{protocol, client_version}",
     "ClientFrame::Hello(ClientHello)",
     "ClientFrame::Request(ControlRequest)",
@@ -25,6 +26,10 @@ const FIXED_LIST: &[&str] = &[
     "OnConflict::Fail",
     "TransferSelection::All",
     "TransferSelection::Ids(Vec)",
+    "FindSort::Size",
+    "FindSort::Date",
+    "FindSort::Name",
+    "RenamePair{item, name}",
     "ControlRequest::AppStatus",
     "ControlRequest::Quota",
     "ControlRequest::Ls{folder, limit}",
@@ -45,6 +50,46 @@ const FIXED_LIST: &[&str] = &[
     "ControlRequest::TransfersCancel{write, transfers, confirmed}",
     "ControlRequest::Add{write, links, folder, wait}",
     "ControlRequest::TasksList{state, limit}",
+    "ControlRequest::Find{folder, name, filter, larger, smaller, older, newer, sort, limit}",
+    "ControlRequest::RenameMany{write, pairs}",
+    "ControlRequest::Star{write, items, starred}",
+    "ControlRequest::Duplicates{folder, larger, verify, limit}",
+    "ControlRequest::ArchiveList{archive, inner, password, limit}",
+    "ControlRequest::ArchiveStatus{operation}",
+    "ControlRequest::Unpack{write, archive, folder, inner, password, wait}",
+    "ControlRequest::HistoryList{limit}",
+    "ControlRequest::LibraryRoots",
+    "ControlRequest::LibraryRootAdd{write, folders}",
+    "ControlRequest::LibraryRootRemove{write, folder, confirmed}",
+    "ControlRequest::LibraryWorks{text, actor, tag, director, series, studio, label, state, subtitle, sort, limit}",
+    "ControlRequest::LibraryInfo{work}",
+    "ControlRequest::LibraryNames{kind, text, limit}",
+    "ControlRequest::LibraryTag{write, works, add, remove}",
+    "ControlRequest::LibraryTagRename{write, tag, name, confirmed}",
+    "ControlRequest::LibraryCode{write, work, code}",
+    "ControlRequest::LibrarySync{write}",
+    "ControlRequest::ScrapePreview{write, works, wait}",
+    "ControlRequest::ScrapeResults{job, limit}",
+    "ControlRequest::ScrapeChoose{write, job, work, candidate}",
+    "ControlRequest::ScrapeApply{write, job, works, overwrite_cover, subtitles, confirmed, wait}",
+    "ControlRequest::OrganizePlan{write, works, folder, all_together}",
+    "ControlRequest::OrganizeRun{write, plan, rows, confirmed, wait}",
+    "ControlRequest::OrganizeStatus",
+    "ControlRequest::OrganizeStop{write}",
+    "ControlRequest::OrganizeResume{write}",
+    "ControlRequest::OrganizeUndo{write, confirmed, wait}",
+    "ControlRequest::CollectionsList",
+    "ControlRequest::CollectionItems{collection, below, limit}",
+    "ControlRequest::CollectionCreate{write, name, parent}",
+    "ControlRequest::CollectionRename{write, collection, name}",
+    "ControlRequest::CollectionMove{write, collection, parent}",
+    "ControlRequest::CollectionAdd{write, collection, items}",
+    "ControlRequest::CollectionRemove{write, collection, items}",
+    "ControlRequest::SharesList{limit}",
+    "ControlRequest::ShareInfo{share}",
+    "ControlRequest::ShareCreate{write, items, days, until, password, confirmed}",
+    "ControlRequest::ShareView{link, passcode, folder, limit}",
+    "ControlRequest::ShareSave{write, link, passcode, ids, folder}",
     "ControlRequest::Subtitle{write, video, to_lang, wait}",
 ];
 
@@ -74,6 +119,13 @@ fn request_types(source: &str) -> Vec<String> {
         }
         match item {
             syn::Item::Use(_) => {}
+            syn::Item::Impl(item)
+                if matches!(&*item.self_ty, syn::Type::Path(path) if path.path.is_ident("ControlSecret"))
+                    && item.trait_.as_ref().is_some_and(|(_, path, _)| {
+                        path.segments
+                            .last()
+                            .is_some_and(|segment| segment.ident == "Debug")
+                    }) => {}
             syn::Item::Struct(item) => {
                 found.push(format!("{}{}", item.ident, fields(&item.fields)));
             }

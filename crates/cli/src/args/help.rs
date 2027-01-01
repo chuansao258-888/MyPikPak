@@ -1,8 +1,20 @@
 //! The help texts, as words and as a tree for `--json`.
 
+use mypikpak_domain::limits;
 use serde_json::{Value, json};
 
-use super::commands::{COMMANDS, Flag, GLOBAL_FLAGS, Spec, find};
+use super::commands::{COMMANDS, Flag, GLOBAL_FLAGS, Kind, Spec, find};
+
+fn item_limit(kind: Kind) -> Option<usize> {
+    match kind {
+        Kind::Star | Kind::Unstar => Some(mypikpak_core::drive::WRITE_BATCH_MAX),
+        Kind::SharesCreate => Some(mypikpak_core::share::SHARE_BATCH_MAX),
+        Kind::LibraryAdd => Some(mypikpak_core::library::LIBRARY_ROOT_BATCH_MAX),
+        Kind::LibraryTag => Some(mypikpak_core::library::LIBRARY_TAG_WORKS_MAX),
+        Kind::LibraryOrganize => Some(mypikpak_core::library::LIBRARY_ORGANIZE_MAX_PICKED),
+        _ => None,
+    }
+}
 
 fn flag_form(flag: &Flag) -> String {
     match flag.value {
@@ -56,6 +68,9 @@ pub(crate) fn text_of(command: Option<&str>) -> String {
         return overview();
     };
     let mut text = format!("{}.\n\nUsage: mypikpak {}\n", spec.purpose, form(spec));
+    if let Some(max) = item_limit(spec.kind) {
+        text.push_str(&format!("\nAt most {max} items.\n"));
+    }
     if !spec.flags.is_empty() {
         text.push_str(&format!("\nFlags:\n{}", flag_lines(spec.flags)));
     }
@@ -78,11 +93,41 @@ pub(crate) fn help_tree(command: Option<&str>) -> Value {
             json!({
                 "name": spec.name,
                 "usage": format!("mypikpak {}", form(spec)),
+                "operands": spec.synopsis,
                 "purpose": spec.purpose,
                 "flags": flags_tree(spec.flags),
                 "example": spec.example,
+                "changes": spec.changes,
+                "asks": spec.asks,
+                "maxItems": item_limit(spec.kind),
             })
         })
         .collect();
-    json!({ "commands": commands, "options": flags_tree(GLOBAL_FLAGS) })
+    json!({
+        "commands": commands,
+        "options": flags_tree(GLOBAL_FLAGS),
+        "limits": {
+            "writeItems": limits::CONTROL_WRITE_MAX_ITEMS,
+            "listRows": limits::CONTROL_LIST_DEFAULT_ROWS,
+            "fromItems": limits::CONTROL_WRITE_MAX_ITEMS,
+            "starItems": mypikpak_core::drive::WRITE_BATCH_MAX,
+            "shareCreateItems": mypikpak_core::share::SHARE_BATCH_MAX,
+            "libraryRootAddItems": mypikpak_core::library::LIBRARY_ROOT_BATCH_MAX,
+            "organizeWorks": mypikpak_core::library::LIBRARY_ORGANIZE_MAX_PICKED,
+            "libraryTagWorks": mypikpak_core::library::LIBRARY_TAG_WORKS_MAX,
+        },
+        "exitCodes": {
+            "0": "ok",
+            "1": "failed",
+            "2": "usage",
+            "3": "not signed in or human check",
+            "4": "not found or ambiguous",
+            "5": "switched off or not confirmed",
+            "6": "no space or quota",
+            "7": "network or PikPak",
+            "8": "app not reachable or other version",
+            "9": "--wait ran out of time, the work goes on",
+            "10": "a part failed",
+        },
+    })
 }

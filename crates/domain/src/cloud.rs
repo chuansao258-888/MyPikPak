@@ -64,6 +64,7 @@ pub struct CloudTaskRecord {
     pub kind: CloudTaskKind,
     pub state: CloudTaskState,
     pub file_name: String,
+    pub file_id: Option<String>,
     pub size_bytes: Option<u64>,
     pub progress_permille: u32,
     pub created_at_unix_ms: Option<i64>,

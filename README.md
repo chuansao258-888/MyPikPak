@@ -120,7 +120,18 @@ mypikpak upload ./film.mkv --to /Videos --wait
 mypikpak download /Videos/film.mkv
 ```
 
-Add `--json` for machine-readable JSON on stdout. Run `mypikpak --help` for all commands and options.
+Add `--json` for machine-readable JSON on stdout.
+Run `mypikpak --help` for all commands and options.
+`mypikpak help --json` lists commands, flags, limits and exit codes.
+
+An agent works in this order:
+1. Look (`status`, `find`, `ls`, `library works`).
+2. `--dry-run` on every write.
+3. Show the user what would change.
+4. Write, with `--yes` when the command asks.
+
+Passwords go in on stdin (`--password-stdin`, `--passcode-stdin`), never as a flag value.
+`--from <file>` or `--from -` reads items, one per line.
 
 </details>
 

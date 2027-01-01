@@ -2,6 +2,7 @@
 //! It builds no window (`cli_r4_the_control_wiring_names_no_window`).
 
 mod answers;
+pub mod areas;
 mod errors;
 mod gate;
 mod gauge;
@@ -9,8 +10,10 @@ mod hello;
 pub mod read;
 mod session;
 mod table;
+pub mod write;
 
-pub use answers::AnswerStore;
+pub use answers::{AnswerSink, AnswerStore};
+pub use areas::{Areas, Call};
 pub use errors::{
     control_error_code_label, fixed_error, fixed_message, map_domain_error, to_control_error,
 };
@@ -130,14 +133,18 @@ impl ReadContext for AppReadContext {
                 return Ok(IndexStatusSnapshot {
                     index: SearchIndexPhase::NotBuilt,
                     indexed_entries: 0,
+                    index_updated_at: None,
                 });
             };
-            let state = mypikpak_core::tasks::spawn_blocking(move || search.status_snapshot(&sid))
-                .await
-                .map_err(|_| DomainError::StorageFailed)??;
+            let (state, index_updated_at) = mypikpak_core::tasks::spawn_blocking(move || {
+                search.status_snapshot_with_updated_at(&sid)
+            })
+            .await
+            .map_err(|_| DomainError::StorageFailed)??;
             Ok(IndexStatusSnapshot {
                 index: state.phase,
                 indexed_entries: state.indexed_entries,
+                index_updated_at,
             })
         })
     }
@@ -250,6 +257,21 @@ impl EventSink for ConnectionEventSink<'_> {
                 .is_ok()
         })
     }
+
+    // reuse-ignore: writes one changed row event onto the pipe for --follow
+    fn send_changed(&mut self, row: ControlRow) -> BoxFuture<'_, bool> {
+        Box::pin(async move {
+            self.connection
+                .write(&AppFrame::Event(ControlEvent::Changed(Box::new(row))))
+                .await
+                .is_ok()
+        })
+    }
+
+    // reuse-ignore: ends when the client pipe closes or the server shuts down
+    fn closed(&mut self) -> BoxFuture<'_, ()> {
+        Box::pin(self.connection.closed())
+    }
 }
 
 #[cfg(windows)]
@@ -261,6 +283,7 @@ struct ControlConnectionHandler {
     registry: TaskRegistry,
     session: Arc<dyn SessionCheck>,
     read_ctx: Arc<dyn ReadContext>,
+    areas: Option<Arc<Areas>>,
 }
 
 #[cfg(windows)]
@@ -274,6 +297,7 @@ impl ControlHandler for ControlConnectionHandler {
         let registry = self.registry.clone();
         let session = Arc::clone(&self.session);
         let read_ctx = Arc::clone(&self.read_ctx);
+        let areas = self.areas.clone();
         Box::pin(async move {
             let _conn_guard = gauge.enter_connection();
             if !handshake(
@@ -319,10 +343,15 @@ impl ControlHandler for ControlConnectionHandler {
                 let request_for_task = request.clone();
                 let account_for_task = identity.account.clone();
                 let session_for_task = identity.session_id.clone();
+                let scope_for_task = identity.account_scope.clone();
                 let read_for_task = Arc::clone(&read_ctx);
+                let areas_for_task = areas.clone();
                 let write_scope = match identity.account_scope.as_deref() {
                     Some(account) => registry.account_scope(account),
                     None => TaskScope::Global,
+                };
+                let mut sink = ConnectionEventSink {
+                    connection: &mut connection,
                 };
                 answers
                     .execute_write(
@@ -332,14 +361,26 @@ impl ControlHandler for ControlConnectionHandler {
                         &registry,
                         write_scope,
                         &gauge,
-                        move || async move {
-                            let mut sink = NoopSink;
+                        &mut sink,
+                        move |mut write_sink| async move {
+                            let Some(areas_ref) = areas_for_task.as_deref() else {
+                                return ControlReply {
+                                    account: account_for_task,
+                                    outcome: mypikpak_domain::control::ControlOutcome::Error(
+                                        fixed_error(
+                                            mypikpak_domain::control::ControlErrorCode::UnknownRequest,
+                                        ),
+                                    ),
+                                };
+                            };
                             dispatch(
                                 &request_for_task,
                                 account_for_task,
                                 session_for_task.as_deref(),
+                                scope_for_task.as_deref(),
                                 read_for_task.as_ref(),
-                                &mut sink,
+                                areas_ref,
+                                &mut write_sink,
                             )
                             .await
                         },
@@ -350,17 +391,44 @@ impl ControlHandler for ControlConnectionHandler {
                 let mut sink = ConnectionEventSink {
                     connection: &mut connection,
                 };
-                dispatch(
-                    &request,
-                    identity.account,
-                    identity.session_id.as_deref(),
-                    read_ctx.as_ref(),
-                    &mut sink,
-                )
-                .await
+                if let Some(areas_ref) = areas.as_deref() {
+                    dispatch(
+                        &request,
+                        identity.account,
+                        identity.session_id.as_deref(),
+                        identity.account_scope.as_deref(),
+                        read_ctx.as_ref(),
+                        areas_ref,
+                        &mut sink,
+                    )
+                    .await
+                } else {
+                    table::dispatch_read_reply(
+                        &request,
+                        identity.account,
+                        identity.session_id.as_deref(),
+                        read_ctx.as_ref(),
+                        &mut sink,
+                    )
+                    .await
+                }
             };
             let _ = connection.write(&AppFrame::Reply(reply)).await;
         })
+    }
+}
+
+#[cfg(windows)]
+struct LibraryBusyGauge(Arc<mypikpak_core::library::LibraryService>);
+
+#[cfg(windows)]
+impl super::headless::BusyGauge for LibraryBusyGauge {
+    // reuse-ignore: combines library sync, scrape preview and organize idle counts (B13, Ruling 1)
+    fn work_under_way(&self) -> usize {
+        let keep = mypikpak_core::library::LIBRARY_IDLE_KEEP_MS;
+        usize::from(self.0.sync_is_busy())
+            + self.0.preview_busy_count(keep)
+            + self.0.organize_busy_count(keep)
     }
 }
 
@@ -377,20 +445,29 @@ pub(super) fn start<R: Runtime>(app: &AppHandle<R>) {
     let Ok(access) = Access::new(&sid) else {
         return;
     };
-    let state = app.try_state::<AppState>();
-    let session = state.as_ref().map(|s| Arc::clone(&s.session));
-    let account = state.as_ref().map(|s| Arc::clone(&s.account));
-    let drive = state.as_ref().map(|s| Arc::clone(&s.drive));
-    let search = state.as_ref().map(|s| Arc::clone(&s.search));
-    let registry = state
-        .as_ref()
-        .map(|s| s.tasks.clone())
-        .unwrap_or_else(|| crate::wiring::registry().clone());
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let session = Some(Arc::clone(&state.session));
+    let account = Some(Arc::clone(&state.account));
+    let drive = Some(Arc::clone(&state.drive));
+    let search = Some(Arc::clone(&state.search));
+    let registry = state.tasks.clone();
+    let areas = Some(Arc::new(Areas::from_state(&state)));
+
+    let gauge = busy_gauge();
+    if let Some(idle) = app.try_state::<super::headless::IdleRuntime>() {
+        let control_gauge: Arc<dyn super::headless::BusyGauge> = Arc::clone(&gauge) as _;
+        idle.register_gauge(control_gauge);
+        if let Some(library) = state.library.clone() {
+            idle.register_gauge(Arc::new(LibraryBusyGauge(library)));
+        }
+    }
 
     let handler = Arc::new(ControlConnectionHandler {
         app_version: app.package_info().version.to_string(),
         instance,
-        gauge: busy_gauge(),
+        gauge,
         answers: Arc::new(AnswerStore::new()),
         registry: registry.clone(),
         session: Arc::new(AppSessionCheck { session }),
@@ -399,6 +476,7 @@ pub(super) fn start<R: Runtime>(app: &AppHandle<R>) {
             drive,
             search,
         }),
+        areas,
     });
 
     // The gate, accept loop and connections belong to the process, not one account (CLI-R2).
@@ -465,6 +543,7 @@ mod tests {
                 drive: None,
                 search: None,
             }),
+            areas: None,
         });
         let server = ControlServer::open(name.clone(), access, handler, registry, scope).unwrap();
 
@@ -495,9 +574,10 @@ mod tests {
             reply,
             AppFrame::Reply(ControlReply {
                 account: None,
-                outcome: ControlOutcome::Data(ControlData::Status {
+                outcome: ControlOutcome::Data(ControlData::AppStatus {
                     index: SearchIndexPhase::NotBuilt,
                     indexed_entries: 0,
+                    index_updated_at: None,
                 }),
             })
         ));
@@ -532,6 +612,7 @@ mod tests {
                 drive: None,
                 search: None,
             }),
+            areas: None,
         });
         let gate = ControlGate::start(
             name.clone(),
@@ -607,7 +688,7 @@ mod tests {
             reply,
             AppFrame::Reply(ControlReply {
                 account: None,
-                outcome: ControlOutcome::Data(ControlData::Status { .. }),
+                outcome: ControlOutcome::Data(ControlData::AppStatus { .. }),
             })
         ));
 

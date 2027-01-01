@@ -101,7 +101,7 @@ export function TrashPage({
   const {
     viewState, state, page, tail, missingParent, setMissingParent, repick, setRepick,
     confirm, setConfirm, batch, setBatch, spaceRefusal, setSpaceRefusal, mountedRef, trashPortRef, onSessionChangedRef,
-    onContentRevisionRef, lastActionRef, lastRestoreTargetRef, canRestore, canDelete,
+    onContentRevisionRef, lastActionRef, lastRestoreTargetRef, noteSelfChange, canRestore, canDelete,
     canEmpty, updateTrash, showToast, showError, clearError,
   } = useTrashViewState({
     sessionId, trashPort, canList, active, refreshSignal,
@@ -121,7 +121,7 @@ export function TrashPage({
   } = useTrashMutations({
     sessionId, active, viewState, state, confirm, batch, canDelete, canEmpty, page, tail,
     trashPortRef, mountedRef, onSessionChangedRef, onContentRevisionRef, lastActionRef,
-    lastRestoreTargetRef, updateTrash, showToast, showError, clearError, setMissingParent, setConfirm, setBatch,
+    lastRestoreTargetRef, noteSelfChange, updateTrash, showToast, showError, clearError, setMissingParent, setConfirm, setBatch,
     setSpaceRefusal, handleLoadMore,
   });
 

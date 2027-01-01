@@ -8,34 +8,17 @@ pub async fn drive_subscribe_changes<R: Runtime>(
     input: DriveSubscribeChangesInputDto,
     on_event: Channel<DriveChangeDto>,
 ) -> Result<(), IpcError> {
-    require_scope(&window, WindowScope::Workspace)?;
-    let expected_session_id = input.expected_session_id;
-    state
-        .session
-        .committed_account(&expected_session_id)
-        .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
-    let label = window.label().to_owned();
-    state.streams.abort(&label, StreamKind::DriveChanges);
-    let search = state.search.clone();
-    let session = state.session.clone();
-    let mut events = search.subscribe_drive_changes();
-    let generation = state.streams.next_generation();
-    state
-        .streams
-        .replace(&label, StreamKind::DriveChanges, generation, async move {
-            while let Some(change) = events.recv().await {
-                let Ok(account) = session.committed_account(&expected_session_id) else {
-                    break;
-                };
-                if account != change.account_scope {
-                    continue;
-                }
-                if on_event.send(change.into()).is_err() {
-                    break;
-                }
-            }
-        });
-    Ok(())
+    let events = state.search.subscribe_drive_changes();
+    crate::commands::subscribe_account_changes(
+        &window,
+        &state,
+        input.expected_session_id,
+        StreamKind::DriveChanges,
+        LIST_OPERATION,
+        events,
+        on_event,
+        |change| &change.account_scope,
+    )
 }
 
 #[tauri::command]

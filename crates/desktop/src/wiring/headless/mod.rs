@@ -189,6 +189,9 @@ pub fn open_windows<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), tauri::
     }
     state.transfer.hold_restored_folders(false);
     state.notifications.set_hidden(false);
+    if let Some(browser) = state.site_browser.as_ref() {
+        browser.set_windows_disabled(false);
+    }
     let selection = lock(&state.startup).release();
     let session = {
         let mut inner = lock(&gate.inner);

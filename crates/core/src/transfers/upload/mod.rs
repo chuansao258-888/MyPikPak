@@ -1,5 +1,6 @@
 mod admission;
 mod cleanup;
+pub mod conflicts;
 pub(in crate::transfers) mod diag;
 mod engine;
 pub(in crate::transfers) mod folder_jobs;

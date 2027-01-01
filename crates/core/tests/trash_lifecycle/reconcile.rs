@@ -1,4 +1,6 @@
 pub use crate::trash_common::*;
+use mypikpak_core::drive::ReconcileOutcome;
+use mypikpak_domain::{drive::MutationReceiptId, trash::ConfirmationScope};
 
 #[tokio::test]
 async fn restore_returns_both_branches_and_replays_by_request() {

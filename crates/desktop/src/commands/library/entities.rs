@@ -10,7 +10,9 @@ const TAGS_EDIT_OPERATION: &str = "library_tags_edit";
 const TAG_RENAME_OPERATION: &str = "library_tag_rename";
 const TAG_DELETE_OPERATION: &str = "library_tag_delete";
 
-fn schedule_nfo_writes(
+/// B4: shared NFO rewrite scheduler used by both the page IPC commands and the
+/// control pipe; holds a control busy-gauge guard until every rewrite finishes.
+pub(crate) fn schedule_nfo_writes(
     tasks: &mypikpak_core::tasks::TaskRegistry,
     session: String,
     svc: std::sync::Arc<LibraryService>,
@@ -20,10 +22,12 @@ fn schedule_nfo_writes(
     if op_ids.is_empty() {
         return;
     }
+    let work = crate::wiring::control::busy_gauge().enter_request();
     tasks.spawn(
         "library.nfo_writes",
         mypikpak_core::tasks::TaskScope::Global,
         async move {
+            let _work = work;
             mypikpak_core::retry::sleep_for(NFO_REWRITE_DELAY).await;
             for op_id in op_ids {
                 let _ = svc.write_retry(&session, &op_id, &ports).await;

@@ -39,6 +39,7 @@ export interface TrashMutationsArgs {
   onContentRevisionRef: RefObject<(() => void) | undefined>;
   lastActionRef: RefObject<{ kind: TrashActionKind; ids: string[]; targetFolderId: string | null; origin: HTMLElement | null } | null>;
   lastRestoreTargetRef: RefObject<string | null>;
+  noteSelfChange: () => void;
   updateTrash: (updater: (prev: TrashState) => TrashState) => void;
   showToast: (message: string) => void;
   showError: (message: string) => void;
@@ -67,6 +68,7 @@ export function useTrashMutations({
   onContentRevisionRef,
   lastActionRef,
   lastRestoreTargetRef,
+  noteSelfChange,
   updateTrash,
   showToast,
   showError,
@@ -129,6 +131,7 @@ export function useTrashMutations({
     const originals = state.items.flatMap((item, optimisticIndex) =>
       entryIds.includes(item.id) ? [{ ...item, optimisticIndex }] : []);
     updateTrash((prev) => removeTrashEntries(prev, entryIds));
+    noteSelfChange();
     trashPortRef.current
       .restore({ entryIds, targetFolderId, expectedSessionId: sessionId, requestId: newRequestId() })
       .then(
@@ -164,7 +167,7 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, state.items, updateTrash, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showToast, showError, setSpaceRefusal]);
+  }, [sessionId, state.items, updateTrash, noteSelfChange, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showToast, showError, setSpaceRefusal]);
 
   const issueConfirmation = useCallback((scope: { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all" }, origin: HTMLElement | null = null): Promise<void> => {
     if (!trashPortRef.current.issueConfirmation) {
@@ -234,6 +237,7 @@ export function useTrashMutations({
       action?.ids.includes(item.id) ? [{ ...item, optimisticIndex }] : []);
     setSpaceRefusal(null);
     if (action?.ids.length) updateTrash((prev) => removeTrashEntries(prev, action.ids));
+    noteSelfChange();
     trashPortRef.current
       .deletePermanently({ confirmationToken, expectedSessionId: sessionId })
       .then(
@@ -270,11 +274,12 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, state.items, updateTrash, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, issueConfirmation, setSpaceRefusal]);
+  }, [sessionId, state.items, updateTrash, noteSelfChange, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, issueConfirmation, setSpaceRefusal]);
 
   const runEmpty = useCallback((confirmationToken: string) => {
     if (!trashPortRef.current.empty) return;
     setSpaceRefusal(null);
+    noteSelfChange();
     trashPortRef.current
       .empty({ confirmationToken, expectedSessionId: sessionId })
       .then(
@@ -296,7 +301,7 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, updateTrash, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, issueConfirmation, setSpaceRefusal]);
+  }, [sessionId, updateTrash, noteSelfChange, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, issueConfirmation, setSpaceRefusal]);
 
   const submitConfirm = useCallback(() => {
     if (!confirm) return;

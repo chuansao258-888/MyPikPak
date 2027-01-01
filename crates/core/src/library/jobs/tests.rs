@@ -1,3 +1,4 @@
+use super::events::ScrapeOwner;
 use super::state::{Job, Sink};
 use crate::library::{ScrapeJobEvent, ScrapePlacement, ScrapeStage};
 use mypikpak_domain::{error::DomainError, library::*};
@@ -74,6 +75,141 @@ fn lib_b31_choose_and_retry_start_distinct_attempts() {
 }
 
 #[test]
+fn cli_r18_a_second_preview_is_busy() {
+    use super::state::Jobs;
+
+    let jobs = Jobs::default();
+    let (first, started) = jobs
+        .join(
+            "session",
+            1,
+            "job-1",
+            Some("req-1"),
+            &["folder-a".into()],
+            ScrapePlacement::Back,
+            ScrapeOwner::Cli,
+            100,
+            Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
+        )
+        .unwrap();
+    assert_eq!(first, "job-1");
+    assert!(started.is_some());
+
+    // B8: a second CLI preview does not join an open CLI job.
+    let err = jobs
+        .join(
+            "session",
+            1,
+            "job-2",
+            Some("req-2"),
+            &["folder-b".into()],
+            ScrapePlacement::Back,
+            ScrapeOwner::Cli,
+            101,
+            Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
+        )
+        .err();
+    assert_eq!(err, Some(DomainError::RequestConflict));
+
+    // Replaying the same request_id returns the open job without conflict.
+    let (replay, started) = jobs
+        .join(
+            "session",
+            1,
+            "job-3",
+            Some("req-1"),
+            &["folder-a".into()],
+            ScrapePlacement::Back,
+            ScrapeOwner::Cli,
+            102,
+            Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
+        )
+        .unwrap();
+    assert_eq!(replay, "job-1");
+    assert!(started.is_none());
+
+    // B8: a page opening while a CLI job runs joins it as before.
+    let (joined, started) = jobs
+        .join(
+            "session",
+            1,
+            "page-job",
+            Some("page-req"),
+            &["folder-c".into()],
+            ScrapePlacement::Front,
+            ScrapeOwner::Page,
+            103,
+            Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
+        )
+        .unwrap();
+    assert_eq!(joined, "job-1");
+    assert!(started.is_none());
+}
+
+#[test]
+fn cli_r18_the_panel_ends_only_its_own_job() {
+    use super::state::Jobs;
+
+    let jobs = Jobs::default();
+    let (id, _) = jobs
+        .join(
+            "session",
+            1,
+            "cli-job",
+            Some("req-cli"),
+            &["folder".into()],
+            ScrapePlacement::Back,
+            ScrapeOwner::Cli,
+            100,
+            Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
+        )
+        .unwrap();
+    assert_eq!(id, "cli-job");
+
+    // B14: closing the panel calls drop_job (Page owner only), so the CLI job stays open.
+    jobs.drop_job("session", "cli-job");
+    assert!(
+        jobs.access("session", 1, Some("cli-job"), |_| Ok(()))
+            .is_ok()
+    );
+
+    // Ending with the CLI owner drops it.
+    jobs.drop_job_by("session", "cli-job", ScrapeOwner::Cli);
+    assert_eq!(
+        jobs.access("session", 1, Some("cli-job"), |_| Ok(())),
+        Err(DomainError::OperationNotFound)
+    );
+}
+
+#[test]
+fn cli_r18_an_open_preview_keeps_the_app() {
+    use super::state::Jobs;
+
+    let jobs = Jobs::default();
+    assert_eq!(jobs.active_work_count(0, 600_000), 0);
+    jobs.join(
+        "session",
+        1,
+        "cli-job",
+        Some("req-cli"),
+        &["folder".into()],
+        ScrapePlacement::Back,
+        ScrapeOwner::Cli,
+        1_000,
+        Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
+    )
+    .unwrap();
+    // Used 599_999 ms ago: still keeps the hidden app alive.
+    assert_eq!(jobs.active_work_count(600_999, 600_000), 1);
+    // At 600_000 ms unused: expired and dropped so a hidden app may end.
+    assert_eq!(jobs.active_work_count(601_000, 600_000), 0);
+    assert_eq!(
+        jobs.access("session", 1, Some("cli-job"), |_| Ok(())),
+        Err(DomainError::OperationNotFound)
+    );
+}
+
+#[test]
 fn lib_b33b_a_finished_job_forgets_its_request_id() {
     use super::state::Jobs;
     let jobs = Jobs::default();
@@ -85,6 +221,8 @@ fn lib_b33b_a_finished_job_forgets_its_request_id() {
             request,
             &["folder".into()],
             ScrapePlacement::Back,
+            ScrapeOwner::Page,
+            0,
             Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
         )
         .unwrap()
@@ -220,6 +358,8 @@ fn lc84_r6_a_foreign_job_or_candidate_is_refused() {
             None,
             &["folder".into()],
             ScrapePlacement::Back,
+            ScrapeOwner::Page,
+            0,
             Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
         )
         .unwrap();

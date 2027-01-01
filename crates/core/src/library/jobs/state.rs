@@ -113,6 +113,8 @@ pub(super) struct Job {
     session: String,
     pub(super) epoch: u64,
     id: String,
+    owner: ScrapeOwner,
+    last_used_ms: i64,
     _cancel: watch::Sender<()>,
     wake: UnboundedSender<()>,
     sink: Sink,
@@ -133,15 +135,27 @@ impl Job {
         folders: &[String],
         sink: Sink,
     ) -> (Self, watch::Receiver<()>, UnboundedReceiver<()>) {
-        Self::new_placed(session, epoch, id, folders, ScrapePlacement::Back, sink)
+        Self::new_placed(
+            session,
+            epoch,
+            id,
+            folders,
+            ScrapePlacement::Back,
+            ScrapeOwner::Page,
+            0,
+            sink,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new_placed(
         session: &str,
         epoch: u64,
         id: &str,
         folders: &[String],
         placement: ScrapePlacement,
+        owner: ScrapeOwner,
+        now_ms: i64,
         sink: Sink,
     ) -> (Self, watch::Receiver<()>, UnboundedReceiver<()>) {
         let (cancel, stop) = watch::channel(());
@@ -165,6 +179,8 @@ impl Job {
                 session: session.into(),
                 epoch,
                 id: id.into(),
+                owner,
+                last_used_ms: now_ms,
                 _cancel: cancel,
                 wake,
                 sink,
@@ -181,6 +197,14 @@ impl Job {
             stop,
             waking,
         )
+    }
+
+    pub(super) fn touch(&mut self, now_ms: i64) {
+        self.last_used_ms = now_ms;
+    }
+
+    pub(super) fn is_idle_expired(&self, now_ms: i64, idle_ms: i64) -> bool {
+        now_ms.saturating_sub(self.last_used_ms) >= idle_ms
     }
 
     pub(super) fn set_source(&mut self, source: Arc<dyn ScrapeSource>) {
@@ -625,6 +649,22 @@ impl Job {
             .collect())
     }
 
+    pub(super) fn matched_ids(&self) -> Vec<String> {
+        self.order
+            .iter()
+            .filter(|folder| {
+                self.rows.get(*folder).is_some_and(|row| {
+                    !row.written
+                        && matches!(
+                            row.outcome.as_ref().map(|event| &event.outcome),
+                            Some(ScrapeOutcome::Matched(_))
+                        )
+                })
+            })
+            .cloned()
+            .collect()
+    }
+
     pub(super) fn status(&self) -> ScrapeStatus {
         let mut status = ScrapeStatus {
             job_id: self.id.clone(),
@@ -733,6 +773,8 @@ impl Jobs {
             None,
             folders,
             ScrapePlacement::Back,
+            ScrapeOwner::Page,
+            0,
             sink,
         )?;
         started.ok_or(DomainError::RequestConflict)
@@ -748,6 +790,8 @@ impl Jobs {
         request_id: Option<&str>,
         folders: &[String],
         placement: ScrapePlacement,
+        owner: ScrapeOwner,
+        now_ms: i64,
         sink: Sink,
     ) -> Result<(String, Option<Started>), DomainError> {
         let mut state = lock(&self.0);
@@ -756,12 +800,17 @@ impl Jobs {
         {
             return Ok((job_id, None));
         }
+        // B8: a CLI preview never joins an open job (page or CLI); it answers busy.
         let existing = if let Some(job) = state
             .job
             .as_mut()
             .filter(|job| job.session == session && job.epoch == epoch)
         {
+            if owner == ScrapeOwner::Cli {
+                return Err(DomainError::RequestConflict);
+            }
             job.join(folders, placement)?;
+            job.touch(now_ms);
             Some(job.id.clone())
         } else {
             None
@@ -788,7 +837,9 @@ impl Jobs {
                     (answers, Some(rx))
                 }
             };
-        let (job, stop, wake) = Job::new_placed(session, epoch, new_id, folders, placement, sink);
+        let (job, stop, wake) = Job::new_placed(
+            session, epoch, new_id, folders, placement, owner, now_ms, sink,
+        );
         state.job = Some(job);
         if let Some(request) = request_id {
             state
@@ -871,16 +922,39 @@ impl Jobs {
         }
     }
 
+    /// B14: closing the scrape panel ends only a job of the page.
     pub(super) fn drop_job(&self, session: &str, id: &str) {
+        self.drop_job_by(session, id, ScrapeOwner::Page);
+    }
+
+    /// Drops the job only when it belongs to `owner`.
+    pub(super) fn drop_job_by(&self, session: &str, id: &str, owner: ScrapeOwner) {
         let mut state = lock(&self.0);
         if state
             .job
             .as_ref()
-            .is_some_and(|job| job.session == session && job.id == id)
+            .is_some_and(|job| job.session == session && job.id == id && job.owner == owner)
         {
             state.job = None;
             state.requests.retain(|_, job_id| job_id.as_str() != id);
         }
+    }
+
+    /// Ruling 1: counts an open scrape job while it has been used within `idle_ms`.
+    // reuse-ignore: scrape job idle counter; organize/mod.rs counts organize runs and plans
+    pub(super) fn active_work_count(&self, now_ms: i64, idle_ms: i64) -> usize {
+        let mut state = lock(&self.0);
+        let expired_id = state
+            .job
+            .as_ref()
+            .filter(|job| job.is_idle_expired(now_ms, idle_ms))
+            .map(|job| job.id.clone());
+        if let Some(id) = expired_id {
+            state.job = None;
+            state.requests.retain(|_, job_id| job_id != &id);
+            return 0;
+        }
+        usize::from(state.job.is_some())
     }
 
     pub(super) fn drop_session(&self, epoch: u64) {

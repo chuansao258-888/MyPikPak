@@ -20,6 +20,84 @@ fn invoke(host: &FakeHost, args: &[&str]) -> (u8, String) {
     );
     (code, String::from_utf8(out).unwrap())
 }
+
+fn invoke_in(host: &FakeHost, args: &[&str], stdin: &[u8]) -> (u8, String, String) {
+    let args: Vec<String> = args.iter().map(|s| (*s).into()).collect();
+    let mut input = Input {
+        lines: &mut std::io::Cursor::new(stdin.to_vec()),
+        terminal: false,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(
+        &args,
+        &mut input,
+        host,
+        &mut Output::new(&mut out, &mut err, false),
+    );
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+#[test]
+fn cli_r18_a_share_ends_on_a_day_or_after_days() {
+    for (option, value, expected_days, expected_until) in [
+        ("--days", "7", Some(7), None),
+        ("--until", "2027-03-01", None, Some("2027-03-01")),
+    ] {
+        let host = FakeHost::new();
+        let server = testing::server(&host.name, &["one"], PROTOCOL_VERSION, vec![]);
+        assert_eq!(
+            invoke(
+                &host,
+                &[
+                    "shares",
+                    "create",
+                    "/a",
+                    option,
+                    value,
+                    "--yes",
+                    "--no-launch"
+                ]
+            )
+            .0,
+            0
+        );
+        assert!(
+            matches!(&server.join().unwrap()[0], ControlRequest::ShareCreate { days, until, .. }
+            if *days == expected_days && until.as_deref() == expected_until)
+        );
+    }
+    let host = FakeHost::new();
+    assert_eq!(
+        invoke(
+            &host,
+            &[
+                "shares",
+                "create",
+                "/a",
+                "--days",
+                "7",
+                "--until",
+                "2027-03-01",
+                "--yes"
+            ]
+        )
+        .0,
+        2
+    );
+    assert_eq!(
+        invoke(
+            &host,
+            &["shares", "create", "/a", "--until", "2027-02-30", "--yes"]
+        )
+        .0,
+        2
+    );
+    assert_eq!(host.starts.get(), 0);
+}
 #[test]
 fn cli_r2_a_switched_off_app_is_not_started() {
     let mut host = FakeHost::new();
@@ -76,10 +154,12 @@ fn cli_r10_follow_prints_one_line_per_change() {
         path: None,
         size_bytes: None,
         modified_at: None,
+        old_path: None,
+        starred: None,
     });
     let events = vec![
-        AppFrame::Event(ControlEvent::Changed(row.clone())),
-        AppFrame::Event(ControlEvent::Changed(row)),
+        AppFrame::Event(ControlEvent::Changed(Box::new(row.clone()))),
+        AppFrame::Event(ControlEvent::Changed(Box::new(row))),
     ];
     let server = testing::server(&host.name, &["one"], PROTOCOL_VERSION, events);
     let (code, body) = invoke(
@@ -128,4 +208,128 @@ fn cli_r1_another_protocol_says_version_mismatch() {
         "version_mismatch"
     );
     assert!(server.join().unwrap().is_empty());
+}
+
+#[test]
+fn cli_r17_from_a_file_and_from_stdin() {
+    let host = FakeHost::new();
+    let path = std::env::temp_dir().join(format!(
+        "mypikpak-from-{}-{}.txt",
+        std::process::id(),
+        host.name.len()
+    ));
+    std::fs::write(&path, "\u{feff}/a\n\nid:2\n").unwrap();
+    let server = testing::server(&host.name, &["one"], PROTOCOL_VERSION, vec![]);
+    let from = path.to_string_lossy().into_owned();
+    assert_eq!(
+        invoke(
+            &host,
+            &["mv", "--from", &from, "/Movies", "--dry-run", "--no-launch"]
+        )
+        .0,
+        0
+    );
+    let requests = server.join().unwrap();
+    assert!(
+        matches!(&requests[0], ControlRequest::Mv { items, folder, .. }
+            if items == &["/a".to_owned(), "id:2".to_owned()] && folder == "/Movies"),
+        "{requests:?}"
+    );
+    let _ = std::fs::remove_file(&path);
+
+    let host = FakeHost::new();
+    let server = testing::server(&host.name, &["one"], PROTOCOL_VERSION, vec![]);
+    let (code, _, _) = invoke_in(
+        &host,
+        &["rename", "--from", "-", "--dry-run", "--no-launch"],
+        b"{\"item\":\"/a\",\"name\":\"b\"}\n",
+    );
+    assert_eq!(code, 0);
+    let requests = server.join().unwrap();
+    assert!(
+        matches!(&requests[0], ControlRequest::RenameMany { pairs, .. }
+            if pairs.len() == 1 && pairs[0].item == "/a" && pairs[0].name == "b"),
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn cli_r17_a_wrong_line_is_told_by_its_number() {
+    let host = FakeHost::new();
+    let path = std::env::temp_dir().join(format!(
+        "mypikpak-bad-{}-{}.txt",
+        std::process::id(),
+        host.name.len()
+    ));
+    std::fs::write(&path, "/a\nnot-an-item\n").unwrap();
+    let from = path.to_string_lossy().into_owned();
+    let (code, _, err) = invoke_in(&host, &["rm", "--from", &from, "--yes", "--no-launch"], b"");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(code, 2);
+    assert!(err.contains("Line 2") || err.contains("line 2"), "{err}");
+    assert_eq!(host.starts.get(), 0);
+}
+
+#[test]
+fn cli_r17_help_as_json_lists_every_command() {
+    let host = FakeHost::new();
+    let (code, body) = invoke(&host, &["help", "--json"]);
+    assert_eq!(code, 0);
+    let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let commands = value["data"]["commands"].as_array().expect("commands");
+    let names: Vec<&str> = commands
+        .iter()
+        .filter_map(|command| command["name"].as_str())
+        .collect();
+    for spec in crate::args::commands::COMMANDS {
+        assert!(names.contains(&spec.name), "{}", spec.name);
+        let found = commands
+            .iter()
+            .find(|command| command["name"] == spec.name)
+            .unwrap();
+        assert!(found.get("operands").is_some());
+        assert!(found["flags"].is_array());
+        assert_eq!(found["changes"], spec.changes);
+        assert_eq!(found["asks"], spec.asks);
+    }
+    assert_eq!(value["data"]["limits"]["writeItems"], 1000);
+    assert_eq!(value["data"]["exitCodes"]["10"], "a part failed");
+}
+
+#[test]
+fn cli_r8_what_makes_public_asks() {
+    let host = FakeHost::new();
+    assert_eq!(invoke(&host, &["shares", "create", "/a"]).0, 5);
+    assert_eq!(host.starts.get(), 0);
+    let server = testing::server(&host.name, &["one"], PROTOCOL_VERSION, vec![]);
+    assert_eq!(
+        invoke(&host, &["shares", "create", "/a", "--yes", "--no-launch"]).0,
+        0
+    );
+    assert!(
+        matches!(&server.join().unwrap()[0], ControlRequest::ShareCreate { confirmed, items, .. }
+            if *confirmed && items == &["/a".to_owned()])
+    );
+}
+
+#[test]
+fn cli_r18_password_stdin_is_read_as_one_line() {
+    let host = FakeHost::new();
+    let server = testing::server(&host.name, &["one"], PROTOCOL_VERSION, vec![]);
+    let (code, _, _) = invoke_in(
+        &host,
+        &[
+            "archive",
+            "list",
+            "/a.zip",
+            "--password-stdin",
+            "--no-launch",
+        ],
+        b"secret\n",
+    );
+    assert_eq!(code, 0);
+    assert!(
+        matches!(&server.join().unwrap()[0], ControlRequest::ArchiveList { password, .. }
+            if password.as_ref().is_some_and(|secret| secret.0 == "secret"))
+    );
 }

@@ -89,6 +89,7 @@
     "allow-drive-copy",
     "allow-drive-reconcile-mutation",
     "allow-trash-move",
+    "allow-trash-subscribe-changes",
     "allow-trash-list",
     "allow-trash-snapshot",
     "allow-trash-restore",

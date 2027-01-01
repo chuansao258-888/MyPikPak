@@ -138,6 +138,7 @@ pub trait OrganizeCloud: Send + Sync {
 
 pub(super) struct StoredPlan {
     pub epoch: u64,
+    pub last_used_ms: i64,
     pub plan: OrganizePlan,
 }
 
@@ -232,14 +233,20 @@ impl OrganizeState {
         session: &str,
         epoch: u64,
         preview: Option<PreviewTurn>,
+        now_ms: i64,
     ) -> Result<(), DomainError> {
         let mut state = lock(&self.inner);
         if preview.is_some_and(|turn| state.previews.get(session) != Some(&turn)) {
             return Err(DomainError::Cancelled);
         }
-        state
-            .plans
-            .insert(session.to_owned(), StoredPlan { epoch, plan });
+        state.plans.insert(
+            session.to_owned(),
+            StoredPlan {
+                epoch,
+                last_used_ms: now_ms,
+                plan,
+            },
+        );
         Ok(())
     }
 
@@ -292,14 +299,26 @@ impl OrganizeState {
         session: &str,
         epoch: u64,
         plan_id: &str,
+        now_ms: i64,
     ) -> Result<OrganizePlan, DomainError> {
-        let state = lock(&self.inner);
+        let mut state = lock(&self.inner);
+        let stored = state
+            .plans
+            .get_mut(session)
+            .filter(|stored| stored.epoch == epoch && stored.plan.plan_id == plan_id)
+            .ok_or(DomainError::OperationNotFound)?;
+        stored.last_used_ms = now_ms;
+        Ok(stored.plan.clone())
+    }
+
+    /// Ruling 1: counts active organize runs plus open plans used within `idle_ms`.
+    // reuse-ignore: organize run/plan idle counter; jobs/state.rs counts scrape jobs
+    pub(super) fn active_work_count(&self, now_ms: i64, idle_ms: i64) -> usize {
+        let mut state = lock(&self.inner);
         state
             .plans
-            .get(session)
-            .filter(|stored| stored.epoch == epoch && stored.plan.plan_id == plan_id)
-            .map(|stored| stored.plan.clone())
-            .ok_or(DomainError::OperationNotFound)
+            .retain(|_, stored| now_ms.saturating_sub(stored.last_used_ms) < idle_ms);
+        state.active.len().saturating_add(state.plans.len())
     }
 
     /// A10: serializes the check and the active flag of a start/resume/undo.
@@ -379,16 +398,16 @@ mod tests {
     #[test]
     fn lib_b34_one_plan_per_session_and_sign_out_clears_it() {
         let state = OrganizeState::default();
-        state.store_plan(plan("p1"), "s1", 1, None).unwrap();
-        state.store_plan(plan("p2"), "s1", 1, None).unwrap();
+        state.store_plan(plan("p1"), "s1", 1, None, 0).unwrap();
+        state.store_plan(plan("p2"), "s1", 1, None, 0).unwrap();
         assert_eq!(
-            state.plan("s1", 1, "p1"),
+            state.plan("s1", 1, "p1", 0),
             Err(DomainError::OperationNotFound)
         );
-        assert_eq!(state.plan("s1", 1, "p2").unwrap().plan_id, "p2");
+        assert_eq!(state.plan("s1", 1, "p2", 0).unwrap().plan_id, "p2");
         OrganizeState::clear_plans(&state.inner, "s1", 1);
         assert_eq!(
-            state.plan("s1", 1, "p2"),
+            state.plan("s1", 1, "p2", 0),
             Err(DomainError::OperationNotFound)
         );
     }
@@ -401,12 +420,15 @@ mod tests {
         let newer = state.begin_preview("s1", 1);
         assert!(!state.preview_goes_on("s1", older));
         assert!(state.preview_goes_on("s2", other));
-        assert_eq!(state.store_plan(plan("p2"), "s1", 1, Some(newer)), Ok(()));
         assert_eq!(
-            state.store_plan(plan("p1"), "s1", 1, Some(older)),
+            state.store_plan(plan("p2"), "s1", 1, Some(newer), 0),
+            Ok(())
+        );
+        assert_eq!(
+            state.store_plan(plan("p1"), "s1", 1, Some(older), 0),
             Err(DomainError::Cancelled)
         );
-        assert_eq!(state.plan("s1", 1, "p2").unwrap().plan_id, "p2");
+        assert_eq!(state.plan("s1", 1, "p2", 0).unwrap().plan_id, "p2");
         OrganizeState::clear_plans(&state.inner, "s1", 1);
         assert!(!state.preview_goes_on("s1", newer));
     }

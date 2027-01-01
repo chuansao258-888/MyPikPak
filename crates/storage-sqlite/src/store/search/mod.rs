@@ -1,5 +1,6 @@
 mod browse;
 mod entries;
+mod find;
 mod generations;
 mod history;
 pub(super) mod labels;
@@ -16,7 +17,57 @@ use mypikpak_domain::error::DomainError;
 
 use crate::store::{SqliteTransferStore, StoreLane};
 
+pub(in crate::store::search) fn read_raw_entries_by_ids(
+    conn: &rusqlite::Connection,
+    account: &str,
+    generation: i64,
+    entry_ids: &[String],
+) -> Result<Vec<query::RawEntryRow>, DomainError> {
+    let mut out = Vec::with_capacity(entry_ids.len());
+    for chunk in entry_ids.chunks(mypikpak_domain::limits::SQL_IN_CHUNK_ROWS) {
+        let placeholders = rows::in_placeholders(3, chunk.len());
+        let sql = format!(
+            "SELECT {} FROM search_index_entries
+             WHERE account_scope = ?1 AND generation = ?2 AND entry_id IN ({placeholders})",
+            rows::ROW_COLUMNS
+        );
+        let values = rows::account_generation_values(account, generation, chunk);
+        let mut statement = conn.prepare(&sql).map_err(|_| rows::storage_error())?;
+        let fetched = statement
+            .query_map(
+                rusqlite::params_from_iter(values.iter()),
+                query::RawEntryRow::from_row,
+            )
+            .map_err(|_| rows::storage_error())?;
+        for raw in fetched {
+            let raw = raw.map_err(|_| rows::storage_error())?;
+            if !mypikpak_domain::drive::is_internal_staging_name(&raw.display_name) {
+                out.push(raw);
+            }
+        }
+    }
+    Ok(out)
+}
+
 impl SqliteTransferStore {
+    pub(in crate::store::search) fn read_raw_entries_with_generation(
+        &self,
+        account: &str,
+        entry_ids: &[String],
+    ) -> Result<Vec<query::RawEntryRow>, DomainError> {
+        if entry_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let account = account.to_owned();
+        let entry_ids = entry_ids.to_vec();
+        self.call_search_read(move |conn| {
+            let Some(generation) = selected_generation(conn, &account)? else {
+                return Ok(Vec::new());
+            };
+            read_raw_entries_by_ids(conn, &account, generation, &entry_ids)
+        })
+    }
+
     /// Single-writer dispatch shared by the search write concerns below.
     #[track_caller]
     pub(in crate::store) fn call_search<T>(
@@ -91,11 +142,8 @@ pub(crate) fn assert_bounded_rowid_lookup_plan(joined: &str) {
     );
 }
 
-/// SC-A6 fixture: one active generation with a root folder of 200 folders and
-/// one file each. Production databases have no sqlite_stat1, so it runs
-/// without ANALYZE.
 #[cfg(test)]
-pub(crate) fn sc_a6_parent_index_fixture() -> rusqlite::Connection {
+pub(crate) fn active_generation_conn() -> rusqlite::Connection {
     let mut conn = rusqlite::Connection::open_in_memory().unwrap();
     crate::migrations::apply(&mut conn, crate::migrations::MIGRATIONS).unwrap();
     conn.execute_batch(
@@ -103,6 +151,15 @@ pub(crate) fn sc_a6_parent_index_fixture() -> rusqlite::Connection {
          VALUES ('a', 1, 'active', 'complete', 1);",
     )
     .unwrap();
+    conn
+}
+
+/// SC-A6 fixture: one active generation with a root folder of 200 folders and
+/// one file each. Production databases have no sqlite_stat1, so it runs
+/// without ANALYZE.
+#[cfg(test)]
+pub(crate) fn sc_a6_parent_index_fixture() -> rusqlite::Connection {
+    let mut conn = active_generation_conn();
     let tx = conn.transaction().unwrap();
     tx.execute(
         "INSERT INTO search_index_entries(account_scope, generation, entry_id, parent_id, display_name, folded_name, entry_kind, category)

@@ -1,7 +1,11 @@
 //! Short tables for a terminal. Control characters in names are shown as `\u…`.
 
 use mypikpak_domain::{
-    control::{ControlData, ControlError, ControlRow, EntryRow},
+    control::{
+        ArchiveRow, CollectionRow, ControlData, ControlError, ControlRow, DuplicateRow, EntryRow,
+        HistoryRow, ItemRow, NameRow, OrganizeRow, RootRow, ScrapeRow, ShareRow, WorkRow,
+    },
+    limits::CONTROL_SIZE_STEP as SIZE_STEP,
     search::SearchIndexPhase,
 };
 use serde_json::Value;
@@ -66,10 +70,10 @@ fn size(bytes: Option<u64>) -> String {
     let mut amount = bytes as f64;
     let mut unit = "B";
     for next in ["KB", "MB", "GB", "TB"] {
-        if amount < 1024.0 {
+        if amount < SIZE_STEP as f64 {
             break;
         }
-        amount /= 1024.0;
+        amount /= SIZE_STEP as f64;
         unit = next;
     }
     if unit == "B" {
@@ -77,6 +81,11 @@ fn size(bytes: Option<u64>) -> String {
     } else {
         format!("{amount:.1} {unit}")
     }
+}
+
+// reuse-ignore: a missing table cell is shown as -
+fn shown(value: Option<&str>) -> String {
+    safe(value.unwrap_or("-"))
 }
 
 /// Columns, the last one as it is.
@@ -105,9 +114,15 @@ fn entry_cells(entry: &EntryRow) -> Vec<String> {
     vec![
         wire!(entry.category),
         size(entry.size_bytes),
-        safe(entry.modified_at.as_deref().unwrap_or("-")),
+        shown(entry.modified_at.as_deref()),
         safe(&entry.id),
-        safe(entry.path.as_deref().unwrap_or(&entry.name)),
+        shown(entry.path.as_deref().or(Some(entry.name.as_str()))),
+        shown(entry.old_path.as_deref()),
+        match entry.starred {
+            Some(true) => "yes".to_owned(),
+            Some(false) => "no".to_owned(),
+            None => "-".to_owned(),
+        },
     ]
 }
 
@@ -129,6 +144,7 @@ fn cells(row: &ControlRow) -> Vec<String> {
                     size(transfer.total_bytes)
                 ),
                 safe(&transfer.name),
+                shown(transfer.entry_id.as_deref()),
             ]
         }
         ControlRow::Task(task) => {
@@ -142,31 +158,179 @@ fn cells(row: &ControlRow) -> Vec<String> {
                 format!("{}%", task.progress_permille / 10),
                 size(task.size_bytes),
                 safe(&task.name),
+                shown(task.entry_id.as_deref()),
             ]
         }
+        ControlRow::Item(item) => item_cells(item),
+        ControlRow::Duplicate(row) => duplicate_cells(row),
+        ControlRow::Archive(row) => archive_cells(row),
+        ControlRow::History(row) => history_cells(row),
+        ControlRow::Work(row) => work_cells(row),
+        ControlRow::Name(row) => name_cells(row),
+        ControlRow::Root(row) => root_cells(row),
+        ControlRow::Scrape(row) => scrape_cells(row),
+        ControlRow::Organize(row) => organize_cells(row),
+        ControlRow::Collection(row) => collection_cells(row),
+        ControlRow::Share(row) => share_cells(row),
     }
+}
+
+fn item_cells(item: &ItemRow) -> Vec<String> {
+    vec![
+        safe(&item.item),
+        item.code
+            .map(|code| wire!(code))
+            .unwrap_or_else(|| "done".to_owned()),
+        shown(item.message.as_deref()),
+    ]
+}
+
+fn duplicate_cells(row: &DuplicateRow) -> Vec<String> {
+    let mut cells = vec![
+        row.group.to_string(),
+        if row.keep { "keep" } else { "-" }.to_owned(),
+        match row.verified {
+            Some(true) => "yes".to_owned(),
+            Some(false) => "no".to_owned(),
+            None => "-".to_owned(),
+        },
+    ];
+    cells.extend(entry_cells(&row.entry));
+    cells
+}
+
+fn archive_cells(row: &ArchiveRow) -> Vec<String> {
+    vec![
+        if row.folder { "folder" } else { "file" }.to_owned(),
+        size(row.size_bytes),
+        shown(row.modified_at.as_deref()),
+        safe(&row.path),
+    ]
+}
+
+fn history_cells(row: &HistoryRow) -> Vec<String> {
+    vec![
+        shown(row.played_at.as_deref()),
+        row.position_ms
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "-".to_owned()),
+        row.duration_ms
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "-".to_owned()),
+        shown(row.entry.path.as_deref().or(Some(row.entry.name.as_str()))),
+        safe(&row.entry.id),
+    ]
+}
+
+fn work_cells(row: &WorkRow) -> Vec<String> {
+    vec![
+        safe(&row.id),
+        shown(row.code.as_deref()),
+        shown(row.title.as_deref()),
+        safe(&row.state),
+        shown(row.path.as_deref()),
+    ]
+}
+
+fn name_cells(row: &NameRow) -> Vec<String> {
+    vec![row.id.to_string(), safe(&row.name), row.count.to_string()]
+}
+
+fn root_cells(row: &RootRow) -> Vec<String> {
+    vec![safe(&row.id), safe(&row.kind), shown(row.path.as_deref())]
+}
+
+fn scrape_cells(row: &ScrapeRow) -> Vec<String> {
+    vec![
+        safe(&row.work),
+        shown(row.code.as_deref()),
+        safe(&row.state),
+        shown(row.chosen.as_deref()),
+        row.candidates.len().to_string(),
+    ]
+}
+
+fn organize_cells(row: &OrganizeRow) -> Vec<String> {
+    vec![
+        safe(&row.id),
+        safe(&row.work),
+        safe(&row.from),
+        safe(&row.to),
+        safe(&row.state),
+        shown(row.reason.as_deref()),
+    ]
+}
+
+fn collection_cells(row: &CollectionRow) -> Vec<String> {
+    vec![safe(&row.id), safe(&row.path), row.items.to_string()]
+}
+
+fn share_cells(row: &ShareRow) -> Vec<String> {
+    vec![
+        safe(&row.id),
+        safe(&row.name),
+        safe(&row.status),
+        shown(row.expires.as_deref()),
+        shown(row.link.as_deref()),
+        shown(row.passcode.as_ref().map(|secret| secret.0.as_str())),
+    ]
 }
 
 fn header(row: &ControlRow) -> Vec<String> {
     let names: &[&str] = match row {
-        ControlRow::Entry(_) => &["TYPE", "SIZE", "MODIFIED", "ID", "NAME"],
-        ControlRow::Transfer(_) => &["ID", "KIND", "STATE", "DONE", "NAME"],
-        ControlRow::Task(_) => &["ID", "STATE", "DONE", "SIZE", "NAME"],
+        ControlRow::Entry(_) => &["TYPE", "SIZE", "MODIFIED", "ID", "NAME", "OLD", "STAR"],
+        ControlRow::Transfer(_) => &["ID", "KIND", "STATE", "DONE", "NAME", "ENTRY"],
+        ControlRow::Task(_) => &["ID", "STATE", "DONE", "SIZE", "NAME", "ENTRY"],
+        ControlRow::Item(_) => &["ITEM", "CODE", "MESSAGE"],
+        ControlRow::Duplicate(_) => &[
+            "GROUP", "KEEP", "VERIFIED", "TYPE", "SIZE", "MODIFIED", "ID", "NAME", "OLD", "STAR",
+        ],
+        ControlRow::Archive(_) => &["TYPE", "SIZE", "MODIFIED", "PATH"],
+        ControlRow::History(_) => &["PLAYED", "POSITION", "DURATION", "NAME", "ID"],
+        ControlRow::Work(_) => &["ID", "CODE", "TITLE", "STATE", "PATH"],
+        ControlRow::Name(_) => &["ID", "NAME", "COUNT"],
+        ControlRow::Root(_) => &["ID", "KIND", "PATH"],
+        ControlRow::Scrape(_) => &["WORK", "CODE", "STATE", "CHOSEN", "CANDIDATES"],
+        ControlRow::Organize(_) => &["ID", "WORK", "FROM", "TO", "STATE", "REASON"],
+        ControlRow::Collection(_) => &["ID", "PATH", "ITEMS"],
+        ControlRow::Share(_) => &["ID", "NAME", "STATUS", "EXPIRES", "LINK", "PASSCODE"],
     };
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
 pub(super) fn rows_text(rows: &[ControlRow]) -> String {
-    let Some(first) = rows.first() else {
-        return String::new();
-    };
-    let mut table = vec![header(first)];
-    table.extend(rows.iter().map(cells));
-    grid(&table)
+    let mut result = String::new();
+    let mut start = 0;
+    while start < rows.len() {
+        let kind = std::mem::discriminant(&rows[start]);
+        let end = rows[start..]
+            .iter()
+            .position(|row| std::mem::discriminant(row) != kind)
+            .map_or(rows.len(), |offset| start + offset);
+        let mut table = vec![header(&rows[start])];
+        table.extend(rows[start..end].iter().map(cells));
+        result.push_str(&grid(&table));
+        start = end;
+    }
+    result
 }
 
 pub(super) fn change_line(row: &ControlRow) -> String {
     format!("{}\n", cells(row).join("  "))
+}
+
+pub(super) fn failed_text(rows: &[ControlRow]) -> String {
+    rows.iter()
+        .filter_map(|row| match row {
+            ControlRow::Item(item) if item.code.is_some() => Some(format!(
+                "failed: {} ({}) {}\n",
+                safe(&item.item),
+                item.code.map(|code| wire!(code)).unwrap_or_default(),
+                shown(item.message.as_deref())
+            )),
+            _ => None,
+        })
+        .collect()
 }
 
 fn pairs(pairs: Vec<(&str, String)>) -> String {
@@ -184,9 +348,10 @@ pub(super) fn result_text(
     data: &ControlData,
     rows: &[ControlRow],
 ) -> String {
-    if let ControlData::Status {
+    if let ControlData::AppStatus {
         index,
         indexed_entries,
+        index_updated_at,
     } = data
     {
         let index = match index {
@@ -199,6 +364,7 @@ pub(super) fn result_text(
             ("App", safe(app_version)),
             ("Account", safe(account.unwrap_or("not signed in"))),
             ("Index", format!("{index}, {indexed_entries} entries")),
+            ("Index time", shown(index_updated_at.as_deref())),
         ]);
     }
     match data {
@@ -222,14 +388,12 @@ pub(super) fn result_text(
         ]),
         ControlData::Entry(entry) => pairs(vec![
             ("Name", safe(&entry.name)),
-            ("Path", safe(entry.path.as_deref().unwrap_or("-"))),
+            ("Path", shown(entry.path.as_deref())),
             ("Id", safe(&entry.id)),
             ("Type", wire!(entry.category)),
             ("Size", size(entry.size_bytes)),
-            (
-                "Modified",
-                safe(entry.modified_at.as_deref().unwrap_or("-")),
-            ),
+            ("Modified", shown(entry.modified_at.as_deref())),
+            ("Old", shown(entry.old_path.as_deref())),
         ]),
         ControlData::Listed { .. } => rows_text(rows),
         ControlData::Written {
@@ -243,14 +407,29 @@ pub(super) fn result_text(
             };
             format!("{}{summary}", rows_text(rows))
         }
-        _ => String::new(),
+        ControlData::Job {
+            id,
+            rows: count,
+            more,
+        } => format!(
+            "{}{}",
+            rows_text(rows),
+            pairs(vec![
+                ("Job", safe(id)),
+                ("Rows", count.to_string()),
+                ("More", if *more { "yes" } else { "no" }.to_owned()),
+            ])
+        ),
+        ControlData::AppStatus { .. } => String::new(),
     }
 }
 
 /// Said beside the answer.
 pub(super) fn note(data: &ControlData) -> Option<&'static str> {
     match data {
-        ControlData::Listed { more: true, .. } => Some("There is more; see --limit.\n"),
+        ControlData::Listed { more: true, .. } | ControlData::Job { more: true, .. } => {
+            Some("There is more; see --limit.\n")
+        }
         _ => None,
     }
 }
@@ -270,26 +449,64 @@ pub(super) fn error_text(error: &ControlError) -> String {
 
 #[cfg(test)]
 mod tests {
-    use mypikpak_domain::drive::EntryCategory;
+    use mypikpak_domain::{
+        cloud::CloudTaskState,
+        control::{
+            ArchiveRow, CollectionRow, DuplicateRow, HistoryRow, ItemRow, NameRow, OrganizeRow,
+            RootRow, ScrapeRow, ShareRow, TaskRow, TransferRow, WorkRow,
+        },
+        drive::EntryCategory,
+        transfers::{TransferKind, TransferState},
+    };
 
     use super::*;
 
-    fn entry(name: &str) -> ControlRow {
-        ControlRow::Entry(EntryRow {
+    fn entry(name: &str) -> EntryRow {
+        EntryRow {
             id: "1".into(),
             name: name.into(),
             category: EntryCategory::Video,
             path: None,
             size_bytes: Some(1_536),
             modified_at: None,
-        })
+            old_path: None,
+            starred: None,
+        }
     }
 
     #[test]
     fn cli_r10_control_characters_in_names_are_shown_not_obeyed() {
-        let text = rows_text(&[entry("a\u{1b}[2J\u{202e}b\nc")]);
+        let text = rows_text(&[ControlRow::Entry(entry("a\u{1b}[2J\u{202e}b\nc"))]);
         assert!(text.contains(r"a\u001b[2J\u202eb\u000ac"), "{text}");
         assert_eq!(text.lines().count(), 2);
+    }
+
+    #[test]
+    fn cli_r18_share_passcode_is_printed() {
+        let row = ControlRow::Share(ShareRow {
+            id: "s".into(),
+            name: "n".into(),
+            link: None,
+            passcode: Some(mypikpak_domain::control::ControlSecret("code123".into())),
+            status: "ok".into(),
+            expires: None,
+            created_at: None,
+            files: None,
+        });
+        assert!(rows_text(&[row]).contains("code123"));
+    }
+
+    #[test]
+    fn cli_r18_job_prints_its_rows_and_id() {
+        let row = ControlRow::Entry(entry("planned-file"));
+        let job = ControlData::Job {
+            id: "job-1".into(),
+            rows: 1,
+            more: false,
+        };
+        let text = result_text("v", None, &job, &[row]);
+        assert!(text.contains("planned-file"));
+        assert!(text.contains("job-1"));
     }
 
     #[test]
@@ -304,5 +521,112 @@ mod tests {
             (size(Some(7)), size(Some(1_536))),
             ("7 B".into(), "1.5 KB".into())
         );
+    }
+
+    #[test]
+    fn cli_r10_every_row_has_a_table() {
+        let rows = [
+            ControlRow::Entry(entry("a.mkv")),
+            ControlRow::Transfer(TransferRow {
+                id: "t1".into(),
+                name: "a.mkv".into(),
+                kind: TransferKind::Upload,
+                state: TransferState::Running,
+                done_bytes: 1,
+                total_bytes: Some(2),
+                error_code: None,
+                entry_id: Some("e1".into()),
+            }),
+            ControlRow::Task(TaskRow {
+                id: "c1".into(),
+                name: "a.mkv".into(),
+                state: CloudTaskState::Running,
+                size_bytes: Some(2),
+                progress_permille: 500,
+                error_code: None,
+                entry_id: None,
+            }),
+            ControlRow::Item(ItemRow {
+                item: "/a".into(),
+                code: None,
+                message: None,
+            }),
+            ControlRow::Duplicate(DuplicateRow {
+                group: 1,
+                keep: true,
+                verified: Some(true),
+                entry: entry("a.mkv"),
+            }),
+            ControlRow::Archive(ArchiveRow {
+                path: "a/b".into(),
+                folder: false,
+                size_bytes: Some(3),
+                modified_at: None,
+            }),
+            ControlRow::History(HistoryRow {
+                entry: entry("a.mkv"),
+                position_ms: Some(1),
+                duration_ms: Some(2),
+                played_at: None,
+            }),
+            ControlRow::Work(WorkRow {
+                id: "w1".into(),
+                path: Some("/A".into()),
+                code: Some("A-1".into()),
+                title: Some("T".into()),
+                release_date: None,
+                state: "scraped".into(),
+                actors: vec![],
+                tags: vec![],
+                studio: None,
+                series: None,
+                more: None,
+            }),
+            ControlRow::Name(NameRow {
+                id: 1,
+                name: "A".into(),
+                count: 2,
+            }),
+            ControlRow::Root(RootRow {
+                id: "r1".into(),
+                path: Some("/A".into()),
+                kind: "folder".into(),
+            }),
+            ControlRow::Scrape(ScrapeRow {
+                work: "/A".into(),
+                code: None,
+                state: "matched".into(),
+                candidates: vec![],
+                chosen: None,
+            }),
+            ControlRow::Organize(OrganizeRow {
+                id: "o1".into(),
+                work: "/A".into(),
+                from: "/A".into(),
+                to: "/B".into(),
+                state: "planned".into(),
+                reason: None,
+            }),
+            ControlRow::Collection(CollectionRow {
+                id: "c1".into(),
+                path: "Films".into(),
+                items: 2,
+            }),
+            ControlRow::Share(ShareRow {
+                id: "s1".into(),
+                name: "a".into(),
+                link: Some("https://example.test/s".into()),
+                passcode: None,
+                status: "ok".into(),
+                expires: None,
+                created_at: None,
+                files: Some(1),
+            }),
+        ];
+        for row in rows {
+            let text = rows_text(std::slice::from_ref(&row));
+            assert!(text.lines().count() >= 2, "{text}");
+            assert!(!header(&row).is_empty());
+        }
     }
 }

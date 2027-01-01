@@ -204,6 +204,7 @@ impl FakeCloud {
             kind: request.kind,
             state: CloudTaskState::Queued,
             file_name,
+            file_id: None,
             size_bytes: Some(index * 1024),
             progress_permille: 0,
             created_at_unix_ms: None,

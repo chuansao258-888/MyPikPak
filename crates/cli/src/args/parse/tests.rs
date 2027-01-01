@@ -1,4 +1,9 @@
 use super::*;
+use mypikpak_domain::{
+    cloud::CloudTaskState,
+    control::{OnConflict, TransferSelection},
+    search::SearchFilter,
+};
 
 fn words(line: &str) -> Vec<String> {
     line.split_whitespace().map(str::to_owned).collect()
@@ -262,4 +267,89 @@ fn the_global_flags_stand_anywhere_and_two_dashes_end_the_flags() {
         parse(&words("help trash list")).unwrap().1,
         Action::Help(Some("trash list"))
     );
+}
+
+#[test]
+fn cli_r17_sizes_and_dates_are_read() {
+    let call = call("find / --larger 2GB --smaller 500MB --older 2026-01-01 --newer 2026-01-02");
+    match call.request {
+        ControlRequest::Find {
+            larger,
+            smaller,
+            older,
+            newer,
+            ..
+        } => {
+            assert_eq!(larger, Some(2 * 1024 * 1024 * 1024));
+            assert_eq!(smaller, Some(500 * 1024 * 1024));
+            let older = older.expect("older");
+            let newer = newer.expect("newer");
+            assert!(
+                older.ends_with('Z') && newer.ends_with('Z'),
+                "{older} {newer}"
+            );
+            assert_ne!(older, newer);
+        }
+        other => panic!("{other:?}"),
+    }
+    let size = refused("find --larger 2XB");
+    assert!(size.message.contains("--larger"), "{}", size.message);
+    let date = refused("find --older yesterday");
+    assert!(date.message.contains("--older"), "{}", date.message);
+}
+
+#[test]
+fn cli_r18_a_password_is_never_a_flag_value() {
+    for line in [
+        "archive list /a.zip --password secret",
+        "archive unpack /a.zip --password=secret",
+        "shares view https://mypikpak.com/s/x --passcode secret",
+        "shares save https://mypikpak.com/s/x --passcode=secret",
+    ] {
+        let error = refused(line);
+        assert!(
+            error.message.contains("never a flag value") || error.hint.contains("stdin"),
+            "{line}: {} / {}",
+            error.message,
+            error.hint
+        );
+    }
+    assert!(parse(&words("archive list /a.zip --password-stdin")).is_ok());
+    assert!(
+        parse(&words(
+            "shares view https://mypikpak.com/s/x --passcode-stdin"
+        ))
+        .is_ok()
+    );
+}
+
+#[test]
+fn from_and_items_together_are_refused() {
+    let error = refused("rm /a --from list.txt");
+    assert!(error.message.contains("--from"), "{}", error.message);
+    assert!(parse(&words("mv --from list.txt /Movies")).is_ok());
+    assert!(parse(&words("rename --from -")).is_ok());
+}
+
+#[test]
+fn cli_r18_archive_status_uses_the_operation_id() {
+    assert!(matches!(call("archive status op-1").request,
+        ControlRequest::ArchiveStatus { operation } if operation == "op-1"));
+}
+
+#[test]
+fn cli_r18_service_batch_limits_are_enforced() {
+    for (prefix, suffix, max) in [
+        ("star", "", 128),
+        ("unstar", "", 128),
+        ("shares create", "", 128),
+        ("library add", "", 100),
+        ("library organize", " --to /target", 100),
+        ("library tag", " --add x", 500),
+    ] {
+        let line = |n| format!("{prefix}{}{suffix}", " /x".repeat(n));
+        assert!(parse(&words(&line(max))).is_ok(), "{prefix}");
+        let error = refused(&line(max + 1));
+        assert!(error.message.contains(&max.to_string()), "{prefix}");
+    }
 }

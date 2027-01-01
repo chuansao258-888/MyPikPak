@@ -95,6 +95,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::drive::transfer::drive_copy::<tauri::Wry>,
             crate::commands::drive::transfer::drive_reconcile_mutation::<tauri::Wry>,
             crate::commands::trash::trash_move::<tauri::Wry>,
+            crate::commands::trash::trash_subscribe_changes::<tauri::Wry>,
             crate::commands::trash::trash_list::<tauri::Wry>,
             crate::commands::trash::trash_snapshot::<tauri::Wry>,
             crate::commands::trash::trash_restore::<tauri::Wry>,

@@ -13,9 +13,9 @@ use mypikpak_core::drive::resolve::{ResolveError, ResolvedPath};
 use mypikpak_domain::{
     account::AccountQuota,
     control::{ControlError, ControlErrorCode, ControlRow, EntryRow},
-    drive::{DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage, EntryId},
+    drive::{DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage, EntryId, EntryKind},
     error::DomainError,
-    limits::CONTROL_EVENT_MAX_ROWS,
+    limits::{CONTROL_EVENT_MAX_ROWS, CONTROL_LIST_DEFAULT_ROWS},
     search::{SearchFilter, SearchPage},
 };
 
@@ -31,6 +31,19 @@ pub trait EventSink: Send {
     /// Sends one chunk of rows. Returns `false` when the client disconnected.
     // reuse-ignore: streams one chunk of control rows; NoopSink drops them and ConnectionEventSink writes the pipe
     fn send_rows(&mut self, rows: Vec<ControlRow>) -> BoxFuture<'_, bool>;
+
+    /// Sends one changed row event for `--follow`. Returns `false` when the client disconnected.
+    // reuse-ignore: streams one changed control row; ConnectionEventSink writes it to the pipe
+    fn send_changed(&mut self, row: ControlRow) -> BoxFuture<'_, bool> {
+        let _ = row;
+        Box::pin(async { true })
+    }
+
+    /// Ends when the client has gone away. Never completes for a sink that only collects.
+    // reuse-ignore: lets waiting commands stop when the client disconnects
+    fn closed(&mut self) -> BoxFuture<'_, ()> {
+        Box::pin(std::future::pending())
+    }
 }
 
 /// Sink for commands that emit no row events.
@@ -100,6 +113,8 @@ pub(super) fn entry_to_row(entry: &DriveEntry, path: Option<String>) -> EntryRow
         path,
         size_bytes: entry.size_bytes,
         modified_at: entry.modified_at.clone(),
+        old_path: None,
+        starred: Some(entry.starred),
     }
 }
 
@@ -142,6 +157,21 @@ pub(super) fn resolve_error_to_control(error: ResolveError) -> ControlError {
             )
         }
         ResolveError::Service(error) => to_control_error(error),
+    }
+}
+
+pub(super) fn list_cap(limit: Option<u32>) -> usize {
+    limit.unwrap_or(CONTROL_LIST_DEFAULT_ROWS) as usize
+}
+
+pub(super) fn resolve_folder_id(
+    resolved: Result<ResolvedPath, ResolveError>,
+) -> Result<Option<EntryId>, ControlError> {
+    match resolved {
+        Ok(ResolvedPath::Root) => Ok(None),
+        Ok(ResolvedPath::Entry(entry)) if entry.kind == EntryKind::Folder => Ok(Some(entry.id)),
+        Ok(ResolvedPath::Entry(_)) => Err(fixed_error(ControlErrorCode::Usage)),
+        Err(error) => Err(resolve_error_to_control(error)),
     }
 }
 

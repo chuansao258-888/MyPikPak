@@ -1,4 +1,6 @@
 pub use crate::trash_common::*;
+use mypikpak_core::trash::EmptyResult;
+use mypikpak_domain::trash::{ConfirmationScope, ConfirmationTicket};
 
 #[tokio::test]
 async fn confirmation_tokens_bind_scope_single_use_and_evict_fifo() {

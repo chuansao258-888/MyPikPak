@@ -6,6 +6,7 @@ mod builder;
 mod cache_bytes;
 mod drive_changes;
 mod facet_page;
+mod find;
 mod fold;
 mod history;
 mod local;
@@ -20,11 +21,12 @@ pub use fold::{escape_like_pattern, fold_name, keyword_variants};
 pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
 pub use local::FolderPreviewItem;
 pub use ports::{
-    ActiveGeneration, AllPage, ChildPage, FacetPageRequest, FacetPageRows, FolderCoverage,
-    GenerationRecord, GenerationState, IndexChangeObserver, IndexPatch, IndexStatusRecord,
-    IndexedChild, IndexedEntry, IndexedRow, LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, NameCheckItem,
-    NameCheckResult, NamesTakenResult, PatchOutcome, SearchClock, SearchFuture, SearchIndexSource,
-    SearchIndexStore, SearchRemote, SiblingNames, is_known_epoch_ms,
+    ActiveGeneration, AllPage, ChildPage, FacetPageRequest, FacetPageRows, FindHits, FindQuery,
+    FindSortOrder, FolderCoverage, GenerationRecord, GenerationState, IndexChangeObserver,
+    IndexPatch, IndexStatusRecord, IndexedChild, IndexedEntry, IndexedRow,
+    LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, NameCheckItem, NameCheckResult, NamesTakenResult,
+    PatchOutcome, SearchClock, SearchFuture, SearchIndexSource, SearchIndexStore, SearchRemote,
+    SiblingNames, is_known_epoch_ms,
 };
 pub use query::sort_key_to_drive_entry;
 pub use service::SearchService;

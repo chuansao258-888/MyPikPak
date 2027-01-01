@@ -20,6 +20,8 @@ pub async fn run(ctx: &dyn ReadContext, session_id: &str, item: &str) -> (Contro
                     path: Some("/".to_owned()),
                     size_bytes: None,
                     modified_at: None,
+                    old_path: None,
+                    starred: None,
                 })),
                 1,
             );

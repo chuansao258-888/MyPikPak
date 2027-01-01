@@ -17,6 +17,7 @@ pub enum StreamKind {
     Playback(String),
     WorkspaceFeedback(String),
     DriveChanges,
+    TrashChanges,
     SubtitleAi,
 }
 

@@ -120,7 +120,18 @@ mypikpak upload ./film.mkv --to /Videos --wait
 mypikpak download /Videos/film.mkv
 ```
 
-加 `--json` 可在 stdout 输出 JSON；运行 `mypikpak --help` 查看全部命令和参数。
+加 `--json` 可在 stdout 输出 JSON。
+运行 `mypikpak --help` 查看全部命令和参数。
+`mypikpak help --json` 列出命令、参数、上限和退出码。
+
+交给助手时按这个顺序：
+1. 先查看（`status`、`find`、`ls`、`library works`）。
+2. 每次写入先加 `--dry-run`。
+3. 把将要发生的改动给用户看。
+4. 再写入；会询问的命令加上 `--yes`。
+
+密码只从标准输入读入（`--password-stdin`、`--passcode-stdin`），不能写在参数值里。
+`--from <file>` 或 `--from -` 按行读取条目。
 
 </details>
 

@@ -54,6 +54,8 @@ pub const DUPLICATE_PENDING_CANCELS_MAX: usize = 64;
 // library
 /// L10: a patch burst is coalesced before one parents sync runs.
 pub const PARENTS_SYNC_DEBOUNCE_MS: u64 = 2_000;
+pub const LIBRARY_ROOT_BATCH_MAX: usize = 100;
+pub const LIBRARY_TAG_WORKS_MAX: usize = 500;
 pub const SUBTITLE_MAX_ATTEMPTS: u32 = 3;
 /// LIB-B34/B37/B38/B39 organize limits.
 pub const LIBRARY_ORGANIZE_MAX_PICKED: usize = 100;
@@ -252,6 +254,8 @@ pub const LIBRARY_SCRAPE_MAX_FOLDERS: usize = 500;
 pub const LIBRARY_SCRAPE_JOB_MAX_FOLDERS: usize = 10_000;
 pub const LIBRARY_SCRAPE_OPEN_WORKS: usize = 4;
 pub const LIBRARY_SCRAPE_MEMORY_WORKS: usize = 1_000;
+/// Ruling 1: open scrape previews and organize plans stay alive for 10 min unused.
+pub const LIBRARY_IDLE_KEEP_MS: i64 = 600_000;
 /// LC-40: manual code length cap (characters).
 pub const LIBRARY_MANUAL_CODE_MAX_CHARS: usize = 40;
 /// LIB-B69: a direct video counts for the work's number at 10 % of the largest.

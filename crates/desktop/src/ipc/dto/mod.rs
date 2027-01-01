@@ -124,10 +124,11 @@ pub use transfers::{
     TransferTaskDto, TransferUpdateDto,
 };
 pub use trash::{
-    ConfirmationScopeDto, ConfirmationScopeInputDto, ConfirmationTicketDto, TrashDeleteResultDto,
-    TrashEmptyResultDto, TrashEntryDto, TrashIssueConfirmationInputDto, TrashListInputDto,
-    TrashMoveInputDto, TrashPageDto, TrashRestoreInputDto, TrashRestoreResultDto,
-    TrashSnapshotInputDto, TrashTokenInputDto,
+    ConfirmationScopeDto, ConfirmationScopeInputDto, ConfirmationTicketDto, TrashChangeDto,
+    TrashDeleteResultDto, TrashEmptyResultDto, TrashEntryDto, TrashIssueConfirmationInputDto,
+    TrashListInputDto, TrashMoveInputDto, TrashPageDto, TrashRestoreInputDto,
+    TrashRestoreResultDto, TrashSnapshotInputDto, TrashSubscribeChangesInputDto,
+    TrashTokenInputDto,
 };
 pub use upload_folders::{
     FolderFileCountsDto, FolderFileDto, FolderFileFilterDto, FolderFileStateDto,

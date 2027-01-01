@@ -216,6 +216,22 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_entries_by_ids(account, entry_ids)
     }
 
+    fn find_ids(
+        &self,
+        account: &str,
+        query: &mypikpak_core::search::ports::FindQuery,
+    ) -> Result<Option<mypikpak_core::search::ports::FindHits>, DomainError> {
+        self.store_find_ids(account, query)
+    }
+
+    fn find_rows(
+        &self,
+        account: &str,
+        entry_ids: &[String],
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.store_find_rows(account, entry_ids)
+    }
+
     fn folder_stats(
         &self,
         account: &str,

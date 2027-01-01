@@ -448,6 +448,9 @@ pub fn setup<R: Runtime>(
     if hidden {
         state.transfer.hold_restored_folders(true);
         state.notifications.set_hidden(true);
+        if let Some(browser) = state.site_browser.as_ref() {
+            browser.set_windows_disabled(true);
+        }
         mypikpak_core::sync::lock(&state.startup).hold();
     }
     super::log_startup_stage("state_assembled");
@@ -561,6 +564,7 @@ pub fn setup<R: Runtime>(
         mypikpak_core::tasks::TaskScope::Global,
         async move {
             if let Ok(enabled) = cli_repair_settings.cli_enabled().await {
+                super::control::set_allowed(enabled);
                 let _ = mypikpak_core::tasks::spawn_blocking(move || {
                     crate::platform::cli_switch::repair(enabled)
                 })

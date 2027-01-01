@@ -28,10 +28,29 @@ impl LibraryService {
         id: Option<&str>,
         f: impl FnOnce(&mut Job) -> Result<T, DomainError>,
     ) -> Result<T, DomainError> {
+        let now = self.store.now_ms();
         self.session
             .with_committed_account(session, epoch, |epoch, _| {
-                self.jobs.access(session, epoch, id, f)
+                self.jobs.access(session, epoch, id, |job| {
+                    job.touch(now);
+                    f(job)
+                })
             })
+    }
+
+    /// Ruling 1: non-zero while an open scrape preview was used within `idle_ms`.
+    // reuse-ignore: core scrape preview idle gauge; desktop ScrapeContext::busy_count wraps it
+    pub fn preview_busy_count(&self, idle_ms: i64) -> usize {
+        self.jobs.active_work_count(self.store.now_ms(), idle_ms)
+    }
+
+    /// Returns folder ids that currently have a `Matched` outcome and are not yet written.
+    pub fn preview_matched_ids(
+        &self,
+        expected: &str,
+        job: &str,
+    ) -> Result<Vec<String>, DomainError> {
+        self.with_preview_job(expected, None, Some(job), |job| Ok(job.matched_ids()))
     }
 
     pub fn preview_is_open(&self, expected: &str, job: &str) -> bool {
@@ -122,6 +141,33 @@ impl LibraryService {
         self.jobs.drop_job(expected, job);
     }
 
+    /// B14: drops a job only when it belongs to `owner`.
+    pub fn cancel_by(&self, expected: &str, job: &str, owner: ScrapeOwner) {
+        self.jobs.drop_job_by(expected, job, owner);
+    }
+
+    /// B8: starts an exclusive CLI preview job. Returns `RequestConflict` if any
+    /// preview job (page or CLI) is already open for the session.
+    // reuse-ignore: core exclusive CLI preview start; desktop ScrapeContext::preview_start_cli wraps it
+    pub fn preview_ordered_cli(
+        self: &Arc<Self>,
+        expected: &str,
+        request_id: &str,
+        folders: Vec<String>,
+        queue: Arc<PreviewQueue>,
+        events: UnboundedSender<ScrapeJobEvent>,
+    ) -> Result<ScrapeJobStart, DomainError> {
+        self.start_preview(
+            expected,
+            Some(request_id),
+            folders,
+            ScrapePlacement::Back,
+            ScrapeOwner::Cli,
+            queue,
+            Sink::Ordered(events),
+        )
+    }
+
     pub fn preview(
         self: &Arc<Self>,
         expected: &str,
@@ -134,6 +180,7 @@ impl LibraryService {
             None,
             folders,
             ScrapePlacement::Back,
+            ScrapeOwner::Page,
             queue,
             Sink::Progress(events),
         )
@@ -152,6 +199,7 @@ impl LibraryService {
             None,
             folders,
             ScrapePlacement::Back,
+            ScrapeOwner::Page,
             queue,
             Sink::Ordered(events),
         )
@@ -172,6 +220,7 @@ impl LibraryService {
             Some(request_id),
             folders,
             placement,
+            ScrapeOwner::Page,
             queue,
             Sink::Progress(events),
         )
@@ -191,18 +240,21 @@ impl LibraryService {
             Some(request_id),
             folders,
             placement,
+            ScrapeOwner::Page,
             queue,
             Sink::Ordered(events),
         )
     }
 
     // reuse-ignore: scrape sessions own a different job and result lifetime from actor photos.
+    #[allow(clippy::too_many_arguments)]
     fn start_preview(
         self: &Arc<Self>,
         expected: &str,
         request_id: Option<&str>,
         folders: Vec<String>,
         placement: ScrapePlacement,
+        owner: ScrapeOwner,
         queue: Arc<PreviewQueue>,
         sink: Sink,
     ) -> Result<ScrapeJobStart, DomainError> {
@@ -217,9 +269,9 @@ impl LibraryService {
                 .with_committed_account(expected, None, |epoch, account| {
                     let seed = format!("preview:{expected}:{epoch}:{now}");
                     let id = crate::shared::ids::new_id(seed.as_bytes());
-                    let (job_id, started) = self
-                        .jobs
-                        .join(expected, epoch, &id, request_id, &folders, placement, sink)?;
+                    let (job_id, started) = self.jobs.join(
+                        expected, epoch, &id, request_id, &folders, placement, owner, now, sink,
+                    )?;
                     self.jobs.access(expected, epoch, Some(&job_id), |job| {
                         job.set_source(queue.sources.primary.clone());
                         Ok(())

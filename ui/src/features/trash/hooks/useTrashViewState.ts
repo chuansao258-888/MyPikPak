@@ -69,6 +69,10 @@ export function useTrashViewState({
   const lastSessionPropRef = useRef<string>(sessionId);
   const lastActionRef = useRef<{ kind: TrashActionKind; ids: string[]; targetFolderId: string | null; origin: HTMLElement | null } | null>(null);
   const lastRestoreTargetRef = useRef<string | null>(null);
+  const suppressedSelfChangesRef = useRef(0);
+  const noteSelfChange = useCallback(() => {
+    suppressedSelfChangesRef.current += 1;
+  }, []);
 
   const canRestore = Boolean(trashPort.restore);
   const canDelete = Boolean(trashPort.issueConfirmation && trashPort.deletePermanently);
@@ -201,6 +205,23 @@ export function useTrashViewState({
     }
   }, [active, refreshSignal, canList, updateTrash]);
 
+  // CLI-R13: silently reload page 1 when the trash changes outside this page.
+  useEffect(() => {
+    if (!canList || !trashPortRef.current.subscribeChanges) {
+      return;
+    }
+    return trashPortRef.current.subscribeChanges({ expectedSessionId: sessionId }, () => {
+      if (!mountedRef.current) {
+        return;
+      }
+      if (suppressedSelfChangesRef.current > 0) {
+        suppressedSelfChangesRef.current -= 1;
+        return;
+      }
+      updateTrash((prev) => beginTrashRefresh(prev, true));
+    });
+  }, [sessionId, canList, updateTrash]);
+
   // Execute the active inFlight request exactly once per scope key
   useEffect(() => {
     const scope = state.inFlight;
@@ -263,6 +284,7 @@ export function useTrashViewState({
     onContentRevisionRef,
     lastActionRef,
     lastRestoreTargetRef,
+    noteSelfChange,
     canRestore,
     canDelete,
     canEmpty,

@@ -293,6 +293,24 @@ async fn sbr_r25_no_hidden_try_before_the_user_answered() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn cli_r18_b2_no_window_skips_ensure_window() {
+    let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
+    rig.put_mark("passed");
+    rig.browser.set_windows_disabled(true);
+    assert_eq!(
+        rig.browser.ready().await,
+        Err(DomainError::ScrapeCheckRequired)
+    );
+    assert_eq!(
+        rig.browser.fetch(HOME).await,
+        Err(DomainError::ScrapeCheckRequired)
+    );
+    assert!(rig.window.ensure_calls().is_empty());
+    assert!(!rig.window.is_open());
+}
+
+#[tokio::test(start_paused = true)]
 async fn sbr_r26_needed_is_remembered_until_the_site_is_passed_or_forgotten() {
     let rig = Rig::new(CHECK, false);
     assert!(!rig.browser.needed());

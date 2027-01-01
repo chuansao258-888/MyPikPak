@@ -5,7 +5,7 @@ use mypikpak_core::trash::{
 use mypikpak_domain::drive::{EntryId, FilterCategory, SortDirection};
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::trash::{ConfirmationScope, RestoreOutcome, TrashListQuery};
-use tauri::{Runtime, State, WebviewWindow};
+use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
     commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
@@ -15,13 +15,14 @@ use crate::{
         },
         dto::{
             BatchResultsDto, ConfirmationTicketDto, ReconcileInputDto, ReconcileResultDto,
-            TrashDeleteResultDto, TrashEmptyResultDto, TrashIssueConfirmationInputDto,
-            TrashListInputDto, TrashMoveInputDto, TrashPageDto, TrashRestoreInputDto,
-            TrashRestoreResultDto, TrashSnapshotInputDto, TrashTokenInputDto, batch_results,
+            TrashChangeDto, TrashDeleteResultDto, TrashEmptyResultDto,
+            TrashIssueConfirmationInputDto, TrashListInputDto, TrashMoveInputDto, TrashPageDto,
+            TrashRestoreInputDto, TrashRestoreResultDto, TrashSnapshotInputDto,
+            TrashSubscribeChangesInputDto, TrashTokenInputDto, batch_results,
         },
         error::{DriveContext, IpcError},
     },
-    wiring::AppState,
+    wiring::{AppState, StreamKind},
 };
 
 const ROOT_LABEL: &str = "全部文件";
@@ -74,6 +75,27 @@ async fn target_label(
             .unwrap_or_else(|_| target_id.0.clone()),
         None => ROOT_LABEL.into(),
     }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_subscribe_changes<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TrashSubscribeChangesInputDto,
+    on_event: Channel<TrashChangeDto>,
+) -> Result<(), IpcError> {
+    let events = state.trash.subscribe_changes();
+    crate::commands::subscribe_account_changes(
+        &window,
+        &state,
+        input.expected_session_id,
+        StreamKind::TrashChanges,
+        TRASH_LIST_OPERATION,
+        events,
+        on_event,
+        |change| &change.account_scope,
+    )
 }
 
 #[tauri::command]

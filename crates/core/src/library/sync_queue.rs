@@ -84,6 +84,7 @@ struct QueueState {
     pending: HashMap<String, PendingSync>,
     /// Earliest instant a pending parents batch may run (L10 debounce).
     parents_due: Option<tokio::time::Instant>,
+    running: bool,
 }
 
 impl QueueState {
@@ -219,6 +220,7 @@ impl LibrarySyncQueue {
                             queue = next;
                         }
                         queue.parents_due = None;
+                        queue.running = true;
                         std::mem::take(&mut queue.pending)
                     };
                     for (account, sync) in batch {
@@ -258,6 +260,9 @@ impl LibrarySyncQueue {
                         });
                         notify_finished(notifier.as_ref(), &account, &requested, &outcome);
                     }
+                    let (lock, _) = &*worker_state;
+                    let mut queue = crate::shared::sync::lock(lock);
+                    queue.running = false;
                 }
             },
         )?;
@@ -284,6 +289,13 @@ impl LibrarySyncQueue {
                 requested: BTreeSet::new(),
             },
         );
+    }
+
+    /// B13: true while a sync batch is running or queued.
+    pub fn is_busy(&self) -> bool {
+        let (lock, _) = &*self.state;
+        let queue = crate::shared::sync::lock(lock);
+        queue.running || !queue.pending.is_empty()
     }
 
     fn enqueue(&self, account: &str, incoming: PendingSync) {

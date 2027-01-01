@@ -32,6 +32,7 @@ pub fn task(id: &str, state: CloudTaskState, progress: u32, size: u64) -> CloudT
         kind: CloudTaskKind::Url,
         state,
         file_name: format!("{id}.bin"),
+        file_id: None,
         size_bytes: Some(size),
         progress_permille: progress,
         created_at_unix_ms: None,

@@ -789,3 +789,349 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
         }
     }
 }
+
+/// CLI-R18: every command in `specs/ipc/commands/*.md` maps to a CLI command
+/// or a reason it stays out of the CLI.
+const CLI_R18_COMMANDS: &[(&str, &str)] = &[
+    ("account_get_security_summary", "CLI: quota"),
+    ("archive_list_entries", "CLI: archive list"),
+    (
+        "archive_issue_operation_id",
+        "no CLI: host ledger step used inside archive unpack",
+    ),
+    ("archive_start_extract", "CLI: archive unpack"),
+    ("archive_get_status", "CLI: archive status"),
+    ("cloud_pick_torrent", "no CLI: OS file picker"),
+    (
+        "cloud_read_clipboard_magnet",
+        "no CLI: clipboard popup helper",
+    ),
+    (
+        "cloud_read_clipboard_share",
+        "no CLI: clipboard popup helper",
+    ),
+    (
+        "cloud_detect_clipboard_magnet",
+        "no CLI: clipboard popup helper",
+    ),
+    (
+        "cloud_precheck_links",
+        "no CLI: page preview step used inside add",
+    ),
+    ("cloud_create_tasks", "CLI: add"),
+    ("cloud_create_tar_pack", "no CLI: page-only archive packing"),
+    (
+        "cloud_unpack_tar",
+        "no CLI: legacy tar helper superseded by archive unpack",
+    ),
+    (
+        "cloud_get_tar_status",
+        "no CLI: legacy tar status superseded by archive status",
+    ),
+    (
+        "cloud_reconcile_submission",
+        "no CLI: page-only ledger reconciliation",
+    ),
+    ("cloud_list_tasks", "CLI: tasks list"),
+    ("cloud_subscribe", "no CLI: page-only event stream"),
+    (
+        "cloud_set_polling",
+        "no CLI: page-only background polling toggle",
+    ),
+    ("cloud_remove_task", "no CLI: never for an agent"),
+    ("cloud_link_preview", "no CLI: page-only link preview popup"),
+    ("clip_popup_payload", "no CLI: popup window"),
+    ("clip_popup_open_main", "no CLI: window control"),
+    ("clip_popup_open_folder", "no CLI: window control"),
+    ("clip_share_open", "no CLI: popup window"),
+    ("clip_share_save", "CLI: shares save"),
+    ("clip_share_view", "CLI: shares view"),
+    ("drive_list", "CLI: ls"),
+    ("drive_get", "CLI: info"),
+    (
+        "drive_list_facet",
+        "no CLI: page facet view covered by find/search",
+    ),
+    ("drive_create_folder", "CLI: mkdir"),
+    ("drive_rename", "CLI: rename"),
+    ("drive_set_starred", "CLI: star/unstar"),
+    ("drive_list_folders", "no CLI: page folder picker helper"),
+    ("drive_move", "CLI: mv"),
+    ("drive_copy", "CLI: cp"),
+    (
+        "drive_reconcile_mutation",
+        "no CLI: page-only ledger reconciliation",
+    ),
+    ("duplicates_find", "CLI: duplicates"),
+    ("duplicates_cancel", "no CLI: page-only scan cancellation"),
+    ("duplicates_verify", "CLI: duplicates --verify"),
+    ("duplicates_keep_rules_get", "no CLI: settings"),
+    ("duplicates_keep_rules_set", "no CLI: settings"),
+    ("library_roots_list", "CLI: library roots"),
+    ("library_roots_import", "CLI: library add"),
+    (
+        "library_roots_merge_count",
+        "no CLI: page-only import dialog helper",
+    ),
+    ("library_root_remove", "CLI: library remove"),
+    (
+        "library_roots_contains",
+        "no CLI: page-only folder badge check",
+    ),
+    ("library_works_page", "CLI: library works"),
+    ("library_facets", "CLI: library names"),
+    ("library_entities_page", "CLI: library names"),
+    ("library_work_detail", "CLI: library info"),
+    ("library_work_details", "no CLI: page batch detail helper"),
+    ("library_tags_edit", "CLI: library tag"),
+    ("library_tag_rename", "CLI: library tag-rename"),
+    ("library_tag_delete", "no CLI: never for an agent"),
+    ("library_sync_now", "CLI: library sync"),
+    ("library_set_manual_code", "CLI: library code"),
+    ("library_scrape_preview", "CLI: library scrape"),
+    (
+        "library_scrape_retry",
+        "no CLI: page-only scrape panel retry",
+    ),
+    ("library_scrape_status", "CLI: library scrape-results"),
+    ("library_scrape_results", "CLI: library scrape-results"),
+    ("library_scrape_choose", "CLI: library scrape-choose"),
+    ("library_candidate_pictures", "no CLI: thumbnails"),
+    ("library_work_length", "no CLI: page-only playback probe"),
+    ("library_site_open", "no CLI: window control"),
+    ("library_site_forget", "no CLI: settings"),
+    ("library_site_state", "no CLI: window control"),
+    (
+        "library_scrape_cancel",
+        "no CLI: page-only scrape panel cancel",
+    ),
+    ("library_actor_photos_start", "no CLI: thumbnails"),
+    ("library_actor_photos_cancel", "no CLI: thumbnails"),
+    ("library_actor_photo_urls", "no CLI: thumbnails"),
+    ("library_scrape_commit", "CLI: library scrape-apply"),
+    (
+        "library_subtitle_enqueue",
+        "no CLI: page-only embedded subtitle fetch",
+    ),
+    (
+        "library_subtitle_status",
+        "no CLI: page-only embedded subtitle status",
+    ),
+    ("library_write_ops_list", "no CLI: diagnostics"),
+    ("library_write_retry", "no CLI: diagnostics"),
+    ("library_write_discard", "no CLI: diagnostics"),
+    ("library_organize_plan", "CLI: library organize"),
+    ("library_organize_plan_page", "CLI: library organize"),
+    ("library_organize_start", "CLI: library organize-run"),
+    ("library_organize_status", "CLI: library organize-status"),
+    ("library_organize_stop", "CLI: library organize-stop"),
+    ("library_organize_resume", "CLI: library organize-resume"),
+    ("library_organize_undo", "CLI: library organize-undo"),
+    ("play_history_list", "CLI: history"),
+    (
+        "play_history_issue_clear_token",
+        "no CLI: never for an agent",
+    ),
+    ("play_history_clear", "no CLI: never for an agent"),
+    ("play_history_delete", "no CLI: never for an agent"),
+    ("playback_open", "no CLI: playing"),
+    ("playback_bootstrap", "no CLI: playing"),
+    ("playback_control", "no CLI: playing"),
+    ("playback_read_image", "no CLI: thumbnails"),
+    ("playback_read_thumbnail", "no CLI: thumbnails"),
+    ("playback_release_media", "no CLI: playing"),
+    ("playback_fit_window", "no CLI: window control"),
+    ("playback_request_host_action", "no CLI: window control"),
+    ("media_open_default_app", "no CLI: playing"),
+    ("playback_close", "no CLI: playing"),
+    ("playback_close_window", "no CLI: window control"),
+    ("playback_seek", "no CLI: playing"),
+    ("playback_set_rate", "no CLI: playing"),
+    ("playback_set_volume", "no CLI: playing"),
+    ("playback_switch_variant", "no CLI: playing"),
+    ("playback_select_track", "no CLI: playing"),
+    ("playback_pick_subtitle", "no CLI: playing"),
+    ("playback_refresh_stream", "no CLI: playing"),
+    ("playback_list_external_players", "no CLI: playing"),
+    ("playback_launch_external", "no CLI: playing"),
+    ("playback_set_fullscreen", "no CLI: window control"),
+    ("playback_event", "no CLI: playing"),
+    ("workspace_feedback", "no CLI: page-only toast stream"),
+    ("search_query", "CLI: search"),
+    ("search_history_list", "no CLI: page-only search history"),
+    ("search_history_remove", "no CLI: page-only search history"),
+    ("search_history_clear", "no CLI: page-only search history"),
+    ("search_index_status", "CLI: status"),
+    ("search_rebuild", "no CLI: settings/page-only index rebuild"),
+    (
+        "search_cancel_rebuild",
+        "no CLI: settings/page-only index rebuild",
+    ),
+    ("search_sibling_names", "no CLI: page-only dialog check"),
+    ("search_names_taken", "no CLI: page-only dialog check"),
+    ("session_get", "CLI: status"),
+    ("session_subscribe", "no CLI: page-only event stream"),
+    ("session_start_login", "no CLI: never for an agent"),
+    ("session_submit_login_code", "no CLI: never for an agent"),
+    ("session_cancel_login", "no CLI: never for an agent"),
+    ("session_logout", "no CLI: never for an agent"),
+    ("settings_get", "no CLI: settings"),
+    ("settings_update", "no CLI: settings"),
+    ("settings_pick_wallpaper", "no CLI: wallpaper"),
+    ("settings_wallpaper_from_entry", "no CLI: wallpaper"),
+    ("settings_test_proxy", "no CLI: settings"),
+    ("settings_clear_cache", "no CLI: settings"),
+    ("desktop_check_update", "no CLI: settings"),
+    ("share_create", "CLI: shares create"),
+    ("share_copy_link", "no CLI: clipboard helper"),
+    ("share_list", "CLI: shares list"),
+    ("share_get", "CLI: shares info"),
+    ("share_update", "no CLI: page-only share edit"),
+    (
+        "share_issue_revoke_confirmation",
+        "no CLI: never for an agent",
+    ),
+    ("share_revoke", "no CLI: never for an agent"),
+    (
+        "share_reconcile_mutation",
+        "no CLI: page-only ledger reconciliation",
+    ),
+    ("share_resolve_code", "CLI: shares view"),
+    ("share_browse", "CLI: shares view"),
+    ("share_save", "CLI: shares save"),
+    ("subtitle_ai_subscribe", "no CLI: page-only event stream"),
+    ("subtitle_ai_start", "CLI: subtitle"),
+    ("subtitle_ai_stop", "no CLI: page-only playback control"),
+    ("subtitle_ai_retry", "no CLI: page-only retry button"),
+    (
+        "subtitle_ai_download",
+        "no CLI: never downloads components from CLI",
+    ),
+    (
+        "subtitle_ai_download_cancel",
+        "no CLI: page-only download control",
+    ),
+    ("subtitle_ai_pick_file", "no CLI: OS file picker"),
+    ("subtitle_ai_pick_folder", "no CLI: OS folder picker"),
+    ("subtitle_ai_run_stop", "no CLI: page-only run control"),
+    ("subtitle_ai_parts", "no CLI: settings"),
+    ("subtitle_ai_parts_delete", "no CLI: settings"),
+    ("transfer_pick_directory", "no CLI: OS folder picker"),
+    ("transfer_enqueue_download", "CLI: download"),
+    ("transfer_get_snapshot", "CLI: transfers list"),
+    ("transfer_subscribe", "no CLI: page-only event stream"),
+    ("transfer_pause", "CLI: transfers pause"),
+    ("transfer_resume", "CLI: transfers resume"),
+    ("transfer_retry", "no CLI: page-only retry button"),
+    ("transfer_cancel", "CLI: transfers cancel"),
+    ("transfer_remove", "no CLI: page-only queue cleanup"),
+    ("transfer_reveal", "no CLI: OS file manager"),
+    ("transfer_pick_upload_sources", "no CLI: OS file picker"),
+    ("transfer_enqueue_upload", "CLI: upload"),
+    (
+        "transfer_reconcile_upload",
+        "no CLI: page-only ledger reconciliation",
+    ),
+    ("transfer_upload_folders", "CLI: transfers list"),
+    (
+        "transfer_upload_folder_control",
+        "CLI: transfers pause/resume/cancel",
+    ),
+    (
+        "transfer_upload_folder_failures",
+        "no CLI: page-only folder upload dialog",
+    ),
+    (
+        "transfer_upload_folder_files",
+        "no CLI: page-only folder upload dialog",
+    ),
+    ("trash_move", "CLI: rm"),
+    ("trash_list", "CLI: trash list"),
+    ("trash_restore", "CLI: trash restore"),
+    ("trash_subscribe_changes", "no CLI: page-only event stream"),
+    ("trash_issue_confirmation", "no CLI: never for an agent"),
+    ("trash_delete_permanently", "no CLI: never for an agent"),
+    ("trash_empty", "no CLI: never for an agent"),
+    (
+        "trash_reconcile_mutation",
+        "no CLI: page-only ledger reconciliation",
+    ),
+];
+
+fn spec_ipc_commands() -> BTreeSet<String> {
+    let dir = root().join("specs/ipc/commands");
+    let mut found = BTreeSet::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "md") {
+            continue;
+        }
+        let text = fs::read_to_string(path).unwrap();
+        let mut in_table = false;
+        for line in text.lines() {
+            if !line.starts_with('|') {
+                in_table = false;
+                continue;
+            }
+            let first = line
+                .trim_matches('|')
+                .split('|')
+                .next()
+                .map(str::trim)
+                .unwrap_or("");
+            if first == "Command" {
+                in_table = true;
+                continue;
+            }
+            if first.chars().all(|c| c == '-' || c == ' ' || c == ':') {
+                continue;
+            }
+            if !in_table {
+                continue;
+            }
+            let mut rest = first;
+            while let Some(start) = rest.find('`') {
+                let after = &rest[start + 1..];
+                let Some(end) = after.find('`') else {
+                    break;
+                };
+                let token = &after[..end];
+                if !token.is_empty()
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                {
+                    found.insert(token.to_owned());
+                }
+                rest = &after[end + 1..];
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn cli_r18_every_command_of_the_app_is_in_the_list() {
+    let listed: std::collections::BTreeMap<&str, &str> = CLI_R18_COMMANDS.iter().copied().collect();
+    assert_eq!(
+        listed.len(),
+        CLI_R18_COMMANDS.len(),
+        "duplicate entry in CLI_R18_COMMANDS"
+    );
+    for (command, mapping) in CLI_R18_COMMANDS {
+        assert!(
+            mapping.starts_with("CLI: ") || mapping.starts_with("no CLI: "),
+            "CLI-R18: {command} must map to `CLI: ...` or `no CLI: ...`, got `{mapping}`"
+        );
+    }
+    let commands = spec_ipc_commands();
+    let missing: Vec<&str> = commands
+        .iter()
+        .map(String::as_str)
+        .filter(|command| !listed.contains_key(command))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "CLI-R18: commands missing from CLI_R18_COMMANDS: {missing:?}"
+    );
+}

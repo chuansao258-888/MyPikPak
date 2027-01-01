@@ -1,0 +1,731 @@
+//! CLI `subtitle` command (phase C4, CLI-R18): starts or joins an AI subtitle
+//! run without opening a player window. Never downloads missing components,
+//! never ignores a low battery, and never claims a player session.
+
+use std::sync::Arc;
+
+use mypikpak_core::{
+    drive::{
+        DriveService,
+        resolve::{ResolveError, ResolvedPath},
+    },
+    playback::subtitle_ai::{
+        LanguageCode, RunSnapshot, RunState, StartOutcome, StartRequest, SubtitleAiService,
+        can_translate_into,
+    },
+    search::SearchService,
+};
+use mypikpak_domain::{
+    control::{
+        ControlData, ControlError, ControlErrorCode, ControlOutcome, ControlRequest, ControlRow,
+        ControlWait, ItemRow,
+    },
+    drive::{DriveEntryDetail, EntryCategory, EntryId, EntryKind},
+    error::DomainError,
+};
+use tokio::sync::watch;
+
+use super::super::{
+    areas::Call,
+    errors::{fixed_error, map_domain_error, to_control_error},
+    read::{BoxFuture, EventSink, emit_rows_in_chunks, resolve_error_to_control},
+};
+use crate::wiring::AppState;
+
+/// Narrow service surface for the CLI `subtitle` command.
+pub trait SubtitleContext: Send + Sync {
+    /// Resolves the target video using live listings (CLI-R9).
+    // reuse-ignore: live CLI path resolve for subtitle target video
+    fn resolve_for_write<'a>(
+        &'a self,
+        session_id: &'a str,
+        address: &'a str,
+    ) -> BoxFuture<'a, Result<ResolvedPath, ResolveError>>;
+
+    /// Reads entry detail to determine the video's parent folder.
+    // reuse-ignore: entry detail lookup to place the generated subtitle beside the video
+    fn get_entry<'a>(
+        &'a self,
+        session_id: &'a str,
+        id: &'a EntryId,
+    ) -> BoxFuture<'a, Result<DriveEntryDetail, DomainError>>;
+
+    /// Subscribes to live AI subtitle run snapshots.
+    // reuse-ignore: SubtitleAiService::watch subscription for CLI Done/Follow waiting
+    fn watch(&self) -> watch::Receiver<Vec<RunSnapshot>>;
+
+    /// Starts (or joins) an AI subtitle run without claiming a player session.
+    // reuse-ignore: SubtitleAiService::start adapter for the CLI subtitle area
+    fn start<'a>(
+        &'a self,
+        session_id: &'a str,
+        request: StartRequest,
+    ) -> BoxFuture<'a, Result<StartOutcome, DomainError>>;
+}
+
+/// `AppState` adapter for the CLI `subtitle` command.
+pub struct AppSubtitle {
+    drive: Arc<DriveService>,
+    search: Arc<SearchService>,
+    service: Arc<SubtitleAiService>,
+}
+
+impl AppSubtitle {
+    // reuse-ignore: builds the subtitle area adapter from AppState Arcs once at pipe start
+    pub fn from_state(state: &AppState) -> Self {
+        Self {
+            drive: Arc::clone(&state.drive),
+            search: Arc::clone(&state.search),
+            service: Arc::clone(&state.subtitle_ai.service),
+        }
+    }
+}
+
+impl SubtitleContext for AppSubtitle {
+    fn resolve_for_write<'a>(
+        &'a self,
+        session_id: &'a str,
+        address: &'a str,
+    ) -> BoxFuture<'a, Result<ResolvedPath, ResolveError>> {
+        super::common::resolve_for_write(&self.drive, &self.search, session_id, address)
+    }
+
+    fn get_entry<'a>(
+        &'a self,
+        sid: &'a str,
+        id: &'a EntryId,
+    ) -> super::common::EntryDetailFuture<'a> {
+        Box::pin(async move { self.drive.get_entry(sid, id).await })
+    }
+
+    fn watch(&self) -> watch::Receiver<Vec<RunSnapshot>> {
+        self.service.watch()
+    }
+
+    fn start<'a>(
+        &'a self,
+        session_id: &'a str,
+        request: StartRequest,
+    ) -> BoxFuture<'a, Result<StartOutcome, DomainError>> {
+        Box::pin(async move { self.service.start(session_id, request).await })
+    }
+}
+
+/// Executes `ControlRequest::Subtitle`. Any other variant returns `UnknownRequest`.
+// reuse-ignore: area entry point matching ControlRequest::Subtitle
+pub async fn run(
+    ctx: &dyn SubtitleContext,
+    call: &Call<'_>,
+    request: &ControlRequest,
+    sink: &mut dyn EventSink,
+) -> (ControlOutcome, u64) {
+    let ControlRequest::Subtitle {
+        write,
+        video,
+        to_lang,
+        wait,
+    } = request
+    else {
+        return (
+            ControlOutcome::Error(fixed_error(ControlErrorCode::UnknownRequest)),
+            0,
+        );
+    };
+
+    let target = match LanguageCode::parse(to_lang) {
+        Ok(code) if can_translate_into(code.as_str()) => code,
+        _ => {
+            return (
+                ControlOutcome::Error(ControlError::new(
+                    ControlErrorCode::Usage,
+                    "This target language is not supported for AI subtitles.",
+                    "Choose a supported target language (zh, zh-Hant, yue, en, ja, ko).",
+                )),
+                0,
+            );
+        }
+    };
+
+    let resolved = match ctx.resolve_for_write(call.session_id, video).await {
+        Ok(resolved) => resolved,
+        Err(error) => return (ControlOutcome::Error(resolve_error_to_control(error)), 0),
+    };
+    let entry = match resolved {
+        ResolvedPath::Entry(entry) => entry,
+        ResolvedPath::Root => return (ControlOutcome::Error(not_a_video_error()), 0),
+    };
+    if entry.kind != EntryKind::File || entry.category != EntryCategory::Video {
+        return (ControlOutcome::Error(not_a_video_error()), 0);
+    }
+
+    let detail = match ctx.get_entry(call.session_id, &entry.id).await {
+        Ok(detail) => detail,
+        Err(error) => return (ControlOutcome::Error(to_control_error(error)), 0),
+    };
+    if detail.entry.kind != EntryKind::File || detail.entry.category != EntryCategory::Video {
+        return (ControlOutcome::Error(not_a_video_error()), 0);
+    }
+
+    // CLI-R8: dry runs resolve and validate, then report without starting a run.
+    if write.dry_run {
+        let row = ControlRow::Item(ItemRow {
+            item: video.clone(),
+            code: None,
+            message: Some(format!("would start AI subtitles ({})", target.as_str())),
+        });
+        let sent = emit_rows_in_chunks(vec![row], sink).await;
+        return (
+            ControlOutcome::Data(ControlData::Written {
+                rows: sent,
+                dry_run: true,
+            }),
+            sent,
+        );
+    }
+
+    let mut rx = ctx.watch();
+    let existing = rx
+        .borrow()
+        .iter()
+        .find(|run| {
+            run.key.account == call.account_scope
+                && run.key.entry == detail.entry.id
+                && run.key.target == target
+                && is_under_way(run.state)
+        })
+        .cloned();
+
+    let snapshot = if let Some(active) = existing {
+        active
+    } else {
+        let parent = detail
+            .location_path
+            .last()
+            .and_then(|ancestor| ancestor.id.clone());
+        let shared = detail.entry.id.is_shared();
+        let start_request = StartRequest {
+            entry: detail.entry.id,
+            target,
+            source: None,
+            audio_track: None,
+            position_ms: 0,
+            duration_ms: 0,
+            video_name: detail.entry.name,
+            parent,
+            shared,
+            from_player: false,
+            ignore_battery: false,
+        };
+        match ctx.start(call.session_id, start_request).await {
+            Ok(StartOutcome::Started(snapshot)) => snapshot,
+            Ok(StartOutcome::PartsMissing) => {
+                return (
+                    ControlOutcome::Error(ControlError::new(
+                        ControlErrorCode::Failed,
+                        "AI subtitle components are not downloaded yet.",
+                        "Start AI subtitles once in the player to download them.",
+                    )),
+                    0,
+                );
+            }
+            Ok(StartOutcome::LowBattery) => {
+                return (
+                    ControlOutcome::Error(ControlError::new(
+                        ControlErrorCode::Failed,
+                        "Battery is too low to start AI subtitles.",
+                        "Connect power or charge the battery and try again.",
+                    )),
+                    0,
+                );
+            }
+            Err(error) => return (ControlOutcome::Error(to_control_error(error)), 0),
+        }
+    };
+
+    let initial_row = ControlRow::Item(snapshot_to_row(video, &snapshot));
+    let mut sent = emit_rows_in_chunks(vec![initial_row], sink).await;
+    if sent == 0 || *wait == ControlWait::Queued {
+        return (
+            ControlOutcome::Data(ControlData::Written {
+                rows: sent,
+                dry_run: false,
+            }),
+            sent,
+        );
+    }
+
+    let request_id = snapshot.request_id.clone();
+    let mut last = snapshot;
+    loop {
+        let maybe_current = {
+            rx.borrow_and_update()
+                .iter()
+                .find(|run| run.request_id == request_id)
+                .cloned()
+        };
+        if let Some(current) = maybe_current
+            && current != last
+        {
+            last = current;
+            if *wait == ControlWait::Follow
+                && !sink
+                    .send_changed(ControlRow::Item(snapshot_to_row(video, &last)))
+                    .await
+            {
+                return (
+                    ControlOutcome::Data(ControlData::Written {
+                        rows: sent,
+                        dry_run: false,
+                    }),
+                    sent,
+                );
+            }
+        }
+        if is_terminal(last.state) {
+            break;
+        }
+        tokio::select! {
+            _ = sink.closed() => {
+                return (
+                    ControlOutcome::Data(ControlData::Written {
+                        rows: sent,
+                        dry_run: false,
+                    }),
+                    sent,
+                );
+            }
+            changed = rx.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+            }
+        }
+    }
+
+    if *wait == ControlWait::Done {
+        sent +=
+            emit_rows_in_chunks(vec![ControlRow::Item(snapshot_to_row(video, &last))], sink).await;
+    }
+
+    match last.state {
+        RunState::Done => (
+            ControlOutcome::Data(ControlData::Written {
+                rows: sent,
+                dry_run: false,
+            }),
+            sent,
+        ),
+        RunState::Stopped => (
+            ControlOutcome::Error(ControlError::new(
+                ControlErrorCode::Failed,
+                "The AI subtitle run was stopped.",
+                "Run the command again to resume from the saved lines.",
+            )),
+            sent,
+        ),
+        RunState::UploadFailed => (
+            ControlOutcome::Error(ControlError::new(
+                ControlErrorCode::Failed,
+                "AI subtitles were generated, but uploading the file failed.",
+                "Open the player to retry the upload.",
+            )),
+            sent,
+        ),
+        RunState::Failed(error) => (ControlOutcome::Error(to_control_error(error)), sent),
+        RunState::Waiting | RunState::Listening | RunState::Translating | RunState::Uploading => (
+            ControlOutcome::Error(ControlError::new(
+                ControlErrorCode::Failed,
+                "The AI subtitle status stream ended before the run finished.",
+                "Open the player to check the run status.",
+            )),
+            sent,
+        ),
+    }
+}
+
+fn not_a_video_error() -> ControlError {
+    ControlError::new(
+        ControlErrorCode::Usage,
+        "The target item is not a video.",
+        "Pass the path or id:<id> of a video file.",
+    )
+}
+
+fn is_under_way(state: RunState) -> bool {
+    matches!(
+        state,
+        RunState::Waiting | RunState::Listening | RunState::Translating | RunState::Uploading
+    )
+}
+
+fn is_terminal(state: RunState) -> bool {
+    matches!(
+        state,
+        RunState::Done | RunState::Stopped | RunState::UploadFailed | RunState::Failed(_)
+    )
+}
+
+fn snapshot_to_row(video: &str, snapshot: &RunSnapshot) -> ItemRow {
+    let code = match snapshot.state {
+        RunState::Stopped | RunState::UploadFailed => Some(ControlErrorCode::Failed),
+        RunState::Failed(error) => Some(map_domain_error(error)),
+        RunState::Waiting
+        | RunState::Listening
+        | RunState::Translating
+        | RunState::Uploading
+        | RunState::Done => None,
+    };
+    let message = match (snapshot.state, snapshot.file_name.as_deref()) {
+        (RunState::Done, Some(file_name)) => format!("done: {file_name}"),
+        (RunState::Done, None) => "done".to_owned(),
+        (RunState::Waiting, _) => "waiting".to_owned(),
+        (RunState::Listening, _) => "listening".to_owned(),
+        (RunState::Translating, _) => "translating".to_owned(),
+        (RunState::Stopped, _) => "stopped".to_owned(),
+        (RunState::Uploading, _) => "uploading".to_owned(),
+        (RunState::UploadFailed, _) => "upload_failed".to_owned(),
+        (RunState::Failed(_), _) => "failed".to_owned(),
+    };
+    ItemRow {
+        item: video.to_owned(),
+        code,
+        message: Some(message),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use std::sync::Mutex;
+
+    use mypikpak_core::playback::subtitle_ai::{Progress, RunKey};
+    use mypikpak_domain::{
+        control::ControlWrite,
+        drive::{DriveAncestor, DriveEntry},
+    };
+
+    use super::*;
+
+    struct FakeSubtitle {
+        entry: DriveEntry,
+        parent: Option<EntryId>,
+        watch_tx: watch::Sender<Vec<RunSnapshot>>,
+        start_outcome: StartOutcome,
+        started: Mutex<Vec<StartRequest>>,
+    }
+
+    impl FakeSubtitle {
+        fn new(
+            entry: DriveEntry,
+            parent: Option<EntryId>,
+            initial: Vec<RunSnapshot>,
+            start_outcome: StartOutcome,
+        ) -> Self {
+            Self {
+                entry,
+                parent,
+                watch_tx: watch::Sender::new(initial),
+                start_outcome,
+                started: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl SubtitleContext for FakeSubtitle {
+        fn resolve_for_write<'a>(
+            &'a self,
+            _session_id: &'a str,
+            _address: &'a str,
+        ) -> BoxFuture<'a, Result<ResolvedPath, ResolveError>> {
+            let entry = self.entry.clone();
+            Box::pin(async move { Ok(ResolvedPath::Entry(entry)) })
+        }
+
+        fn get_entry<'a>(
+            &'a self,
+            _session_id: &'a str,
+            _id: &'a EntryId,
+        ) -> BoxFuture<'a, Result<DriveEntryDetail, DomainError>> {
+            let entry = self.entry.clone();
+            let location_path = self
+                .parent
+                .clone()
+                .map(|id| {
+                    vec![DriveAncestor {
+                        id: Some(id),
+                        name: "Videos".into(),
+                    }]
+                })
+                .unwrap_or_default();
+            Box::pin(async move {
+                Ok(DriveEntryDetail {
+                    entry,
+                    location_path,
+                    created_at: None,
+                    folder_stats: None,
+                    add_source: None,
+                    source_link: None,
+                })
+            })
+        }
+
+        fn watch(&self) -> watch::Receiver<Vec<RunSnapshot>> {
+            self.watch_tx.subscribe()
+        }
+
+        fn start<'a>(
+            &'a self,
+            _session_id: &'a str,
+            request: StartRequest,
+        ) -> BoxFuture<'a, Result<StartOutcome, DomainError>> {
+            self.started.lock().unwrap().push(request);
+            let outcome = self.start_outcome.clone();
+            Box::pin(async move { Ok(outcome) })
+        }
+    }
+
+    #[derive(Default)]
+    struct RecordingSink {
+        rows: Vec<ControlRow>,
+        changed: Vec<ControlRow>,
+    }
+
+    impl EventSink for RecordingSink {
+        fn send_rows(&mut self, rows: Vec<ControlRow>) -> BoxFuture<'_, bool> {
+            self.rows.extend(rows);
+            Box::pin(async { true })
+        }
+
+        fn send_changed(&mut self, row: ControlRow) -> BoxFuture<'_, bool> {
+            self.changed.push(row);
+            Box::pin(async { true })
+        }
+    }
+
+    fn video_entry(id: &str, name: &str) -> DriveEntry {
+        super::super::common::test_file_entry(id, name, EntryCategory::Video, Some(1_024))
+    }
+
+    fn run_snapshot(
+        request_id: &str,
+        account: &str,
+        entry: &str,
+        target: &str,
+        state: RunState,
+        file_name: Option<&str>,
+    ) -> RunSnapshot {
+        RunSnapshot {
+            request_id: request_id.into(),
+            key: RunKey {
+                account: account.into(),
+                entry: EntryId(entry.into()),
+                target: LanguageCode::parse(target).unwrap(),
+            },
+            source: None,
+            state,
+            progress: Progress::default(),
+            line_count: 0,
+            file_name: file_name.map(str::to_owned),
+        }
+    }
+
+    fn call() -> Call<'static> {
+        Call {
+            session_id: "sess-1",
+            account_scope: "acc-1",
+        }
+    }
+
+    fn subtitle_request(dry_run: bool, wait: ControlWait) -> ControlRequest {
+        ControlRequest::Subtitle {
+            write: ControlWrite {
+                request_id: "req-1".into(),
+                dry_run,
+            },
+            video: "/Videos/film.mp4".into(),
+            to_lang: "zh".into(),
+            wait,
+        }
+    }
+
+    #[tokio::test]
+    async fn cli_r18_a_subtitle_without_its_parts_downloads_nothing() {
+        let ctx = FakeSubtitle::new(
+            video_entry("v1", "film.mp4"),
+            Some(EntryId("folder-1".into())),
+            Vec::new(),
+            StartOutcome::PartsMissing,
+        );
+        let mut sink = RecordingSink::default();
+        let (outcome, count) = run(
+            &ctx,
+            &call(),
+            &subtitle_request(false, ControlWait::Queued),
+            &mut sink,
+        )
+        .await;
+        assert_eq!(count, 0);
+        assert!(sink.rows.is_empty());
+        let ControlOutcome::Error(error) = outcome else {
+            panic!("expected error when parts are missing");
+        };
+        assert_eq!(error.code, ControlErrorCode::Failed);
+        assert!(
+            error.hint.to_ascii_lowercase().contains("player"),
+            "hint should tell the user to start AI subtitles once in the player: {}",
+            error.hint
+        );
+        let started = ctx.started.lock().unwrap();
+        assert_eq!(started.len(), 1);
+        assert!(!started[0].from_player);
+        assert!(!started[0].ignore_battery);
+        assert_eq!(
+            started[0].parent.as_ref().map(|id| id.0.as_str()),
+            Some("folder-1")
+        );
+    }
+
+    #[tokio::test]
+    async fn cli_r18_a_subtitle_run_is_joined_and_not_started_twice() {
+        let active = run_snapshot(
+            "run-existing",
+            "acc-1",
+            "v1",
+            "zh",
+            RunState::Listening,
+            None,
+        );
+        let ctx = FakeSubtitle::new(
+            video_entry("v1", "film.mp4"),
+            Some(EntryId("folder-1".into())),
+            vec![active.clone()],
+            StartOutcome::Started(active),
+        );
+        let mut sink = RecordingSink::default();
+        let (outcome, count) = run(
+            &ctx,
+            &call(),
+            &subtitle_request(false, ControlWait::Queued),
+            &mut sink,
+        )
+        .await;
+        assert_eq!(count, 1);
+        assert_eq!(
+            outcome,
+            ControlOutcome::Data(ControlData::Written {
+                rows: 1,
+                dry_run: false,
+            })
+        );
+        assert!(ctx.started.lock().unwrap().is_empty());
+        assert_eq!(
+            sink.rows,
+            vec![ControlRow::Item(ItemRow {
+                item: "/Videos/film.mp4".into(),
+                code: None,
+                message: Some("listening".into()),
+            })]
+        );
+    }
+
+    #[tokio::test]
+    async fn cli_r18_a_subtitle_waits_for_the_file() {
+        let initial = run_snapshot("run-wait", "acc-1", "v1", "zh", RunState::Waiting, None);
+        let ctx = Arc::new(FakeSubtitle::new(
+            video_entry("v1", "film.mp4"),
+            Some(EntryId("folder-1".into())),
+            Vec::new(),
+            StartOutcome::Started(initial.clone()),
+        ));
+        let tx = ctx.watch_tx.clone();
+        let pusher = tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            tx.send_replace(vec![run_snapshot(
+                "run-wait",
+                "acc-1",
+                "v1",
+                "zh",
+                RunState::Translating,
+                None,
+            )]);
+            tokio::task::yield_now().await;
+            tx.send_replace(vec![run_snapshot(
+                "run-wait",
+                "acc-1",
+                "v1",
+                "zh",
+                RunState::Done,
+                Some("film.zh.srt"),
+            )]);
+        });
+        let mut sink = RecordingSink::default();
+        let (outcome, count) = run(
+            ctx.as_ref(),
+            &call(),
+            &subtitle_request(false, ControlWait::Follow),
+            &mut sink,
+        )
+        .await;
+        pusher.await.unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(
+            outcome,
+            ControlOutcome::Data(ControlData::Written {
+                rows: 1,
+                dry_run: false,
+            })
+        );
+        assert_eq!(ctx.started.lock().unwrap().len(), 1);
+        assert_eq!(
+            sink.rows,
+            vec![ControlRow::Item(ItemRow {
+                item: "/Videos/film.mp4".into(),
+                code: None,
+                message: Some("waiting".into()),
+            })]
+        );
+        assert_eq!(
+            sink.changed.last(),
+            Some(&ControlRow::Item(ItemRow {
+                item: "/Videos/film.mp4".into(),
+                code: None,
+                message: Some("done: film.zh.srt".into()),
+            }))
+        );
+    }
+
+    #[tokio::test]
+    async fn cli_r18_a_subtitle_dry_run_starts_nothing() {
+        let ctx = FakeSubtitle::new(
+            video_entry("v1", "film.mp4"),
+            Some(EntryId("folder-1".into())),
+            Vec::new(),
+            StartOutcome::PartsMissing,
+        );
+        let mut sink = RecordingSink::default();
+        let (outcome, count) = run(
+            &ctx,
+            &call(),
+            &subtitle_request(true, ControlWait::Done),
+            &mut sink,
+        )
+        .await;
+        assert_eq!(count, 1);
+        assert_eq!(
+            outcome,
+            ControlOutcome::Data(ControlData::Written {
+                rows: 1,
+                dry_run: true,
+            })
+        );
+        assert!(ctx.started.lock().unwrap().is_empty());
+        assert_eq!(
+            sink.rows,
+            vec![ControlRow::Item(ItemRow {
+                item: "/Videos/film.mp4".into(),
+                code: None,
+                message: Some("would start AI subtitles (zh)".into()),
+            })]
+        );
+    }
+}

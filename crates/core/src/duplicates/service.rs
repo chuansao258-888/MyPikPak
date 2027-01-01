@@ -28,10 +28,20 @@ struct ActiveSearch {
 struct RunningSearches {
     next_token: u64,
     by_session: HashMap<String, ActiveSearch>,
+    /// B10: CLI duplicate searches live in their own slot so they never cancel the page.
+    cli_by_session: HashMap<String, ActiveSearch>,
     pending_cancels: VecDeque<(String, String)>,
 }
 
 impl RunningSearches {
+    fn slot_mut(&mut self, is_cli: bool) -> &mut HashMap<String, ActiveSearch> {
+        if is_cli {
+            &mut self.cli_by_session
+        } else {
+            &mut self.by_session
+        }
+    }
+
     fn take_pending_cancel(&mut self, session_id: &str, search_id: &str) -> bool {
         if let Some(index) = self
             .pending_cancels
@@ -64,6 +74,7 @@ struct ActiveSearchGuard<'a> {
     running: &'a Mutex<RunningSearches>,
     session_id: String,
     token: u64,
+    is_cli: bool,
 }
 
 impl Drop for ActiveSearchGuard<'_> {
@@ -72,12 +83,12 @@ impl Drop for ActiveSearchGuard<'_> {
             .running
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        if state
-            .by_session
+        let slot = state.slot_mut(self.is_cli);
+        if slot
             .get(&self.session_id)
             .is_some_and(|active| active.token == self.token)
         {
-            state.by_session.remove(&self.session_id);
+            slot.remove(&self.session_id);
         }
     }
 }
@@ -159,6 +170,26 @@ impl DuplicatesService {
         search_id: &str,
         query: &DuplicateQuery,
     ) -> Result<DuplicateResult, DomainError> {
+        self.find_in_slot(expected_session_id, search_id, query, false)
+    }
+
+    /// B10: runs a CLI duplicate search in its own slot beside the page's slot.
+    pub fn find_cli(
+        &self,
+        expected_session_id: &str,
+        search_id: &str,
+        query: &DuplicateQuery,
+    ) -> Result<DuplicateResult, DomainError> {
+        self.find_in_slot(expected_session_id, search_id, query, true)
+    }
+
+    fn find_in_slot(
+        &self,
+        expected_session_id: &str,
+        search_id: &str,
+        query: &DuplicateQuery,
+        is_cli: bool,
+    ) -> Result<DuplicateResult, DomainError> {
         let (epoch, account) =
             self.session
                 .with_committed_account(expected_session_id, None, |epoch, account| {
@@ -169,13 +200,16 @@ impl DuplicatesService {
                 .running
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            if !search_id.is_empty() && state.take_pending_cancel(expected_session_id, search_id) {
+            if !is_cli
+                && !search_id.is_empty()
+                && state.take_pending_cancel(expected_session_id, search_id)
+            {
                 return Err(DomainError::Cancelled);
             }
             state.next_token += 1;
             let token = state.next_token;
             let flag = CancelFlag::new();
-            let replaced = state.by_session.insert(
+            let replaced = state.slot_mut(is_cli).insert(
                 expected_session_id.to_owned(),
                 ActiveSearch {
                     search_id: search_id.to_owned(),
@@ -192,6 +226,7 @@ impl DuplicatesService {
             running: &self.running,
             session_id: expected_session_id.to_owned(),
             token,
+            is_cli,
         };
         let result = self.store.duplicates(account.as_ref(), query, &flag)?;
         if flag.is_cancelled() {
@@ -893,5 +928,44 @@ mod tests {
             }
         }
         assert_eq!(results.iter().filter(|result| result.unverified).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn cli_r18_duplicates_leaves_the_search_of_the_page() {
+        let (session, session_id, _) = authenticated_session().await;
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let store = Arc::new(BlockingDuplicatesStore {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+            calls: AtomicUsize::new(0),
+        });
+        let service = Arc::new(DuplicatesService::new(
+            session,
+            store,
+            Arc::new(EntryLookupRemote {
+                failing: String::new(),
+                entries: HashMap::new(),
+            }),
+        ));
+
+        let page_service = service.clone();
+        let page_session = session_id.clone();
+        let page_thread =
+            std::thread::spawn(move || page_service.find(&page_session, "page-1", &all_query()));
+        let page_flag = started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        let cli_service = service.clone();
+        let cli_session = session_id.clone();
+        let cli_result = cli_service.find_cli(&cli_session, "cli-1", &all_query());
+        assert!(cli_result.is_ok());
+
+        assert!(
+            !page_flag.is_cancelled(),
+            "CLI search must not cancel page search"
+        );
+
+        let _ = release_tx.send(());
+        assert!(page_thread.join().unwrap().is_ok());
     }
 }

@@ -1,9 +1,8 @@
-use super::super::rows::{account_generation_values, in_placeholders};
 use super::{ROW_COLUMNS, RawEntryRow, raw_to_indexed, selected_generation, storage_error};
 use crate::store::SqliteTransferStore;
 use mypikpak_core::search::ports::IndexedRow;
-use mypikpak_domain::{error::DomainError, limits};
-use rusqlite::{params, params_from_iter};
+use mypikpak_domain::error::DomainError;
+use rusqlite::params;
 
 /// Exact-name lookup query run by `store_entries_named`, shared with the query-plan test.
 // reuse-ignore: shared SQL text of the exact-name index lookup; store_entries_named runs it
@@ -89,37 +88,10 @@ impl SqliteTransferStore {
         account: &str,
         entry_ids: &[String],
     ) -> Result<Vec<IndexedRow>, DomainError> {
-        if entry_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let account = account.to_owned();
-        let entry_ids = entry_ids.to_vec();
-        self.call_search_read(move |conn| {
-            let Some(generation) = selected_generation(conn, &account)? else {
-                return Ok(Vec::new());
-            };
-            let mut out = Vec::with_capacity(entry_ids.len());
-            for chunk in entry_ids.chunks(limits::SQL_IN_CHUNK_ROWS) {
-                let placeholders = in_placeholders(3, chunk.len());
-                let sql = format!(
-                    "SELECT {ROW_COLUMNS} FROM search_index_entries
-                     WHERE account_scope = ?1 AND generation = ?2 AND entry_id IN ({placeholders})"
-                );
-                let values = account_generation_values(&account, generation, chunk);
-                let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
-                let rows = statement
-                    .query_map(params_from_iter(values.iter()), RawEntryRow::from_row)
-                    .map_err(|_| storage_error())?;
-                for raw in rows {
-                    let raw = raw.map_err(|_| storage_error())?;
-                    let indexed = raw_to_indexed(raw, Default::default())?;
-                    if !mypikpak_domain::drive::is_internal_staging_name(&indexed.display_name) {
-                        out.push(indexed);
-                    }
-                }
-            }
-            Ok(out)
-        })
+        let raws = self.read_raw_entries_with_generation(account, entry_ids)?;
+        raws.into_iter()
+            .map(|raw| raw_to_indexed(raw, Default::default()))
+            .collect()
     }
 
     pub(in crate::store::search) fn store_children(

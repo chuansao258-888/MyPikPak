@@ -102,6 +102,7 @@ export const commands = {
 	driveCopy: (input: DriveBatchInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveBatchResultDto_Serialize>("drive_copy", { input }, options),
 	driveReconcileMutation: (input: ReconcileInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ReconcileResultDto_Serialize>("drive_reconcile_mutation", { input }, options),
 	trashMove: (input: TrashMoveInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("trash_move", { input }, options),
+	trashSubscribeChanges: (input: TrashSubscribeChangesInputDto, onEvent: Channel<TrashChangeDto>, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_subscribe_changes", { input, onEvent }, options),
 	trashList: (input: TrashListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TrashPageDto_Serialize>("trash_list", { input }, options),
 	trashSnapshot: (input: TrashSnapshotInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TrashPageDto_Serialize | null>("trash_snapshot", { input }, options),
 	trashRestore: (input: TrashRestoreInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TrashRestoreResultDto_Serialize>("trash_restore", { input }, options),
@@ -5061,6 +5062,10 @@ export type TransferUpdateDto_Deserialize = { type: "task"; task: TransferTaskDt
 
 export type TransferUpdateDto_Serialize = { type: "task"; task: TransferTaskDto_Serialize } | { type: "removed"; transferId: string };
 
+export type TrashChangeDto = {
+	accountScope: string,
+};
+
 export type TrashDeleteResultDto = TrashDeleteResultDto_Serialize | TrashDeleteResultDto_Deserialize;
 
 export type TrashDeleteResultDto_Deserialize = {
@@ -5184,6 +5189,10 @@ export type TrashSnapshotInputDto_Deserialize = {
 export type TrashSnapshotInputDto_Serialize = {
 	filterCategory: FilterCategory | null,
 	sortDirection: SortDirection | null,
+	expectedSessionId: string,
+};
+
+export type TrashSubscribeChangesInputDto = {
 	expectedSessionId: string,
 };
 

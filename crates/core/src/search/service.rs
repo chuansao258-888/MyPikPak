@@ -428,16 +428,30 @@ impl SearchService {
         &self,
         expected_session_id: &str,
     ) -> Result<SearchIndexState, DomainError> {
+        self.status_snapshot_with_updated_at(expected_session_id)
+            .map(|(state, _)| state)
+    }
+
+    /// Read-only snapshot of the stored index state along with the active
+    /// generation's `sync_time` watermark (CLI-R16, CLI-R17).
+    // reuse-ignore: returns the same stored snapshot plus active sync_time without a second store read
+    pub fn status_snapshot_with_updated_at(
+        &self,
+        expected_session_id: &str,
+    ) -> Result<(SearchIndexState, Option<String>), DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         let record = self.store_ref()?.status(&account)?;
         let building = crate::shared::sync::lock(&self.state)
             .building
             .as_ref()
             .is_some_and(|build| build.account == account);
-        Ok(assemble_state(
-            &record,
-            building,
-            self.local_supported_filters(),
+        let updated_at = record
+            .active
+            .as_ref()
+            .and_then(|active| active.sync_time.clone());
+        Ok((
+            assemble_state(&record, building, self.local_supported_filters()),
+            updated_at,
         ))
     }
 }

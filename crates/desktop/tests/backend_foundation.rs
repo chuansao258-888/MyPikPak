@@ -3542,6 +3542,7 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     "drive_list_facet",
     "drive_list_folders",
     "drive_subscribe_changes",
+    "trash_subscribe_changes",
     "drive_thumbnail_handles",
     // cloud
     "clip_popup_payload",

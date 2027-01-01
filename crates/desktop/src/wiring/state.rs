@@ -153,6 +153,7 @@ pub struct AppState {
     pub(crate) subtitle_ai: Arc<super::subtitle_ai::SubtitleAiRuntime>,
     pub play_history: Arc<HistoryService>,
     pub media_handles: Arc<MediaHandleRegistry>,
+    pub(crate) data_dir: Option<std::path::PathBuf>,
     pub thumbnails: Arc<ThumbnailService>,
     pub thumbnail_handles: Arc<ThumbnailHandleRegistry>,
     /// CLIP-3b: the content-plane source behind a task preview handle. Wired

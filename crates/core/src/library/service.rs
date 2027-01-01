@@ -83,7 +83,7 @@ impl LibraryService {
         ids: &[String],
         now: i64,
     ) -> Result<(usize, usize, usize), DomainError> {
-        if ids.is_empty() || ids.len() > 100 {
+        if ids.is_empty() || ids.len() > crate::limits::LIBRARY_ROOT_BATCH_MAX {
             return Err(DomainError::InvalidInput);
         }
         let (epoch, account) = self.account_epoch(expected)?;
@@ -106,8 +106,12 @@ impl LibraryService {
             queue.enqueue_parents(account, folder_ids);
         }
     }
+    /// B13: true while the sync worker is running or has pending work.
+    pub fn sync_is_busy(&self) -> bool {
+        self.sync.get().is_some_and(|queue| queue.is_busy())
+    }
     pub fn merge_count(&self, expected: &str, ids: &[String]) -> Result<u32, DomainError> {
-        if ids.len() > 100 {
+        if ids.len() > crate::limits::LIBRARY_ROOT_BATCH_MAX {
             return Err(DomainError::InvalidInput);
         }
         let (epoch, account) = self.account_epoch(expected)?;

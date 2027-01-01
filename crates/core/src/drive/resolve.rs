@@ -1,11 +1,19 @@
 //! Resolve CLI addresses using the index and live drive listings.
 
+use std::collections::HashMap;
+
 use super::DriveService;
 use crate::search::SearchService;
 use mypikpak_domain::{
     drive::{DriveEntry, DriveListQuery, EntryId},
     error::DomainError,
 };
+
+/// One live listing per parent for a writing command (CLI-R9).
+#[derive(Default)]
+pub struct WriteFolderCache {
+    folders: HashMap<Option<String>, Vec<DriveEntry>>,
+}
 
 pub enum ResolveError {
     InvalidAddress,
@@ -52,7 +60,7 @@ impl PathResolver<'_> {
         session: &str,
         address: &str,
     ) -> Result<ResolvedPath, ResolveError> {
-        self.resolve(session, address, false).await
+        self.resolve(session, address, false, None).await
     }
 
     // reuse-ignore: live CLI path resolve for writing commands; for_read may use the index first
@@ -61,7 +69,18 @@ impl PathResolver<'_> {
         session: &str,
         address: &str,
     ) -> Result<ResolvedPath, ResolveError> {
-        self.resolve(session, address, true).await
+        self.resolve(session, address, true, None).await
+    }
+
+    /// Same as [`Self::for_write`], listing each parent once through `cache`.
+    // reuse-ignore: cached live CLI path resolve for one writing command; for_write lists without a cache
+    pub async fn for_write_cached(
+        &self,
+        session: &str,
+        address: &str,
+        cache: &mut WriteFolderCache,
+    ) -> Result<ResolvedPath, ResolveError> {
+        self.resolve(session, address, true, Some(cache)).await
     }
 
     // reuse-ignore: walks CLI path segments over DriveService listings; ls::run lists one folder for the control reply
@@ -70,6 +89,7 @@ impl PathResolver<'_> {
         session: &str,
         address: &str,
         write: bool,
+        mut cache: Option<&mut WriteFolderCache>,
     ) -> Result<ResolvedPath, ResolveError> {
         if address.chars().any(char::is_control) {
             return Err(ResolveError::InvalidAddress);
@@ -88,16 +108,7 @@ impl PathResolver<'_> {
         if address == "/" {
             return Ok(ResolvedPath::Root);
         }
-        let path = address
-            .strip_prefix('/')
-            .ok_or(ResolveError::InvalidAddress)?;
-        let segments: Vec<&str> = path.split('/').collect();
-        if segments
-            .iter()
-            .any(|segment| segment.is_empty() || *segment == "." || *segment == "..")
-        {
-            return Err(ResolveError::InvalidAddress);
-        }
+        let segments = parse_drive_path(address).ok_or(ResolveError::InvalidAddress)?;
         if !write {
             let owned_segments: Vec<String> = segments
                 .iter()
@@ -137,20 +148,41 @@ impl PathResolver<'_> {
                 }
             }
         }
-        let mut parent = None;
+        let mut parent: Option<EntryId> = None;
         let mut result = None;
         for segment in segments {
-            let mut query = DriveListQuery {
-                parent_id: parent,
-                ..Default::default()
-            };
             let mut matches = Vec::new();
-            loop {
-                let page = self.drive.list_directory(session, query.clone()).await?;
-                matches.extend(page.items.into_iter().filter(|entry| entry.name == segment));
-                query.cursor = page.next_cursor;
-                if query.cursor.is_none() {
-                    break;
+            if write {
+                let listed = if let Some(cache) = cache.as_mut() {
+                    let key = parent.as_ref().map(|id| id.0.clone());
+                    if let Some(hit) = cache.folders.get(&key) {
+                        hit.clone()
+                    } else {
+                        let listed = self
+                            .drive
+                            .list_folder_strict(session, parent.as_ref())
+                            .await?;
+                        cache.folders.insert(key, listed.clone());
+                        listed
+                    }
+                } else {
+                    self.drive
+                        .list_folder_strict(session, parent.as_ref())
+                        .await?
+                };
+                matches.extend(listed.into_iter().filter(|entry| entry.name == segment));
+            } else {
+                let mut query = DriveListQuery {
+                    parent_id: parent,
+                    ..Default::default()
+                };
+                loop {
+                    let page = self.drive.list_directory(session, query.clone()).await?;
+                    matches.extend(page.items.into_iter().filter(|entry| entry.name == segment));
+                    query.cursor = page.next_cursor;
+                    if query.cursor.is_none() {
+                        break;
+                    }
                 }
             }
             if matches.is_empty() {
@@ -174,4 +206,17 @@ impl PathResolver<'_> {
             .map(ResolvedPath::Entry)
             .ok_or(ResolveError::InvalidAddress)
     }
+}
+
+/// Splits an absolute `/a/b/c` drive address into validated path segments.
+pub fn parse_drive_path(address: &str) -> Option<Vec<&str>> {
+    let path = address.strip_prefix('/')?;
+    let segments: Vec<&str> = path.split('/').collect();
+    if segments
+        .iter()
+        .any(|segment| segment.is_empty() || *segment == "." || *segment == "..")
+    {
+        return None;
+    }
+    Some(segments)
 }

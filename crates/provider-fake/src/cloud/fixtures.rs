@@ -70,6 +70,7 @@ pub(super) fn record_of(record: &TaskRecord) -> CloudTaskRecord {
         kind: record.kind,
         state: record.state,
         file_name: record.name.into(),
+        file_id: None,
         size_bytes: record.size,
         progress_permille: record.progress,
         created_at_unix_ms: None,

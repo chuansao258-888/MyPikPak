@@ -5,6 +5,7 @@ The trash commands accept a single `input` object and require the real `workspac
 | Command | Operation | Required input |
 | --- | --- | --- |
 | `trash_move` | `trash.entry.remove` | `entryIds`, `expectedSessionId`, `requestId` |
+| `trash_subscribe_changes` | `trash.list` | `expectedSessionId` |
 | `trash_list` | `trash.list` | optional `filterCategory`, `sortDirection`, `cursor`, `rediscover`, `expectedSessionId` |
 | `trash_restore` | `trash.entry.restore` | `entryIds`, optional `targetFolderId`, `expectedSessionId`, `requestId` |
 | `trash_issue_confirmation` | `trash.entry.purge` or `trash.empty` | `scope`, `expectedSessionId` |

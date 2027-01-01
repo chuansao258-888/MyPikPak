@@ -310,7 +310,9 @@ impl LibraryService {
         let (epoch, account) = self.account_epoch(expected)?;
         let cloud = self.organize_state.cloud()?;
         let _gate = self.organize_state.start_gate().await;
-        let plan = self.organize_state.plan(expected, epoch, plan_id)?;
+        let plan = self
+            .organize_state
+            .plan(expected, epoch, plan_id, self.store.now_ms())?;
         let store = Arc::clone(&self.store);
         let account_lookup = account.clone();
         let plan_lookup = plan_id.to_owned();

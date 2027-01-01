@@ -1,16 +1,22 @@
 //! CLI-R5: counts open control connections and requests under way.
 
-use std::sync::{
-    Arc, OnceLock,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Instant,
 };
 
+use crate::limits::CONTROL_JOB_KEEP;
 use crate::wiring::headless::BusyGauge;
 
 /// Tracks active control-pipe connections and in-flight requests as one count.
 #[derive(Default)]
 pub struct ControlGauge {
     count: AtomicUsize,
+    jobs: Mutex<HashMap<String, Instant>>,
 }
 
 impl ControlGauge {
@@ -18,6 +24,7 @@ impl ControlGauge {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             count: AtomicUsize::new(0),
+            jobs: Mutex::new(HashMap::new()),
         })
     }
 
@@ -40,12 +47,28 @@ impl ControlGauge {
             gauge: Arc::clone(self),
         }
     }
+
+    /// Refreshes the lifetime of a scrape job or organize plan.
+    pub fn keep_job(&self, id: &str) {
+        self.keep_job_at(id, crate::wiring::monotonic_now());
+    }
+
+    fn keep_job_at(&self, id: &str, now: Instant) {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|error| error.into_inner());
+        jobs.insert(id.to_owned(), now);
+    }
+
+    fn jobs_at(&self, now: Instant) -> usize {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|error| error.into_inner());
+        jobs.retain(|_, last_used| now.saturating_duration_since(*last_used) < CONTROL_JOB_KEEP);
+        jobs.len()
+    }
 }
 
 impl BusyGauge for ControlGauge {
     // reuse-ignore: BusyGauge count of control-pipe connections and requests
     fn work_under_way(&self) -> usize {
-        self.count.load(Ordering::Acquire)
+        self.count.load(Ordering::Acquire) + self.jobs_at(crate::wiring::monotonic_now())
     }
 }
 
@@ -94,5 +117,25 @@ mod tests {
 
         drop(req_b);
         assert_eq!(gauge.work_under_way(), 0);
+    }
+
+    #[test]
+    fn cli_r5_an_open_job_keeps_the_app() {
+        let gauge = ControlGauge::new();
+        let now = crate::wiring::monotonic_now();
+        gauge.keep_job_at("job", now);
+        gauge.keep_job_at("other", now);
+        assert_eq!(gauge.work_under_way(), 2);
+        gauge.keep_job_at("job", now);
+        assert_eq!(gauge.work_under_way(), 2);
+        assert_eq!(gauge.jobs_at(now + CONTROL_JOB_KEEP), 0);
+        gauge.keep_job_at("job", now);
+        assert_eq!(gauge.work_under_way(), 1);
+        gauge.keep_job_at("job", now + CONTROL_JOB_KEEP / 2);
+        assert_eq!(gauge.jobs_at(now + CONTROL_JOB_KEEP), 1);
+        assert_eq!(
+            gauge.jobs_at(now + CONTROL_JOB_KEEP + CONTROL_JOB_KEEP / 2),
+            0
+        );
     }
 }

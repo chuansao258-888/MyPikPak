@@ -2,6 +2,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::{cloud::CloudTaskState, search::SearchFilter};
 
+/// A pipe value that must not appear in debug output.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ControlSecret(pub String);
+
+impl std::fmt::Debug for ControlSecret {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("***")
+    }
+}
+
 /// First frame of a connection.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +66,21 @@ pub enum OnConflict {
 pub enum TransferSelection {
     All,
     Ids(Vec<String>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FindSort {
+    Size,
+    Date,
+    Name,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RenamePair {
+    pub item: String,
+    pub name: String,
 }
 
 /// One variant per command of the first version. CLI-R7: there is no permanent
@@ -162,6 +188,210 @@ pub enum ControlRequest {
         state: Option<CloudTaskState>,
         limit: Option<u32>,
     },
+    Find {
+        folder: Option<String>,
+        name: Option<String>,
+        filter: Option<SearchFilter>,
+        larger: Option<u64>,
+        smaller: Option<u64>,
+        older: Option<String>,
+        newer: Option<String>,
+        sort: FindSort,
+        limit: Option<u32>,
+    },
+    RenameMany {
+        write: ControlWrite,
+        pairs: Vec<RenamePair>,
+    },
+    Star {
+        write: ControlWrite,
+        items: Vec<String>,
+        starred: bool,
+    },
+    Duplicates {
+        folder: Option<String>,
+        larger: Option<u64>,
+        verify: bool,
+        limit: Option<u32>,
+    },
+    ArchiveList {
+        archive: String,
+        inner: Option<String>,
+        password: Option<ControlSecret>,
+        limit: Option<u32>,
+    },
+    ArchiveStatus {
+        operation: String,
+    },
+    Unpack {
+        write: ControlWrite,
+        archive: String,
+        folder: Option<String>,
+        inner: Vec<String>,
+        password: Option<ControlSecret>,
+        wait: ControlWait,
+    },
+    HistoryList {
+        limit: Option<u32>,
+    },
+    LibraryRoots,
+    LibraryRootAdd {
+        write: ControlWrite,
+        folders: Vec<String>,
+    },
+    LibraryRootRemove {
+        write: ControlWrite,
+        folder: String,
+        confirmed: bool,
+    },
+    LibraryWorks {
+        text: Option<String>,
+        actor: Option<String>,
+        tag: Option<String>,
+        director: Option<String>,
+        series: Option<String>,
+        studio: Option<String>,
+        label: Option<String>,
+        state: Option<String>,
+        subtitle: Option<bool>,
+        sort: Option<String>,
+        limit: Option<u32>,
+    },
+    LibraryInfo {
+        work: String,
+    },
+    LibraryNames {
+        kind: String,
+        text: Option<String>,
+        limit: Option<u32>,
+    },
+    LibraryTag {
+        write: ControlWrite,
+        works: Vec<String>,
+        add: Vec<String>,
+        remove: Vec<String>,
+    },
+    LibraryTagRename {
+        write: ControlWrite,
+        tag: String,
+        name: String,
+        confirmed: bool,
+    },
+    LibraryCode {
+        write: ControlWrite,
+        work: String,
+        code: Option<String>,
+    },
+    LibrarySync {
+        write: ControlWrite,
+    },
+    ScrapePreview {
+        write: ControlWrite,
+        works: Vec<String>,
+        wait: ControlWait,
+    },
+    ScrapeResults {
+        job: Option<String>,
+        limit: Option<u32>,
+    },
+    ScrapeChoose {
+        write: ControlWrite,
+        job: String,
+        work: String,
+        candidate: String,
+    },
+    ScrapeApply {
+        write: ControlWrite,
+        job: String,
+        works: Vec<String>,
+        overwrite_cover: bool,
+        subtitles: bool,
+        confirmed: bool,
+        wait: ControlWait,
+    },
+    OrganizePlan {
+        write: ControlWrite,
+        works: Vec<String>,
+        folder: String,
+        all_together: bool,
+    },
+    OrganizeRun {
+        write: ControlWrite,
+        plan: String,
+        rows: Option<Vec<String>>,
+        confirmed: bool,
+        wait: ControlWait,
+    },
+    OrganizeStatus,
+    OrganizeStop {
+        write: ControlWrite,
+    },
+    OrganizeResume {
+        write: ControlWrite,
+    },
+    OrganizeUndo {
+        write: ControlWrite,
+        confirmed: bool,
+        wait: ControlWait,
+    },
+    CollectionsList,
+    CollectionItems {
+        collection: String,
+        below: bool,
+        limit: Option<u32>,
+    },
+    CollectionCreate {
+        write: ControlWrite,
+        name: String,
+        parent: Option<String>,
+    },
+    CollectionRename {
+        write: ControlWrite,
+        collection: String,
+        name: String,
+    },
+    CollectionMove {
+        write: ControlWrite,
+        collection: String,
+        parent: Option<String>,
+    },
+    CollectionAdd {
+        write: ControlWrite,
+        collection: String,
+        items: Vec<String>,
+    },
+    CollectionRemove {
+        write: ControlWrite,
+        collection: String,
+        items: Vec<String>,
+    },
+    SharesList {
+        limit: Option<u32>,
+    },
+    ShareInfo {
+        share: String,
+    },
+    ShareCreate {
+        write: ControlWrite,
+        items: Vec<String>,
+        days: Option<u32>,
+        until: Option<String>,
+        password: bool,
+        confirmed: bool,
+    },
+    ShareView {
+        link: String,
+        passcode: Option<ControlSecret>,
+        folder: Option<String>,
+        limit: Option<u32>,
+    },
+    ShareSave {
+        write: ControlWrite,
+        link: String,
+        passcode: Option<ControlSecret>,
+        ids: Vec<String>,
+        folder: Option<String>,
+    },
     Subtitle {
         write: ControlWrite,
         video: String,
@@ -173,6 +403,17 @@ pub enum ControlRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cli_r6_a_secret_is_never_printed() {
+        let secret = ControlSecret("private-password".into());
+        assert_eq!(format!("{secret:?}"), "***");
+        let wire = serde_json::to_string(&secret).unwrap();
+        assert_eq!(
+            serde_json::from_str::<ControlSecret>(&wire).unwrap(),
+            secret
+        );
+    }
 
     fn write() -> ControlWrite {
         ControlWrite {
@@ -186,6 +427,296 @@ mod tests {
         let items = || vec!["/A/b.mkv".to_owned(), "id:42".to_owned()];
         vec![
             ("status", AppStatus),
+            (
+                "find",
+                Find {
+                    folder: None,
+                    name: None,
+                    filter: None,
+                    larger: None,
+                    smaller: None,
+                    older: None,
+                    newer: None,
+                    sort: FindSort::Name,
+                    limit: None,
+                },
+            ),
+            (
+                "renameMany",
+                RenameMany {
+                    write: write(),
+                    pairs: vec![],
+                },
+            ),
+            (
+                "star",
+                Star {
+                    write: write(),
+                    items: vec![],
+                    starred: false,
+                },
+            ),
+            (
+                "duplicates",
+                Duplicates {
+                    folder: None,
+                    larger: None,
+                    verify: false,
+                    limit: None,
+                },
+            ),
+            (
+                "archiveList",
+                ArchiveList {
+                    archive: String::new(),
+                    inner: None,
+                    password: None,
+                    limit: None,
+                },
+            ),
+            (
+                "archiveStatus",
+                ArchiveStatus {
+                    operation: String::new(),
+                },
+            ),
+            (
+                "unpack",
+                Unpack {
+                    write: write(),
+                    archive: String::new(),
+                    folder: None,
+                    inner: vec![],
+                    password: None,
+                    wait: ControlWait::Queued,
+                },
+            ),
+            ("historyList", HistoryList { limit: None }),
+            ("libraryRoots", LibraryRoots),
+            (
+                "libraryRootAdd",
+                LibraryRootAdd {
+                    write: write(),
+                    folders: vec![],
+                },
+            ),
+            (
+                "libraryRootRemove",
+                LibraryRootRemove {
+                    write: write(),
+                    folder: String::new(),
+                    confirmed: false,
+                },
+            ),
+            (
+                "libraryWorks",
+                LibraryWorks {
+                    text: None,
+                    actor: None,
+                    tag: None,
+                    director: None,
+                    series: None,
+                    studio: None,
+                    label: None,
+                    state: None,
+                    subtitle: None,
+                    sort: None,
+                    limit: None,
+                },
+            ),
+            (
+                "libraryInfo",
+                LibraryInfo {
+                    work: String::new(),
+                },
+            ),
+            (
+                "libraryNames",
+                LibraryNames {
+                    kind: String::new(),
+                    text: None,
+                    limit: None,
+                },
+            ),
+            (
+                "libraryTag",
+                LibraryTag {
+                    write: write(),
+                    works: vec![],
+                    add: vec![],
+                    remove: vec![],
+                },
+            ),
+            (
+                "libraryTagRename",
+                LibraryTagRename {
+                    write: write(),
+                    tag: String::new(),
+                    name: String::new(),
+                    confirmed: false,
+                },
+            ),
+            (
+                "libraryCode",
+                LibraryCode {
+                    write: write(),
+                    work: String::new(),
+                    code: None,
+                },
+            ),
+            ("librarySync", LibrarySync { write: write() }),
+            (
+                "scrapePreview",
+                ScrapePreview {
+                    write: write(),
+                    works: vec![],
+                    wait: ControlWait::Queued,
+                },
+            ),
+            (
+                "scrapeResults",
+                ScrapeResults {
+                    job: None,
+                    limit: None,
+                },
+            ),
+            (
+                "scrapeChoose",
+                ScrapeChoose {
+                    write: write(),
+                    job: String::new(),
+                    work: String::new(),
+                    candidate: String::new(),
+                },
+            ),
+            (
+                "scrapeApply",
+                ScrapeApply {
+                    write: write(),
+                    job: String::new(),
+                    works: vec![],
+                    overwrite_cover: false,
+                    subtitles: false,
+                    confirmed: false,
+                    wait: ControlWait::Queued,
+                },
+            ),
+            (
+                "organizePlan",
+                OrganizePlan {
+                    write: write(),
+                    works: vec![],
+                    folder: String::new(),
+                    all_together: false,
+                },
+            ),
+            (
+                "organizeRun",
+                OrganizeRun {
+                    write: write(),
+                    plan: String::new(),
+                    rows: None,
+                    confirmed: false,
+                    wait: ControlWait::Queued,
+                },
+            ),
+            ("organizeStatus", OrganizeStatus),
+            ("organizeStop", OrganizeStop { write: write() }),
+            ("organizeResume", OrganizeResume { write: write() }),
+            (
+                "organizeUndo",
+                OrganizeUndo {
+                    write: write(),
+                    confirmed: false,
+                    wait: ControlWait::Queued,
+                },
+            ),
+            ("collectionsList", CollectionsList),
+            (
+                "collectionItems",
+                CollectionItems {
+                    collection: String::new(),
+                    below: false,
+                    limit: None,
+                },
+            ),
+            (
+                "collectionCreate",
+                CollectionCreate {
+                    write: write(),
+                    name: String::new(),
+                    parent: None,
+                },
+            ),
+            (
+                "collectionRename",
+                CollectionRename {
+                    write: write(),
+                    collection: String::new(),
+                    name: String::new(),
+                },
+            ),
+            (
+                "collectionMove",
+                CollectionMove {
+                    write: write(),
+                    collection: String::new(),
+                    parent: None,
+                },
+            ),
+            (
+                "collectionAdd",
+                CollectionAdd {
+                    write: write(),
+                    collection: String::new(),
+                    items: vec![],
+                },
+            ),
+            (
+                "collectionRemove",
+                CollectionRemove {
+                    write: write(),
+                    collection: String::new(),
+                    items: vec![],
+                },
+            ),
+            ("sharesList", SharesList { limit: None }),
+            (
+                "shareInfo",
+                ShareInfo {
+                    share: String::new(),
+                },
+            ),
+            (
+                "shareCreate",
+                ShareCreate {
+                    write: write(),
+                    items: vec![],
+                    days: None,
+                    until: None,
+                    password: false,
+                    confirmed: false,
+                },
+            ),
+            (
+                "shareView",
+                ShareView {
+                    link: String::new(),
+                    passcode: None,
+                    folder: None,
+                    limit: None,
+                },
+            ),
+            (
+                "shareSave",
+                ShareSave {
+                    write: write(),
+                    link: String::new(),
+                    passcode: None,
+                    ids: vec![],
+                    folder: None,
+                },
+            ),
             ("quota", Quota),
             (
                 "ls",

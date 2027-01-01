@@ -3,7 +3,6 @@
 
 use mypikpak_domain::{
     control::{ControlData, ControlError, ControlErrorCode, ControlOutcome, ControlRow, EntryRow},
-    limits::CONTROL_LIST_DEFAULT_ROWS,
     search::{CoverageSource, SearchFilter, SearchHit},
 };
 
@@ -19,7 +18,7 @@ pub async fn run(
     limit: Option<u32>,
     sink: &mut dyn EventSink,
 ) -> (ControlOutcome, u64) {
-    let cap = limit.unwrap_or(CONTROL_LIST_DEFAULT_ROWS) as usize;
+    let cap = super::list_cap(limit);
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
     let mut more = false;
@@ -87,5 +86,7 @@ fn hit_to_row(hit: SearchHit) -> ControlRow {
         path,
         size_bytes: hit.entry.size_bytes,
         modified_at: hit.entry.modified_at,
+        old_path: None,
+        starred: None,
     })
 }
