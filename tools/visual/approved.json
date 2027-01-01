@@ -1,5 +1,5 @@
 {
-  "commit": "8b4270a3315d74ba339db2bdb76e50a8d42b0fc9",
-  "date": "2026-12-28",
-  "reason": "v0.12.0: 传输 has the tab 刮削 beside the title, file names keep their descenders, 设置 shows the same page behind its glass; all pictures of run 52245799434 were looked at."
+  "commit": "d960d3a87fcff42fa0590fe908bf10ca4aa4fd73",
+  "date": "2027-01-02",
+  "reason": "v0.13.0-beta.3: 设置 › 基本 has the row 允许命令行控制 below the others; the settings pictures of run 53206220875 were looked at at 1440x900 and 980x720, all other pictures are unchanged."
 }

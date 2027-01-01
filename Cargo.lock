@@ -2468,7 +2468,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-cli"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "mypikpak-core",
  "mypikpak-domain",
@@ -2478,7 +2478,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-core"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "bytes",
  "encoding_rs",
@@ -2490,7 +2490,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-desktop"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "getrandom 0.2.17",
  "mypikpak-core",
@@ -2520,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-domain"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -2529,7 +2529,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-probe"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "getrandom 0.2.17",
  "keyring",
@@ -2544,7 +2544,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-provider-fake"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "mypikpak-core",
  "mypikpak-domain",
@@ -2553,7 +2553,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-provider-pikpak"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "bytes",
  "futures-util",
@@ -2570,7 +2570,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-scrape"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "encoding_rs",
  "image",
@@ -2585,7 +2585,7 @@ dependencies = [
 
 [[package]]
 name = "mypikpak-storage-sqlite"
-version = "0.13.0-beta.2"
+version = "0.13.0-beta.3"
 dependencies = [
  "mypikpak-core",
  "mypikpak-domain",

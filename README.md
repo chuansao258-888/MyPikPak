@@ -99,6 +99,7 @@ Your films line up as a wall of covers. The interface is in Simplified Chinese.
 - Downloads magnet, ed2k, `thunder://`, FTP and HTTP(S) links and torrents; copy one and a small window shows what is inside
 - Uploads hundreds of folders at once and continues after a restart
 - Plays with hardware decoding and external subtitles, and reconnects where it dropped
+- Translates films without subtitles while you watch, with AI on your own computer
 - Previews and extracts archives online; converts folders to `.tar` and back
 - Looks up uncensored works on their own sites: Tokyo-Hot, 1pondo, Caribbeancom, 10musume, Pacopacomama
 - Writes NFO files that Kodi reads

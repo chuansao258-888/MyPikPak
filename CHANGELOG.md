@@ -4,13 +4,15 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 简体中文：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)
 
-## [Unreleased]
+## [0.13.0-beta.3] - 2027-01-02
 
 ### Added
 
 - **Scraping many works asks first.** With several works chosen, or with "scrape all unscraped", a small window asks whether to replace existing covers, download subtitles, and write to the drive as soon as a work is found. Writing by itself takes only works with a single match, is off at first and remembers your choice.
 - **One notice at the end of such a run** says how many works were written, wait for your choice or were not found. "Choose" leads to the works that wait. With writing by itself switched on, a work is written as soon as you have chosen.
-- **Command line.** `mypikpak` controls the app from a terminal, script or AI agent without a window. Off at first: 设置 → 基本 → 允许命令行控制.
+- **AI subtitles.** "AI 翻译" under "Subtitles" in the player listens to a film and translates it into one of six languages while you watch. Everything runs on this computer; sound and lines never leave it. The finished subtitle is stored beside the video and loads by itself the next time.
+- The models are downloaded once (about 7 GB). Those you already have are found, or you choose your own. They can be deleted in the settings.
+- **Command line.** `mypikpak` controls the app from a terminal, script or AI agent without a window: find, tidy up, upload, download, offline tasks, shares, unpacking, collections, library, scraping and AI subtitles. `--dry-run` shows every change first; deleting only moves to the trash and asks before. Off at first: 设置 → 基本 → 允许命令行控制.
 
 ### Fixed
 
@@ -22,7 +24,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ### Live checks
 
-You confirmed the other items of beta.2, so only these six are left. The stable 0.13.0 follows only when all are confirmed.
+You confirmed the other items of beta.2, so only these ten are left. The stable 0.13.0 follows only when all are confirmed.
 
 1. **Scrolling.** Scroll down in "Recently added", go to another page and back, and turn the wheel at once: the list keeps going down. Without the wheel it stands where it was.
 2. **Subtitles.** Find a subtitle for a work that has none and play it as soon as the notice says it was found: the subtitle is there the first time.
@@ -30,6 +32,10 @@ You confirmed the other items of beta.2, so only these six are left. The stable 
 4. **Lists.** With your own wallpaper and the transparency at 100, switch to the list view: names, sizes and times are readable.
 5. **Questions.** Clear the search history: there is a gap between the title and the buttons.
 6. **Scraping many works.** Choose several works and press "Scrape": the options come first. Switch on writing by itself and start: works that are found are written, and one notice comes at the end. If some wait for a choice, press "Choose"; after your choice the work is written.
+7. **AI subtitles.** Play a film without subtitles and press "Subtitles" → "AI 翻译" → "开始翻译". The first time it asks before it downloads the models. Lines then appear while you watch, at the right time. At the end a subtitle file lies beside the video and loads when you open the film again. If it takes the film for another language, choose the spoken language yourself and start again.
+8. **Stop and go on.** Press "停止" halfway, close the player, open it again and press "继续翻译": it goes on where it stopped and the earlier lines are still there.
+9. **Command line, looking.** Switch it on in the settings and type `mypikpak status` and `mypikpak ls /` in a terminal: the answer comes without a window. With the switch off, the command says so.
+10. **Command line, changing.** In a new test folder, upload, rename and move a small file by command, then move it to the trash with `mypikpak rm`: it asks first. With `--dry-run` it only shows what would happen and the drive stays as it is.
 
 ## [0.13.0-beta.2] - 2026-12-30
 
