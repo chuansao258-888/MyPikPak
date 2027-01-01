@@ -4,9 +4,8 @@ use std::sync::Arc;
 use super::super::state::AppState;
 use super::super::{
     assemblies::{DesktopUploads, SearchAssembly, TransferAssembly},
-    settings::{InMemoryPreferenceStore, SettingsAssembly},
+    settings::SettingsAssembly,
 };
-use crate::platform::notifications::WindowsNotificationPort;
 use mypikpak_core::{
     capability::{AdapterKind, CatalogError},
     cloud::ports::{ArchiveRemote, CloudRemote},
@@ -49,17 +48,7 @@ impl AppState {
                 archive,
                 search,
                 page_snapshots: None,
-                settings: SettingsAssembly {
-                    store: Arc::new(InMemoryPreferenceStore::default()),
-                    secrets: None,
-                    login_item: None,
-                    magnet_protocol: None,
-                    notifications: Some(Arc::new(WindowsNotificationPort::new())),
-                    wallpaper: None,
-                    proxy_tester: None,
-                    proxy_consumer: None,
-                    update_feed: None,
-                },
+                settings: SettingsAssembly::in_memory(),
                 wallpaper_store: None,
                 account_remote: None,
                 playback: super::super::playback::PlaybackAssembly::disabled(None),

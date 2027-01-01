@@ -10,10 +10,9 @@ use super::{
     assemblies::{SearchAssembly, TransferAssembly},
     assembly::ServiceAssemblies,
     playback::PlaybackAssembly,
-    settings::{InMemoryPreferenceStore, SettingsAssembly},
+    settings::SettingsAssembly,
     state::AppState,
 };
-use crate::platform::notifications::WindowsNotificationPort;
 
 impl AppState {
     /// R59-F: assembly with a live thumbnail remote (and optional disk-cache
@@ -45,17 +44,7 @@ impl AppState {
                 archive: None,
                 search: SearchAssembly::disabled(),
                 page_snapshots: None,
-                settings: SettingsAssembly {
-                    store: Arc::new(InMemoryPreferenceStore::default()),
-                    secrets: None,
-                    login_item: None,
-                    magnet_protocol: None,
-                    notifications: Some(Arc::new(WindowsNotificationPort::new())),
-                    wallpaper: None,
-                    proxy_tester: None,
-                    proxy_consumer: None,
-                    update_feed: None,
-                },
+                settings: SettingsAssembly::in_memory(),
                 wallpaper_store: None,
                 account_remote: None,
                 playback: PlaybackAssembly::disabled(None),

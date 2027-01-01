@@ -283,11 +283,28 @@ impl NotificationBridge {
 #[cfg(test)]
 mod cli_tests {
     use super::*;
-    use mypikpak_provider_fake::settings::FakeNotificationPort;
+    use mypikpak_core::settings::SettingsFuture;
+    use std::sync::atomic::AtomicUsize;
+
+    #[derive(Default)]
+    struct RecordingNotificationPort {
+        delivered: AtomicUsize,
+    }
+
+    impl NotificationPort for RecordingNotificationPort {
+        fn permission(&self) -> SettingsFuture<'_, NotificationPermission> {
+            Box::pin(async { Ok(NotificationPermission::Granted) })
+        }
+
+        fn deliver(&self, _kind: NotificationSummary) -> SettingsFuture<'_, ()> {
+            self.delivered.fetch_add(1, Ordering::Relaxed);
+            Box::pin(async { Ok(()) })
+        }
+    }
 
     #[tokio::test]
     async fn cli_r4_a_hidden_app_sends_no_system_notification() {
-        let port = Arc::new(FakeNotificationPort::default());
+        let port = Arc::new(RecordingNotificationPort::default());
         let bridge = NotificationBridge::new(port.clone());
         bridge.set_hidden(true);
         assert!(!bridge.collect(TerminalEvent {
@@ -300,6 +317,6 @@ mod cli_tests {
         }));
         bridge.flush(TRANSFER_TOPICS).await;
         bridge.announce(NotificationTopic::ShareSave, 1, 0).await;
-        assert!(port.delivered().is_empty());
+        assert_eq!(port.delivered.load(Ordering::Relaxed), 0);
     }
 }

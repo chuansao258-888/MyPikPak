@@ -22,8 +22,8 @@ use mypikpak_provider_fake::{
     playback::{FakePlayback, PlaybackScenario},
     search::{FakeSearchSource, SearchScenario},
     settings::{
-        FakeLoginItemPort, FakeMagnetProtocolPort, FakeNotificationPort, FakeProxyConsumer,
-        FakeProxyTester, FakeUpdateFeed,
+        FakeCliSwitchPort, FakeLoginItemPort, FakeMagnetProtocolPort, FakeNotificationPort,
+        FakeProxyConsumer, FakeProxyTester, FakeUpdateFeed,
     },
     share::{FakeShare, ShareScenario},
     transfers::{FakeTransfer, FakeUpload, TransferScenario, UploadScenario},
@@ -225,9 +225,11 @@ pub(super) fn development_state<R: Runtime>(
     ));
     let login_item = Arc::new(FakeLoginItemPort::default());
     let magnet_protocol = Arc::new(FakeMagnetProtocolPort::default());
+    let cli_switch = Arc::new(FakeCliSwitchPort::default());
     if scenario == "settings-os-denied" {
         login_item.set_outcome(LoginItemOutcome::Denied);
         magnet_protocol.set_outcome(LoginItemOutcome::Denied);
+        cli_switch.set_fail(true);
     }
     let proxy_tester = Arc::new(FakeProxyTester::default());
     if scenario == "proxy-test-fail" {
@@ -405,6 +407,7 @@ pub(super) fn development_state<R: Runtime>(
                 secrets: Some(Arc::new(InMemorySecretStore::default())),
                 login_item: Some(login_item),
                 magnet_protocol: Some(magnet_protocol),
+                cli_switch: Some(cli_switch),
                 notifications: Some(Arc::new(FakeNotificationPort::default())),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: Some(proxy_tester),

@@ -40,10 +40,10 @@ describe("CLI-R2 the command-line switch", () => {
     expect(screen.getByText("保存失败，已恢复原设置。")).toBeInTheDocument();
   });
 
-  it("cli_r2_switch_is_hidden_without_the_backend", async () => {
-    render(<Harness port={createSyntheticSettingsPort("default", { cliPreference: "absent" })} />);
-    await screen.findByRole("switch", { name: "开机自动启动" });
-    expect(screen.queryByRole("switch", { name: "允许命令行控制" })).toBeNull();
+  it("cli_r2_switch_is_shown_off_with_the_generated_key", async () => {
+    render(<Harness port={createSyntheticSettingsPort()} />);
+    const toggle = await screen.findByRole("switch", { name: "允许命令行控制" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
   });
 
   it("sai_r13_and_cli_r2_today_bindings_offer_no_storage_port", () => {

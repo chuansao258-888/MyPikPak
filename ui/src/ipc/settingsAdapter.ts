@@ -10,7 +10,6 @@ import type {
   UserPreferenceValue,
   WallpaperPreference,
 } from "../features/settings";
-import { CLI_PREFERENCE_WIRE_KEY, toWirePreferenceKey } from "./cliPreferenceSeam";
 import { callIpc, hasCapability, ipcError } from "./client";
 import { commands } from "./commands";
 import { subtitleAiStorageCommands } from "./subtitleAiSeam";
@@ -21,9 +20,7 @@ export interface SettingsAdapterOptions {
   updateAvailable?: boolean;
 }
 
-type RequiredKey = Exclude<PreferenceKey, "cliEnabled">;
-
-const REQUIRED_KEYS: readonly RequiredKey[] = [
+const REQUIRED_KEYS: readonly PreferenceKey[] = [
   "desktop.launch_at_login",
   "general.prevent_sleep",
   "general.clipboard_magnet",
@@ -45,6 +42,7 @@ const REQUIRED_KEYS: readonly RequiredKey[] = [
   "notifications.task_completed",
   "notifications.task_failed",
   "network.proxy",
+  "cliEnabled",
 ];
 
 function mapCategory(cat: IpcSettingsCategory): SettingsCategoryId | null {
@@ -210,12 +208,12 @@ export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
     }
   }
 
-  const readBool = (key: RequiredKey): boolean => {
+  const readBool = (key: PreferenceKey): boolean => {
     const v = byKey.get(key);
     if (v?.kind !== "bool") throw ipcError("invalid_settings_snapshot", "errors.unknown", "manual");
     return v.value;
   };
-  const readInt = (key: RequiredKey): number => {
+  const readInt = (key: PreferenceKey): number => {
     const v = byKey.get(key);
     if (v?.kind !== "int") throw ipcError("invalid_settings_snapshot", "errors.unknown", "manual");
     return v.value;
@@ -267,10 +265,8 @@ export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
     "notifications.task_completed": readBool("notifications.task_completed"),
     "notifications.task_failed": readBool("notifications.task_failed"),
     "network.proxy": mapProxyFromDto(proxy.value, dto.summary.proxyHasPassword, dto.summary.activeProxyLabel),
+    cliEnabled: readBool("cliEnabled"),
   };
-
-  const cli = byKey.get(CLI_PREFERENCE_WIRE_KEY);
-  if (cli?.kind === "bool") values.cliEnabled = cli.value;
 
   const categories: SettingsCategoryId[] = [];
   for (const cat of dto.categories) {
@@ -280,10 +276,9 @@ export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
 
   return {
     categories,
-    recoveredKeys: dto.recoveredKeys.flatMap((k): PreferenceKey[] => {
-      if (k === CLI_PREFERENCE_WIRE_KEY) return ["cliEnabled"];
-      return (REQUIRED_KEYS as readonly string[]).includes(k) ? [k as PreferenceKey] : [];
-    }),
+    recoveredKeys: dto.recoveredKeys.flatMap((k): PreferenceKey[] =>
+      (REQUIRED_KEYS as readonly string[]).includes(k) ? [k as PreferenceKey] : [],
+    ),
     summary: {
       values,
       appVersion: dto.summary.version,
@@ -322,7 +317,7 @@ export function createSettingsAdapter(
       const status = await callIpc("settings_update", () =>
         commands.settingsUpdate({
           expectedSessionId,
-          key: toWirePreferenceKey(key),
+          key,
           value: mapPreferenceValueToInput(value),
         }));
       return mapApplyStatus(status);

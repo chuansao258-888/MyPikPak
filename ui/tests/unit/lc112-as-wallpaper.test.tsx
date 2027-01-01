@@ -40,6 +40,7 @@ function makeValues(wallpaper: SettingsValues["appearance.wallpaper"] = { kind: 
     "notifications.task_completed": true,
     "notifications.task_failed": true,
     "network.proxy": { mode: "system", activeLabel: "系统代理" },
+    cliEnabled: false,
   };
 }
 

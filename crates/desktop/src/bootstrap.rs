@@ -14,6 +14,24 @@ impl LaunchMode {
     }
 }
 
+/// CLI-R2 (F7): returns true when argv asks to remove the user `Path` entry
+/// and the HKCU switch value before Tauri, single-instance or the database start.
+pub fn wants_remove_cli_path(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().any(|arg| arg == "--remove-cli-path")
+}
+
+/// CLI-R2 (F7): runs `remove` if `--remove-cli-path` is present and returns the
+/// process exit code (`0` ok, `1` error), or `None` for a normal launch.
+pub fn run_remove_cli_path_arg(
+    args: impl IntoIterator<Item = String>,
+    remove: impl FnOnce() -> Result<(), mypikpak_domain::error::DomainError>,
+) -> Option<i32> {
+    if !wants_remove_cli_path(args) {
+        return None;
+    }
+    Some(if remove().is_ok() { 0 } else { 1 })
+}
+
 #[cfg(test)]
 mod launch_tests {
     use super::LaunchMode;

@@ -5,6 +5,18 @@
 ; HKCU\Software\Classes\magnet -> "<exe>" "%1". HKCU needs no elevation and a
 ; per-user registration never rewrites another client's machine-wide handler.
 
+!macro NSIS_HOOK_PREINSTALL
+  ; CLI-R2: stop only a CLI client running from this installation folder before
+  ; replacing files on update. Tauri's installer finds a running app (including
+  ; a hidden one) after this hook and asks the user first. Matching by image
+  ; name alone would also hit the older client's MyPikPak.exe (case-insensitive).
+  Push $0
+  System::Call 'kernel32::SetEnvironmentVariableW(w "MYPIKPAK_INSTALL_CLI_EXE", w "$INSTDIR\mypikpak.exe")'
+  nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "$$p = $$env:MYPIKPAK_INSTALL_CLI_EXE; Get-Process -Name mypikpak -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and [string]::Equals($$_.Path, $$p, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue"'
+  Pop $0
+  Pop $0
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "Software\Classes\magnet" "" "URL:Magnet Protocol"
   WriteRegStr HKCU "Software\Classes\magnet" "URL Protocol" ""
@@ -13,6 +25,16 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ; CLI-R2 (F7): remove the user Path entry and HKCU switch value on real
+  ; uninstall only (never on update), hidden and waiting before files are deleted.
+  Push $0
+  StrCmp $UpdateMode "1" mypikpak_cli_path_done
+  IfFileExists "$INSTDIR\${MAINBINARYNAME}.exe" 0 mypikpak_cli_path_done
+  nsExec::Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --remove-cli-path'
+  Pop $0
+mypikpak_cli_path_done:
+  Pop $0
+
   ; Remove the handler only while it still points inside this installation.
   ; StrCmp is case-insensitive, which matches Windows path semantics.
   Push $0

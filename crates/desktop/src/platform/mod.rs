@@ -1,3 +1,4 @@
+pub mod cli_switch;
 pub mod clipboard;
 pub(crate) mod clipboard_listener;
 pub mod clock;

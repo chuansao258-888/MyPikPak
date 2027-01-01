@@ -90,6 +90,9 @@ pub enum PreferenceKey {
     NotificationsTaskFailed,
     #[serde(rename = "network.proxy")]
     NetworkProxy,
+    /// CLI-R2: allow the command-line client. Off until the user turns it on.
+    #[serde(rename = "cliEnabled")]
+    CliEnabled,
     #[serde(rename = "history.view_mode")]
     HistoryViewMode,
     #[serde(rename = "history.filter")]
@@ -100,7 +103,7 @@ pub enum PreferenceKey {
 
 impl PreferenceKey {
     // PlayerVolume is internal playback state, not an entry in the settings UI.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::DesktopLaunchAtLogin,
         Self::GeneralPreventSleep,
         Self::GeneralClipboardMagnet,
@@ -122,6 +125,7 @@ impl PreferenceKey {
         Self::NotificationsTaskCompleted,
         Self::NotificationsTaskFailed,
         Self::NetworkProxy,
+        Self::CliEnabled,
         Self::HistoryViewMode,
         Self::HistoryFilter,
     ];
@@ -149,6 +153,7 @@ impl PreferenceKey {
             Self::NotificationsTaskCompleted => "notifications.task_completed",
             Self::NotificationsTaskFailed => "notifications.task_failed",
             Self::NetworkProxy => "network.proxy",
+            Self::CliEnabled => "cliEnabled",
             Self::HistoryViewMode => "history.view_mode",
             Self::HistoryFilter => "history.filter",
             Self::PlayerVolume => "player.volume",

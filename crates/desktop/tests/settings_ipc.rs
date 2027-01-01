@@ -18,8 +18,8 @@ use mypikpak_desktop::{
 use mypikpak_provider_fake::{
     auth::Account,
     settings::{
-        FakeLoginItemPort, FakeMagnetProtocolPort, FakeNotificationPort, FakeProxyConsumer,
-        FakeProxyTester, FakeUpdateFeed,
+        FakeCliSwitchPort, FakeLoginItemPort, FakeMagnetProtocolPort, FakeNotificationPort,
+        FakeProxyConsumer, FakeProxyTester, FakeUpdateFeed,
     },
 };
 use serde_json::{Value, json};
@@ -109,6 +109,7 @@ fn settings_ipc_commands_enforce_window_and_redact_passwords_and_paths() {
                 secrets: Some(Arc::new(InMemorySecretStore::default())),
                 login_item: Some(Arc::new(FakeLoginItemPort::default())),
                 magnet_protocol: Some(Arc::new(FakeMagnetProtocolPort::default())),
+                cli_switch: Some(Arc::new(FakeCliSwitchPort::default())),
                 notifications: Some(Arc::new(FakeNotificationPort::default())),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: Some(Arc::new(FakeProxyTester::default())),
@@ -346,6 +347,7 @@ fn lc112_the_viewer_window_may_not_set_a_wallpaper() {
                 secrets: Some(Arc::new(InMemorySecretStore::default())),
                 login_item: Some(Arc::new(FakeLoginItemPort::default())),
                 magnet_protocol: Some(Arc::new(FakeMagnetProtocolPort::default())),
+                cli_switch: Some(Arc::new(FakeCliSwitchPort::default())),
                 notifications: Some(Arc::new(FakeNotificationPort::default())),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: Some(Arc::new(FakeProxyTester::default())),

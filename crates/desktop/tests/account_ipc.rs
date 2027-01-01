@@ -82,6 +82,7 @@ fn account_ipc_returns_masked_summary_and_signed_out_reason_on_logout() {
                 secrets: None,
                 login_item: None,
                 magnet_protocol: None,
+                cli_switch: None,
                 notifications: None,
                 wallpaper: None,
                 proxy_tester: None,

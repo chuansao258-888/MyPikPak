@@ -7,15 +7,16 @@ use mypikpak_domain::{
 
 use crate::settings::{
     SettingsService,
-    ports::{LoginItemPort, MagnetProtocolPort, StoredPreferenceValue},
+    ports::{CliSwitch, LoginItemPort, MagnetProtocolPort, StoredPreferenceValue},
     registry::scope_for,
 };
 
-/// MAG-1e: the OS-bound surfaces (login Run value, `magnet:` protocol) share one
-/// apply flow; only the port differs.
+/// MAG-1e / CLI-R2: the OS-bound surfaces (login Run value, `magnet:` protocol,
+/// command-line switch) share one apply flow; only the port differs.
 enum OsTarget<'a> {
     LoginItem(&'a Arc<dyn LoginItemPort>),
     MagnetProtocol(&'a Arc<dyn MagnetProtocolPort>),
+    CliSwitch(&'a Arc<dyn CliSwitch>),
 }
 
 impl OsTarget<'_> {
@@ -23,13 +24,17 @@ impl OsTarget<'_> {
         match self {
             Self::LoginItem(port) => port.set(enabled).await,
             Self::MagnetProtocol(port) => port.set(enabled).await,
+            Self::CliSwitch(port) => match port.set(enabled).await {
+                Ok(()) => Ok(LoginItemOutcome::Applied),
+                Err(_) => Ok(LoginItemOutcome::Unknown),
+            },
         }
     }
 }
 
 impl SettingsService {
-    /// OS-bound preference (`desktop.launch_at_login`, `desktop.magnet_protocol`):
-    /// apply to OS first -> store -> rollback OS on store failure.
+    /// OS-bound preference (`desktop.launch_at_login`, `desktop.magnet_protocol`,
+    /// `cliEnabled`): apply to OS first -> store -> rollback OS on store failure.
     pub(crate) async fn apply_os_bound(
         &self,
         key: PreferenceKey,
@@ -40,7 +45,11 @@ impl SettingsService {
             PreferenceKey::DesktopMagnetProtocol => {
                 self.magnet_protocol.as_ref().map(OsTarget::MagnetProtocol)
             }
-            _ => self.login_item.as_ref().map(OsTarget::LoginItem),
+            PreferenceKey::CliEnabled => self.cli_switch.as_ref().map(OsTarget::CliSwitch),
+            PreferenceKey::DesktopLaunchAtLogin => {
+                self.login_item.as_ref().map(OsTarget::LoginItem)
+            }
+            _ => return Err(DomainError::InvalidInput),
         };
         let Some(target) = target else {
             return Ok(SettingsApplyStatus::OsDenied);

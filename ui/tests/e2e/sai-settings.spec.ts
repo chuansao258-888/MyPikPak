@@ -26,11 +26,11 @@ for (const width of [1440, 980]) {
     await expect(toggle).toHaveAttribute("aria-checked", "true", { timeout: 500 });
   });
 
-  test(`cli_r2 and sai_r13 rows are away without the backend at ${width}`, async ({ page }) => {
-    await signInAt(page, width, "m7b", "&cliPreference=absent&saiParts=absent");
+  test(`cli_r2 switch stays and sai_r13 row is away without storage commands at ${width}`, async ({ page }) => {
+    await signInAt(page, width, "m7b", "&saiParts=absent");
     const dialog = await openSettings(page);
     await expect(dialog.getByRole("switch", { name: "开机自动启动" })).toBeVisible();
-    await expect(dialog.getByRole("switch", { name: "允许命令行控制" })).toHaveCount(0);
+    await expect(dialog.getByRole("switch", { name: "允许命令行控制" })).toHaveAttribute("aria-checked", "false");
     await dialog.getByRole("button", { name: "下载到 PC" }).click();
     await expect(dialog.getByText("下载前询问保存位置")).toBeVisible();
     await expect(dialog.getByText("AI 字幕模型")).toHaveCount(0);

@@ -21,9 +21,10 @@ use mypikpak_core::{
         SessionService, StoredCredential, VerifiedAccountTokens,
     },
     settings::{
-        BuildInfo, DirectoryGrantPort, LoadedPreferences, LoginItemPort, MagnetProtocolPort,
-        NotificationPort, PreferenceStore, ResolvedDirectory, SecretStore, SettingsFuture,
-        SettingsPorts, SettingsService, StoredPreference, StoredPreferenceValue, UpdateFeed,
+        BuildInfo, CliSwitch, DirectoryGrantPort, LoadedPreferences, LoginItemPort,
+        MagnetProtocolPort, NotificationPort, PreferenceStore, ResolvedDirectory, SecretStore,
+        SettingsFuture, SettingsPorts, SettingsService, StoredPreference, StoredPreferenceValue,
+        UpdateFeed,
     },
 };
 use mypikpak_domain::{
@@ -344,6 +345,44 @@ impl MagnetProtocolPort for MemMagnetProtocol {
     }
 }
 
+/// CLI-R2: in-memory switch; never touches the registry.
+pub struct MemCliSwitch {
+    pub fail: AtomicBool,
+    pub fail_once: AtomicBool,
+    pub enabled: AtomicBool,
+    pub calls: Mutex<Vec<bool>>,
+}
+
+impl Default for MemCliSwitch {
+    fn default() -> Self {
+        Self {
+            fail: AtomicBool::new(false),
+            fail_once: AtomicBool::new(false),
+            enabled: AtomicBool::new(false),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl MemCliSwitch {
+    pub fn is_enabled(&self) -> bool {
+        self.enabled.load(Ordering::Relaxed)
+    }
+}
+
+impl CliSwitch for MemCliSwitch {
+    fn set(&self, enabled: bool) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            self.calls.lock().unwrap().push(enabled);
+            if self.fail_once.swap(false, Ordering::Relaxed) || self.fail.load(Ordering::Relaxed) {
+                return Err(DomainError::PermissionDenied);
+            }
+            self.enabled.store(enabled, Ordering::Relaxed);
+            Ok(())
+        })
+    }
+}
+
 pub struct MemNotifications {
     pub perm: Mutex<NotificationPermission>,
 }
@@ -462,6 +501,7 @@ pub struct SettingsFixture {
     pub secrets: Arc<MemSecretStore>,
     pub login_item: Arc<MemLoginItem>,
     pub magnet_protocol: Arc<MemMagnetProtocol>,
+    pub cli_switch: Arc<MemCliSwitch>,
     pub notifications: Arc<MemNotifications>,
     pub grants: Arc<MemDirectoryGrants>,
     pub wallpaper: Arc<MemWallpaper>,
@@ -493,6 +533,7 @@ impl SettingsFixture {
         let secrets = Arc::new(MemSecretStore::default());
         let login_item = Arc::new(MemLoginItem::default());
         let magnet_protocol = Arc::new(MemMagnetProtocol::default());
+        let cli_switch = Arc::new(MemCliSwitch::default());
         let notifications = Arc::new(MemNotifications::default());
         let grants = Arc::new(MemDirectoryGrants::default());
         let wallpaper = Arc::new(MemWallpaper::default());
@@ -511,6 +552,7 @@ impl SettingsFixture {
             secrets: Some(secrets.clone()),
             login_item: Some(login_item.clone()),
             magnet_protocol: Some(magnet_protocol.clone()),
+            cli_switch: Some(cli_switch.clone()),
             notifications: Some(notifications.clone()),
             directory_grants: Some(grants.clone()),
             wallpaper: Some(wallpaper.clone()),
@@ -531,6 +573,7 @@ impl SettingsFixture {
             secrets,
             login_item,
             magnet_protocol,
+            cli_switch,
             notifications,
             grants,
             wallpaper,

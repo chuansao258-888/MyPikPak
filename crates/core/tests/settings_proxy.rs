@@ -406,6 +406,7 @@ async fn categories_omit_playback_and_hide_proxy_when_ports_missing_and_apply_re
         secrets: Some(f.secrets.clone()),
         login_item: None,
         magnet_protocol: None,
+        cli_switch: None,
         notifications: None,
         directory_grants: None,
         wallpaper: None,

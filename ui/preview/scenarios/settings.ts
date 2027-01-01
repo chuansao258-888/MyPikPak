@@ -50,12 +50,11 @@ function createDefaultValues(): SettingsValues {
       mode: "system",
       activeLabel: "系统代理",
     },
+    cliEnabled: false,
   };
 }
 
 export interface PreviewSettingsExtras {
-  /** CLI-R2: a backend without the switch. */
-  cliPreference?: "absent";
   /** SAI-R13: installed by default; "none" = nothing installed, "absent" = a backend without the commands. */
   saiParts?: "busy" | "none" | "absent";
   saiDeleteFail?: boolean;
@@ -66,7 +65,6 @@ export function createSyntheticSettingsPort(
   extras: PreviewSettingsExtras = {},
 ): SettingsPort {
   let values = createDefaultValues();
-  if (extras.cliPreference !== "absent") values.cliEnabled = false;
   let installedBytes = extras.saiParts === "none" ? 0 : 7.5 * 1024 ** 3;
   let cacheBytes = 12 * 1024 * 1024;
   let debugEnabled = false;

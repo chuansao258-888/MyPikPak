@@ -9,7 +9,8 @@ linked release executable for the same markers the test guards in source, in bot
 and UTF-16LE, because a Windows binary can carry either.
 
 .PARAMETER Path
-Release executable to scan. Defaults to target/release/mypikpak-desktop.exe.
+Release executable(s) to scan. Defaults to target/release/mypikpak-desktop.exe
+and target/release/mypikpak.exe.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1
@@ -20,7 +21,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1
 #>
 [CmdletBinding()]
 param(
-  [string]$Path = "target/release/mypikpak-desktop.exe"
+  [string[]]$Path = @(
+    "target/release/mypikpak-desktop.exe",
+    "target/release/mypikpak.exe"
+  )
 )
 
 $ErrorActionPreference = "Stop"
@@ -35,15 +39,6 @@ $markers = @(
   "DEMO-"
 )
 
-if (-not (Test-Path -LiteralPath $Path)) {
-  [Console]::Error.WriteLine("release binary not found: $Path")
-  exit 2
-}
-
-$resolved = (Resolve-Path -LiteralPath $Path).Path
-$bytes = [System.IO.File]::ReadAllBytes($resolved)
-Write-Host ("scanning {0} ({1} bytes)" -f $resolved, $bytes.Length)
-
 function Count-Occurrences([string]$Haystack, [string]$Needle) {
   $count = 0
   $index = $Haystack.IndexOf($Needle, [System.StringComparison]::Ordinal)
@@ -54,26 +49,44 @@ function Count-Occurrences([string]$Haystack, [string]$Needle) {
   return $count
 }
 
-$ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
-$wide = [System.Text.Encoding]::Unicode.GetString($bytes)
+$totalHits = 0
+foreach ($target in $Path) {
+  if (-not (Test-Path -LiteralPath $target)) {
+    [Console]::Error.WriteLine("release binary not found: $target")
+    exit 2
+  }
 
-$hits = 0
-foreach ($marker in $markers) {
-  $asciiCount = Count-Occurrences $ascii $marker
-  $wideCount = Count-Occurrences $wide $marker
-  if ($asciiCount -gt 0 -or $wideCount -gt 0) {
-    $hits++
-    Write-Host ("FAIL  {0,-24} ascii={1} utf16le={2}" -f $marker, $asciiCount, $wideCount)
+  $resolved = (Resolve-Path -LiteralPath $target).Path
+  $bytes = [System.IO.File]::ReadAllBytes($resolved)
+  Write-Host ("scanning {0} ({1} bytes)" -f $resolved, $bytes.Length)
+
+  $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+  $wide = [System.Text.Encoding]::Unicode.GetString($bytes)
+
+  $hits = 0
+  foreach ($marker in $markers) {
+    $asciiCount = Count-Occurrences $ascii $marker
+    $wideCount = Count-Occurrences $wide $marker
+    if ($asciiCount -gt 0 -or $wideCount -gt 0) {
+      $hits++
+      Write-Host ("FAIL  {0,-24} ascii={1} utf16le={2}" -f $marker, $asciiCount, $wideCount)
+    }
+    else {
+      Write-Host ("clean {0,-24} ascii=0 utf16le=0" -f $marker)
+    }
+  }
+
+  if ($hits -gt 0) {
+    $totalHits += $hits
+    [Console]::Error.WriteLine("FAIL: $hits fake marker(s) found in $resolved")
   }
   else {
-    Write-Host ("clean {0,-24} ascii=0 utf16le=0" -f $marker)
+    Write-Host "PASS: no fake markers in $resolved"
   }
 }
 
-if ($hits -gt 0) {
-  [Console]::Error.WriteLine("FAIL: $hits fake marker(s) found in $resolved")
+if ($totalHits -gt 0) {
   exit 1
 }
 
-Write-Host "PASS: no fake markers in $resolved"
 exit 0

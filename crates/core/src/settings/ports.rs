@@ -109,6 +109,12 @@ pub trait MagnetProtocolPort: Send + Sync {
     fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome>;
 }
 
+/// CLI-R2: writes the HKCU value the command-line client reads. A failure
+/// leaves the stored preference as it was.
+pub trait CliSwitch: Send + Sync {
+    fn set(&self, enabled: bool) -> SettingsFuture<'_, ()>;
+}
+
 pub trait NotificationPort: Send + Sync {
     fn permission(&self) -> SettingsFuture<'_, NotificationPermission>;
     fn deliver(&self, kind: NotificationSummary) -> SettingsFuture<'_, ()>;
@@ -208,6 +214,7 @@ pub struct SettingsPorts {
     pub secrets: Option<Arc<dyn SecretStore>>,
     pub login_item: Option<Arc<dyn LoginItemPort>>,
     pub magnet_protocol: Option<Arc<dyn MagnetProtocolPort>>,
+    pub cli_switch: Option<Arc<dyn CliSwitch>>,
     pub notifications: Option<Arc<dyn NotificationPort>>,
     pub directory_grants: Option<Arc<dyn DirectoryGrantPort>>,
     pub wallpaper: Option<Arc<dyn WallpaperStore>>,

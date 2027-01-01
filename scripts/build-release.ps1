@@ -47,8 +47,38 @@ if ($actualDllSha256 -ne $RegisteredDllSha256) {
     throw "Vendored $DllFilename SHA-256 mismatch: got $actualDllSha256, expected $RegisteredDllSha256"
 }
 
+$WorkspaceCargoPath = Join-Path $RepoRoot 'Cargo.toml'
+if (-not (Test-Path -LiteralPath $WorkspaceCargoPath -PathType Leaf)) {
+    throw "Workspace Cargo.toml not found: $WorkspaceCargoPath"
+}
+$workspaceCargoContent = Get-Content -LiteralPath $WorkspaceCargoPath -Raw -Encoding UTF8
+$versionMatch = [regex]::Match($workspaceCargoContent, '(?ms)^\[workspace\.package\]\s.*?^version\s*=\s*"([^"]+)"')
+if (-not $versionMatch.Success) {
+    throw "Failed to parse [workspace.package] version from $WorkspaceCargoPath"
+}
+$WorkspaceVersion = $versionMatch.Groups[1].Value
+
 Push-Location $RepoRoot
 try {
+    & cargo build --release -p mypikpak-cli --locked
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to build mypikpak-cli (exit code $LASTEXITCODE)"
+    }
+
+    $CliExe = Join-Path $RepoRoot 'target/release/mypikpak.exe'
+    if (-not (Test-Path -LiteralPath $CliExe -PathType Leaf)) {
+        throw "CLI binary not found at $CliExe"
+    }
+
+    $cliVersionOut = (& $CliExe --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to query CLI version from $CliExe (exit code $LASTEXITCODE)"
+    }
+    $expectedCliVersion = "mypikpak $WorkspaceVersion"
+    if ($cliVersionOut -ne $expectedCliVersion) {
+        throw "CLI version mismatch: got '$cliVersionOut', expected '$expectedCliVersion'"
+    }
+
     & cargo tauri build --config crates/desktop/tauri.release.conf.json @ExtraArgs
     exit $LASTEXITCODE
 }

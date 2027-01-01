@@ -10,6 +10,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 - **Scraping many works asks first.** With several works chosen, or with "scrape all unscraped", a small window asks whether to replace existing covers, download subtitles, and write to the drive as soon as a work is found. Writing by itself takes only works with a single match, is off at first and remembers your choice.
 - **One notice at the end of such a run** says how many works were written, wait for your choice or were not found. "Choose" leads to the works that wait. With writing by itself switched on, a work is written as soon as you have chosen.
+- **Command line.** `mypikpak` controls the app from a terminal, script or AI agent without a window. Off at first: 设置 → 基本 → 允许命令行控制.
 
 ### Fixed
 

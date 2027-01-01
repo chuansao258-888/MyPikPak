@@ -16340,7 +16340,7 @@
       "kind": "rust-fn",
       "name": "set",
       "path": "crates/core/src/settings/apply/os_bound.rs",
-      "line": 22,
+      "line": 23,
       "signature": "async fn set(&self, enabled: bool) -> Result<LoginItemOutcome, DomainError>",
       "doc": ""
     },
@@ -16348,9 +16348,9 @@
       "kind": "rust-fn",
       "name": "apply_os_bound",
       "path": "crates/core/src/settings/apply/os_bound.rs",
-      "line": 33,
+      "line": 38,
       "signature": "pub(crate) async fn apply_os_bound( &self, key: PreferenceKey, enabled: bool, old_enabled: bool, ) -> Result<SettingsApplyStatus, DomainError>",
-      "doc": "OS-bound preference (`desktop.launch_at_login`, `desktop.magnet_protocol`):"
+      "doc": "OS-bound preference (`desktop.launch_at_login`, `desktop.magnet_protocol`,"
     },
     {
       "kind": "rust-fn",
@@ -16490,9 +16490,17 @@
     },
     {
       "kind": "rust-trait",
+      "name": "CliSwitch",
+      "path": "crates/core/src/settings/ports.rs",
+      "line": 114,
+      "signature": "pub trait CliSwitch: Send + Sync",
+      "doc": "CLI-R2: writes the HKCU value the command-line client reads. A failure"
+    },
+    {
+      "kind": "rust-trait",
       "name": "NotificationPort",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 112,
+      "line": 118,
       "signature": "pub trait NotificationPort: Send + Sync",
       "doc": ""
     },
@@ -16500,7 +16508,7 @@
       "kind": "rust-trait",
       "name": "DirectoryGrantPort",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 117,
+      "line": 123,
       "signature": "pub trait DirectoryGrantPort: Send + Sync",
       "doc": ""
     },
@@ -16508,7 +16516,7 @@
       "kind": "rust-trait",
       "name": "WallpaperStore",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 136,
+      "line": 142,
       "signature": "pub trait WallpaperStore: Send + Sync",
       "doc": ""
     },
@@ -16516,7 +16524,7 @@
       "kind": "rust-trait",
       "name": "WallpaperSource",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 149,
+      "line": 155,
       "signature": "pub trait WallpaperSource: Send + Sync",
       "doc": ""
     },
@@ -16524,7 +16532,7 @@
       "kind": "rust-trait",
       "name": "RuntimeConsumers",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 158,
+      "line": 164,
       "signature": "pub trait RuntimeConsumers: Send + Sync",
       "doc": ""
     },
@@ -16532,7 +16540,7 @@
       "kind": "rust-trait",
       "name": "ProxyTester",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 175,
+      "line": 181,
       "signature": "pub trait ProxyTester: Send + Sync",
       "doc": ""
     },
@@ -16540,7 +16548,7 @@
       "kind": "rust-trait",
       "name": "ProxyConsumer",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 183,
+      "line": 189,
       "signature": "pub trait ProxyConsumer: Send + Sync",
       "doc": ""
     },
@@ -16548,7 +16556,7 @@
       "kind": "rust-trait",
       "name": "UpdateFeed",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 191,
+      "line": 197,
       "signature": "pub trait UpdateFeed: Send + Sync",
       "doc": ""
     },
@@ -16556,7 +16564,7 @@
       "kind": "rust-trait",
       "name": "SearchCachePort",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 195,
+      "line": 201,
       "signature": "pub trait SearchCachePort: Send + Sync",
       "doc": ""
     },
@@ -16564,7 +16572,7 @@
       "kind": "rust-trait",
       "name": "SettingsClock",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 200,
+      "line": 206,
       "signature": "pub trait SettingsClock: Send + Sync",
       "doc": ""
     },
@@ -16572,7 +16580,7 @@
       "kind": "rust-struct",
       "name": "SettingsPorts",
       "path": "crates/core/src/settings/ports.rs",
-      "line": 204,
+      "line": 210,
       "signature": "pub struct SettingsPorts",
       "doc": ""
     },
@@ -16668,7 +16676,7 @@
       "kind": "rust-fn",
       "name": "default_stored",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 83,
+      "line": 84,
       "signature": "pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue>",
       "doc": ""
     },
@@ -16676,7 +16684,7 @@
       "kind": "rust-fn",
       "name": "validate_input",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 120,
+      "line": 123,
       "signature": "pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16684,7 +16692,7 @@
       "kind": "rust-fn",
       "name": "validate_stored",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 196,
+      "line": 200,
       "signature": "pub fn validate_stored( key: PreferenceKey, value: &StoredPreferenceValue, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16692,7 +16700,7 @@
       "kind": "rust-fn",
       "name": "validate_proxy_config",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 304,
+      "line": 309,
       "signature": "pub fn validate_proxy_config(config: &ProxyConfig) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16700,7 +16708,7 @@
       "kind": "rust-fn",
       "name": "encode_stored",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 334,
+      "line": 339,
       "signature": "pub fn encode_stored(value: &StoredPreferenceValue) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -16708,7 +16716,7 @@
       "kind": "rust-fn",
       "name": "decode_stored",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 342,
+      "line": 347,
       "signature": "pub fn decode_stored(key: PreferenceKey, json: &str) -> Option<StoredPreferenceValue>",
       "doc": ""
     },
@@ -16732,7 +16740,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/settings/service.rs",
-      "line": 72,
+      "line": 73,
       "signature": "pub fn new(ports: SettingsPorts) -> Self",
       "doc": ""
     },
@@ -16740,7 +16748,7 @@
       "kind": "rust-fn",
       "name": "fence",
       "path": "crates/core/src/settings/service.rs",
-      "line": 95,
+      "line": 97,
       "signature": "pub(crate) fn fence(&self, expected_session_id: &str) -> Result<u64, DomainError>",
       "doc": ""
     },
@@ -16748,7 +16756,7 @@
       "kind": "rust-fn",
       "name": "fence_account",
       "path": "crates/core/src/settings/service.rs",
-      "line": 100,
+      "line": 102,
       "signature": "pub(crate) fn fence_account( &self, expected_session_id: &str, ) -> Result<(u64, String), DomainError>",
       "doc": ""
     },
@@ -16756,7 +16764,7 @@
       "kind": "rust-fn",
       "name": "load_preferences",
       "path": "crates/core/src/settings/service.rs",
-      "line": 113,
+      "line": 115,
       "signature": "pub(crate) async fn load_preferences( &self, scope: PreferenceScope, ) -> Result<LoadedPreferences, DomainError>",
       "doc": ""
     },
@@ -16764,7 +16772,7 @@
       "kind": "rust-fn",
       "name": "put_preference",
       "path": "crates/core/src/settings/service.rs",
-      "line": 123,
+      "line": 125,
       "signature": "pub(crate) async fn put_preference( &self, scope: PreferenceScope, key: PreferenceKey, value: StoredPreferenceValue, updated_at_ms: i64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16772,7 +16780,7 @@
       "kind": "rust-fn",
       "name": "remove_preference",
       "path": "crates/core/src/settings/service.rs",
-      "line": 144,
+      "line": 146,
       "signature": "pub(crate) async fn remove_preference( &self, scope: PreferenceScope, key: PreferenceKey, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16780,7 +16788,7 @@
       "kind": "rust-fn",
       "name": "key_lock",
       "path": "crates/core/src/settings/service.rs",
-      "line": 155,
+      "line": 157,
       "signature": "fn key_lock(&self, key: PreferenceKey) -> Arc<AsyncMutex<()>>",
       "doc": ""
     },
@@ -16788,15 +16796,23 @@
       "kind": "rust-fn",
       "name": "apply_persisted",
       "path": "crates/core/src/settings/service.rs",
-      "line": 168,
+      "line": 170,
       "signature": "pub async fn apply_persisted(&self) -> Vec<PreferenceKey>",
       "doc": "Startup hook: loads persisted device preferences (falling back to"
     },
     {
       "kind": "rust-fn",
+      "name": "cli_enabled",
+      "path": "crates/core/src/settings/service.rs",
+      "line": 312,
+      "signature": "pub async fn cli_enabled(&self) -> Result<bool, DomainError>",
+      "doc": "CLI-R2: reads the persisted device-scoped `cliEnabled` preference;"
+    },
+    {
+      "kind": "rust-fn",
       "name": "default_download_directory",
       "path": "crates/core/src/settings/service.rs",
-      "line": 308,
+      "line": 326,
       "signature": "pub async fn default_download_directory( &self, expected_session_id: &str, ) -> Result<DefaultDownloadDirectory, DomainError>",
       "doc": ""
     },
@@ -16804,7 +16820,7 @@
       "kind": "rust-fn",
       "name": "get",
       "path": "crates/core/src/settings/service.rs",
-      "line": 348,
+      "line": 366,
       "signature": "pub async fn get(&self, expected_session_id: &str) -> Result<SettingsSnapshot, DomainError>",
       "doc": ""
     },
@@ -16812,7 +16828,7 @@
       "kind": "rust-fn",
       "name": "update",
       "path": "crates/core/src/settings/service.rs",
-      "line": 489,
+      "line": 507,
       "signature": "pub async fn update( &self, expected_session_id: &str, key: PreferenceKey, value: PreferenceValue, ) -> Result<SettingsApplyStatus, DomainError>",
       "doc": ""
     },
@@ -16820,7 +16836,7 @@
       "kind": "rust-fn",
       "name": "to_stored_simple",
       "path": "crates/core/src/settings/service.rs",
-      "line": 592,
+      "line": 610,
       "signature": "fn to_stored_simple(value: PreferenceValue) -> Result<StoredPreferenceValue, DomainError>",
       "doc": ""
     },
@@ -16828,7 +16844,7 @@
       "kind": "rust-fn",
       "name": "effective_preference",
       "path": "crates/core/src/settings/service.rs",
-      "line": 602,
+      "line": 620,
       "signature": "fn effective_preference( entries: &HashMap<PreferenceKey, super::ports::StoredPreference>, key: PreferenceKey, ) -> Option<StoredPreferenceValue>",
       "doc": ""
     },
@@ -16836,7 +16852,7 @@
       "kind": "rust-fn",
       "name": "notification_pair",
       "path": "crates/core/src/settings/service.rs",
-      "line": 619,
+      "line": 637,
       "signature": "fn notification_pair( entries: &HashMap<PreferenceKey, super::ports::StoredPreference>, ) -> (bool, bool)",
       "doc": ""
     },
@@ -23369,6 +23385,158 @@
       "doc": ""
     },
     {
+      "kind": "rust-struct",
+      "name": "WindowsCliSwitchPort",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 15,
+      "signature": "pub struct WindowsCliSwitchPort",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 19,
+      "signature": "pub fn new() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 26,
+      "signature": "fn set(&self, _enabled: bool) -> SettingsFuture<'_, ()>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "install_folder",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 32,
+      "signature": "pub fn install_folder() -> Result<String, DomainError>",
+      "doc": "Returns the folder holding this executable."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_switch_at",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 41,
+      "signature": "pub fn write_switch_at(subkey: &str, value_name: &str, enabled: bool) -> Result<(), DomainError>",
+      "doc": "Writes `value_name` under `HKCU\\<subkey>`: 1 is on, 0 is off."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_switch_at",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 55,
+      "signature": "pub fn read_switch_at(subkey: &str, value_name: &str) -> bool",
+      "doc": "Reads a DWORD under `HKCU\\<subkey>\\<value_name>`: 1 is on, anything else or"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "delete_switch_at",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 68,
+      "signature": "pub fn delete_switch_at(subkey: &str, value_name: &str) -> Result<(), DomainError>",
+      "doc": "Deletes `value_name` under `HKCU\\<subkey>`. A missing key or value is `Ok(())`."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_switch",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 81,
+      "signature": "pub fn write_switch(enabled: bool) -> Result<(), DomainError>",
+      "doc": "Writes [`CONTROL_SWITCH_VALUE`] under [`control_switch_key`]: 1 is on, 0 is off."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_switch",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 87,
+      "signature": "pub fn read_switch() -> bool",
+      "doc": "Reads the same HKCU DWORD the command-line client reads: 1 is on, anything"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "delete_switch",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 92,
+      "signature": "pub fn delete_switch() -> Result<(), DomainError>",
+      "doc": "Removes [`CONTROL_SWITCH_VALUE`] under [`control_switch_key`]."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "apply",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 99,
+      "signature": "pub fn apply(enabled: bool) -> Result<(), DomainError>",
+      "doc": "CLI-R2: applies the switch state in order:"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "repair",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 112,
+      "signature": "pub fn repair(enabled: bool) -> Result<(), DomainError>",
+      "doc": "CLI-R2 (F17): puts both the HKCU switch value and user `Path` right at start."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "remove_all",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 118,
+      "signature": "pub fn remove_all() -> Result<(), DomainError>",
+      "doc": "CLI-R2 (F7): uninstall helper (`--remove-cli-path`). Removes the install"
+    },
+    {
+      "kind": "rust-struct",
+      "name": "WindowsCliSwitchPort",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 140,
+      "signature": "pub struct WindowsCliSwitchPort",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 143,
+      "signature": "pub fn new() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 149,
+      "signature": "fn set(&self, enabled: bool) -> SettingsFuture<'_, ()>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_switch_at",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 160,
+      "signature": "pub(super) fn write_switch_at( subkey: &str, value_name: &str, enabled: bool, ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_switch_at",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 170,
+      "signature": "pub(super) fn read_switch_at(subkey: &str, value_name: &str) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "delete_switch_at",
+      "path": "crates/desktop/src/platform/cli_switch.rs",
+      "line": 190,
+      "signature": "pub(super) fn delete_switch_at(subkey: &str, value_name: &str) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
       "kind": "rust-fn",
       "name": "record_own_sequence",
       "path": "crates/desktop/src/platform/clipboard.rs",
@@ -24740,7 +24908,7 @@
       "kind": "rust-fn",
       "name": "blocking_future",
       "path": "crates/desktop/src/platform/mod.rs",
-      "line": 35,
+      "line": 36,
       "signature": "pub(crate) async fn blocking_future<T: Send + 'static>( job: impl FnOnce() -> T + Send + 'static, fallback: T, ) -> T",
       "doc": "Runs one platform settings query/apply on the blocking pool and maps a"
     },
@@ -27809,6 +27977,190 @@
       "doc": "The background count of one deferred grant while the dialog is open."
     },
     {
+      "kind": "rust-const",
+      "name": "ENVIRONMENT_SUBKEY",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 7,
+      "signature": "pub const ENVIRONMENT_SUBKEY: &str = \"Environment\"",
+      "doc": "Default HKCU subkey for user environment variables."
+    },
+    {
+      "kind": "rust-const",
+      "name": "PATH_VALUE_NAME",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 9,
+      "signature": "pub const PATH_VALUE_NAME: &str = \"Path\"",
+      "doc": "Default value name for the user search path."
+    },
+    {
+      "kind": "rust-const",
+      "name": "REG_SZ_TYPE",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 11,
+      "signature": "pub const REG_SZ_TYPE: u32 = 1",
+      "doc": "Windows `REG_SZ`."
+    },
+    {
+      "kind": "rust-const",
+      "name": "REG_EXPAND_SZ_TYPE",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 13,
+      "signature": "pub const REG_EXPAND_SZ_TYPE: u32 = 2",
+      "doc": "Windows `REG_EXPAND_SZ`."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "RawPathValue",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 19,
+      "signature": "pub struct RawPathValue",
+      "doc": "Raw registry string value: type tag plus UTF-16 code units."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "decode_raw_bytes",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 27,
+      "signature": "pub fn decode_raw_bytes(reg_type: u32, bytes: &[u8]) -> Result<Self, DomainError>",
+      "doc": "Decodes raw little-endian registry bytes into UTF-16 code units."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "to_bytes",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 44,
+      "signature": "pub fn to_bytes(&self) -> Vec<u8>",
+      "doc": "Encodes the UTF-16 code units as little-endian registry bytes."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "with_entry",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 94,
+      "signature": "pub fn with_entry( value: Option<&RawPathValue>, folder: &str, ) -> Result<Option<RawPathValue>, DomainError>",
+      "doc": "CLI-R2: appends `folder` to `value` once at the end. Returns `Ok(None)`"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "without_entry",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 132,
+      "signature": "pub fn without_entry( value: Option<&RawPathValue>, folder: &str, ) -> Result<Option<RawPathValue>, DomainError>",
+      "doc": "CLI-R2: removes every entry matching `folder` from `value`. Returns"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_path_value_at",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 165,
+      "signature": "pub fn read_path_value_at( subkey: &str, value_name: &str, ) -> Result<Option<RawPathValue>, DomainError>",
+      "doc": "Reads the raw registry value under `HKCU\\<subkey>\\<value_name>`."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_path_value_at",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 181,
+      "signature": "pub fn write_path_value_at( subkey: &str, value_name: &str, value: &RawPathValue, ) -> Result<(), DomainError>",
+      "doc": "Writes `value` in one `RegSetValueExW` call under `HKCU\\<subkey>\\<value_name>`."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_entry_at",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 200,
+      "signature": "pub fn set_entry_at( subkey: &str, value_name: &str, folder: &str, present: bool, broadcast: bool, ) -> Result<bool, DomainError>",
+      "doc": "Reads `HKCU\\<subkey>\\<value_name>`, applies `with_entry`/`without_entry`,"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "add_to_user_path",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 224,
+      "signature": "pub fn add_to_user_path(folder: &str) -> Result<bool, DomainError>",
+      "doc": "Adds `folder` to the user's `Path` under `HKCU\\Environment` if absent."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "remove_from_user_path",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 229,
+      "signature": "pub fn remove_from_user_path(folder: &str) -> Result<bool, DomainError>",
+      "doc": "Removes `folder` from the user's `Path` under `HKCU\\Environment` if present."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "add_to_user_path_blocking",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 234,
+      "signature": "pub async fn add_to_user_path_blocking(folder: String) -> Result<bool, DomainError>",
+      "doc": "Runs [`add_to_user_path`] on the blocking pool."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "remove_from_user_path_blocking",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 243,
+      "signature": "pub async fn remove_from_user_path_blocking(folder: String) -> Result<bool, DomainError>",
+      "doc": "Runs [`remove_from_user_path`] on the blocking pool."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "broadcast_environment_change",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 252,
+      "signature": "pub fn broadcast_environment_change()",
+      "doc": "Notifies running processes that the user environment changed, with a short timeout."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "wide_nul",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 259,
+      "signature": "pub(crate) fn wide_nul(value: &str) -> Vec<u16>",
+      "doc": "Encodes a Rust string as a NUL-terminated UTF-16 buffer for Win32 calls."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_hkcu_raw_value",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 265,
+      "signature": "pub(crate) fn write_hkcu_raw_value( subkey: &str, value_name: &str, reg_type: u32, bytes: &[u8], ) -> Result<(), DomainError>",
+      "doc": "Writes raw bytes of `reg_type` to `HKCU\\<subkey>\\<value_name>` in one call."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_path_value_at",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 291,
+      "signature": "pub(super) fn read_path_value_at( subkey: &str, value_name: &str, ) -> Result<Option<RawPathValue>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_hkcu_raw_value",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 367,
+      "signature": "pub(super) fn write_hkcu_raw_value( subkey: &str, value_name: &str, reg_type: u32, bytes: &[u8], ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_path_value_at",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 406,
+      "signature": "pub(super) fn write_path_value_at( subkey: &str, value_name: &str, value: &RawPathValue, ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "broadcast_environment_change",
+      "path": "crates/desktop/src/platform/user_path.rs",
+      "line": 414,
+      "signature": "pub(super) fn broadcast_environment_change()",
+      "doc": ""
+    },
+    {
       "kind": "rust-struct",
       "name": "WindowsWallpaperStore",
       "path": "crates/desktop/src/platform/wallpaper.rs",
@@ -28228,7 +28580,7 @@
       "kind": "rust-fn",
       "name": "with_full_services",
       "path": "crates/desktop/src/wiring/assembly/helpers.rs",
-      "line": 20,
+      "line": 19,
       "signature": "pub(in crate::wiring) fn with_full_services( instance: String, remote: Option<Arc<dyn AuthRemote>>, store: Arc<dyn CredentialStore>, login_enabled: bool, drive: Option<Arc<dyn DriveRemote>>, transfers: TransferAssembly, trash: Option<Arc<dyn TrashRemote>>, token_source: Option<TokenSource>, share:…",
       "doc": ""
     },
@@ -28236,7 +28588,7 @@
       "kind": "rust-fn",
       "name": "with_all_services",
       "path": "crates/desktop/src/wiring/assembly/helpers.rs",
-      "line": 77,
+      "line": 66,
       "signature": "pub(in crate::wiring) fn with_all_services( instance: String, remote: Option<Arc<dyn AuthRemote>>, store: Arc<dyn CredentialStore>, login_enabled: bool, drive: Option<Arc<dyn DriveRemote>>, transfers: TransferAssembly, services: ServiceAssemblies, ) -> Result<Self, CatalogError>",
       "doc": ""
     },
@@ -28908,7 +29260,7 @@
       "kind": "rust-fn",
       "name": "send",
       "path": "crates/desktop/src/wiring/development.rs",
-      "line": 452,
+      "line": 455,
       "signature": "fn send( &self, _: mypikpak_core::library::ports::HttpRequest, ) -> mypikpak_core::library::ports::LibraryFuture<'_, mypikpak_core::library::ports::HttpResponse>",
       "doc": ""
     },
@@ -28916,7 +29268,7 @@
       "kind": "rust-fn",
       "name": "preview",
       "path": "crates/desktop/src/wiring/development.rs",
-      "line": 475,
+      "line": 478,
       "signature": "fn preview( &self, _link: &str, ) -> mypikpak_core::cloud::ports::CloudFuture<'_, Option<mypikpak_core::cloud::RawLinkPreview>>",
       "doc": ""
     },
@@ -29786,9 +30138,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "remove_cli_path",
+      "path": "crates/desktop/src/wiring/mod.rs",
+      "line": 47,
+      "signature": "pub(crate) fn remove_cli_path() -> Result<(), mypikpak_domain::error::DomainError>",
+      "doc": "CLI-R2 (F7): uninstall entry point for `--remove-cli-path`, kept in wiring"
+    },
+    {
+      "kind": "rust-fn",
       "name": "mark_startup_origin",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 51,
+      "line": 57,
       "signature": "pub(crate) fn mark_startup_origin()",
       "doc": "Starts the QR-D2 startup stage clock at the top of process setup."
     },
@@ -29796,7 +30156,7 @@
       "kind": "rust-fn",
       "name": "log_startup_stage",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 56,
+      "line": 62,
       "signature": "pub(crate) fn log_startup_stage(stage: &'static str)",
       "doc": "QR-D2: one `app.startup_stage` line per stage with ms since process setup."
     },
@@ -29804,7 +30164,7 @@
       "kind": "rust-fn",
       "name": "log_search_line",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 98,
+      "line": 104,
       "signature": "pub(crate) fn log_search_line(line: &str)",
       "doc": "BRW-B19b: search lines go to the rolling log. LC-7: `op=<op> code=<code>`"
     },
@@ -29812,7 +30172,7 @@
       "kind": "rust-fn",
       "name": "thumb_line_level",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 134,
+      "line": 140,
       "signature": "pub(crate) fn thumb_line_level(line: &str) -> DiagLogLevel",
       "doc": "QR-D3: WARN only for a real thumbnail failure; everything else is DEBUG."
     },
@@ -29820,7 +30180,7 @@
       "kind": "rust-fn",
       "name": "drain_writer_watch",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 148,
+      "line": 154,
       "signature": "pub(crate) fn drain_writer_watch()",
       "doc": ""
     },
@@ -29828,7 +30188,7 @@
       "kind": "rust-fn",
       "name": "wall_clock_now_ms",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 169,
+      "line": 175,
       "signature": "pub(crate) fn wall_clock_now_ms() -> i64",
       "doc": "Wall-clock epoch milliseconds from the desktop Clock port (BE-R7)."
     },
@@ -29836,7 +30196,7 @@
       "kind": "rust-fn",
       "name": "monotonic_now",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 176,
+      "line": 182,
       "signature": "pub(crate) fn monotonic_now() -> std::time::Instant",
       "doc": "Monotonic timestamp through the platform clock entry (BE-R7); commands and"
     },
@@ -29844,7 +30204,7 @@
       "kind": "rust-fn",
       "name": "settle_once",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 182,
+      "line": 188,
       "signature": "pub(crate) fn settle_once<T>( sender: &std::sync::Mutex<Option<tokio::sync::oneshot::Sender<T>>>, settled: &std::sync::atomic::AtomicBool, outcome: T, )",
       "doc": "Delivers a one-shot browser/challenge outcome at most once: the first"
     },
@@ -29852,7 +30212,7 @@
       "kind": "rust-fn",
       "name": "drain_thumb_diag",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 222,
+      "line": 228,
       "signature": "pub(crate) fn drain_thumb_diag()",
       "doc": "diag/thumb-fetch: drains the redacted content-plane reasons (host + range +"
     },
@@ -29860,7 +30220,7 @@
       "kind": "rust-fn",
       "name": "diag_is_debug_enabled",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 238,
+      "line": 244,
       "signature": "pub(crate) fn diag_is_debug_enabled() -> bool",
       "doc": ""
     },
@@ -29868,7 +30228,7 @@
       "kind": "rust-fn",
       "name": "drain_api_diag",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 244,
+      "line": 250,
       "signature": "pub(crate) fn drain_api_diag()",
       "doc": "DIAG-2: drains the provider's API-leg ring (per-read timings, captcha"
     },
@@ -29876,7 +30236,7 @@
       "kind": "rust-fn",
       "name": "drain_provider_diag",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 262,
+      "line": 268,
       "signature": "pub(crate) fn drain_provider_diag()",
       "doc": ""
     },
@@ -29884,7 +30244,7 @@
       "kind": "rust-fn",
       "name": "start_diag_pump",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 282,
+      "line": 288,
       "signature": "pub(crate) fn start_diag_pump()",
       "doc": "DIAG-2 / LUP-B01..B07: pumps the diagnostic rings into the log every 2 s:"
     },
@@ -29892,7 +30252,7 @@
       "kind": "rust-fn",
       "name": "pump_upload_diag",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 303,
+      "line": 309,
       "signature": "pub fn pump_upload_diag()",
       "doc": "Test seam for invoking one upload diagnostic pump pass directly."
     },
@@ -29900,7 +30260,7 @@
       "kind": "rust-fn",
       "name": "flush_upload_diag_on_exit",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 309,
+      "line": 315,
       "signature": "pub(crate) fn flush_upload_diag_on_exit()",
       "doc": "LUP-B01 / LUP-B06: pumps upload diagnostics once on application exit so the"
     },
@@ -29908,7 +30268,7 @@
       "kind": "rust-fn",
       "name": "diag_set_debug_enabled",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 313,
+      "line": 319,
       "signature": "pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool",
       "doc": ""
     },
@@ -29916,7 +30276,7 @@
       "kind": "rust-fn",
       "name": "diag_logs_dir_label",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 317,
+      "line": 323,
       "signature": "pub(crate) fn diag_logs_dir_label() -> String",
       "doc": ""
     },
@@ -29924,7 +30284,7 @@
       "kind": "rust-fn",
       "name": "diag_open_logs_dir",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 323,
+      "line": 329,
       "signature": "pub(crate) fn diag_open_logs_dir() -> Result<(), mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -29932,7 +30292,7 @@
       "kind": "rust-fn",
       "name": "diag_export_bundle",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 327,
+      "line": 333,
       "signature": "pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -29940,7 +30300,7 @@
       "kind": "rust-fn",
       "name": "qr_svg",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 333,
+      "line": 339,
       "signature": "pub(crate) fn qr_svg(value: &str) -> Result<String, ()>",
       "doc": "Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so"
     },
@@ -29948,7 +30308,7 @@
       "kind": "rust-fn",
       "name": "registry",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 357,
+      "line": 363,
       "signature": "pub(crate) fn registry() -> &'static mypikpak_core::tasks::TaskRegistry",
       "doc": "The desktop-wide registry bound to Tauri's runtime handle, so spawning is"
     },
@@ -29956,7 +30316,7 @@
       "kind": "rust-fn",
       "name": "tauri_context",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 379,
+      "line": 385,
       "signature": "pub(crate) fn tauri_context() -> tauri::Context<tauri::Wry>",
       "doc": ""
     },
@@ -30372,7 +30732,7 @@
       "kind": "rust-fn",
       "name": "with_playback_and_search_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 550,
+      "line": 551,
       "signature": "pub fn with_playback_and_search_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, search: super::assemblies::SearchAssembly, playback: PlaybackA…",
       "doc": "Test/assembly constructor: playback ports plus a real search store, so"
     },
@@ -30380,7 +30740,7 @@
       "kind": "rust-fn",
       "name": "with_playback_and_host_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 600,
+      "line": 602,
       "signature": "pub fn with_playback_and_host_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, share: Option<Arc<dyn mypikpak_core::share::ShareRemote>>, trash…",
       "doc": ""
     },
@@ -30761,10 +31121,18 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "in_memory",
+      "path": "crates/desktop/src/wiring/settings.rs",
+      "line": 45,
+      "signature": "pub(in crate::wiring) fn in_memory() -> Self",
+      "doc": ""
+    },
+    {
       "kind": "rust-struct",
       "name": "DesktopRuntimeConsumers",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 41,
+      "line": 63,
       "signature": "pub struct DesktopRuntimeConsumers",
       "doc": ""
     },
@@ -30772,7 +31140,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 50,
+      "line": 72,
       "signature": "pub fn new( transfer: Arc<TransferService>, clipboard_magnet_enabled: Arc<AtomicBool>, clipboard_share_enabled: Arc<AtomicBool>, link_preview_enabled: Arc<AtomicBool>, notifications: Arc<NotificationBridge>, ) -> Self",
       "doc": ""
     },
@@ -30780,7 +31148,7 @@
       "kind": "rust-fn",
       "name": "set_max_concurrent",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 68,
+      "line": 90,
       "signature": "fn set_max_concurrent(&self, max: u32) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -30788,7 +31156,7 @@
       "kind": "rust-fn",
       "name": "set_max_concurrent_for",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 72,
+      "line": 94,
       "signature": "fn set_max_concurrent_for( &self, kind: mypikpak_core::transfers::scheduler::TransferKind, max: u32, ) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -30796,7 +31164,7 @@
       "kind": "rust-fn",
       "name": "set_rate_limit",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 84,
+      "line": 106,
       "signature": "fn set_rate_limit(&self, kib_per_sec: u32) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -30804,7 +31172,7 @@
       "kind": "rust-fn",
       "name": "set_prevent_sleep",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 92,
+      "line": 114,
       "signature": "fn set_prevent_sleep(&self, enabled: bool) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -30812,7 +31180,7 @@
       "kind": "rust-fn",
       "name": "set_clipboard_magnet",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 99,
+      "line": 121,
       "signature": "fn set_clipboard_magnet(&self, enabled: bool) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -30820,7 +31188,7 @@
       "kind": "rust-fn",
       "name": "set_clipboard_share",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 107,
+      "line": 129,
       "signature": "fn set_clipboard_share(&self, enabled: bool) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -30828,7 +31196,7 @@
       "kind": "rust-fn",
       "name": "set_link_preview",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 115,
+      "line": 137,
       "signature": "fn set_link_preview(&self, enabled: bool) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -30836,7 +31204,7 @@
       "kind": "rust-fn",
       "name": "set_notifications",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 122,
+      "line": 144,
       "signature": "fn set_notifications(&self, completed: bool, failed: bool) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -30844,7 +31212,7 @@
       "kind": "rust-struct",
       "name": "DesktopDirectoryGrantPort",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 130,
+      "line": 152,
       "signature": "pub struct DesktopDirectoryGrantPort",
       "doc": ""
     },
@@ -30852,7 +31220,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 136,
+      "line": 158,
       "signature": "pub fn new( destinations: Arc<DestinationRegistry>, default_directory: Option<(PathBuf, String)>, ) -> Self",
       "doc": ""
     },
@@ -30860,7 +31228,7 @@
       "kind": "rust-fn",
       "name": "resolve",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 148,
+      "line": 170,
       "signature": "fn resolve<'a>( &'a self, expected_session_id: &'a str, grant_id: &'a str, ) -> SettingsFuture<'a, ResolvedDirectory>",
       "doc": ""
     },
@@ -30868,7 +31236,7 @@
       "kind": "rust-fn",
       "name": "mint",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 164,
+      "line": 186,
       "signature": "fn mint<'a>( &'a self, expected_session_id: &'a str, path: &'a PrivatePath, label: &'a str, ) -> SettingsFuture<'a, String>",
       "doc": ""
     },
@@ -30876,7 +31244,7 @@
       "kind": "rust-fn",
       "name": "default_directory",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 180,
+      "line": 202,
       "signature": "fn default_directory(&self) -> SettingsFuture<'_, ResolvedDirectory>",
       "doc": ""
     },
@@ -30884,7 +31252,7 @@
       "kind": "rust-fn",
       "name": "is_usable",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 193,
+      "line": 215,
       "signature": "fn is_usable<'a>(&'a self, path: &'a PrivatePath) -> SettingsFuture<'a, bool>",
       "doc": ""
     },
@@ -30892,7 +31260,7 @@
       "kind": "rust-struct",
       "name": "DesktopSearchCachePort",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 209,
+      "line": 231,
       "signature": "pub struct DesktopSearchCachePort",
       "doc": ""
     },
@@ -30900,7 +31268,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 215,
+      "line": 237,
       "signature": "pub fn new( search: Arc<SearchService>, thumbnails: Arc<mypikpak_core::thumbnails::ThumbnailService>, ) -> Self",
       "doc": ""
     },
@@ -30908,7 +31276,7 @@
       "kind": "rust-fn",
       "name": "clear_account",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 224,
+      "line": 246,
       "signature": "fn clear_account<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, u64>",
       "doc": ""
     },
@@ -30916,7 +31284,7 @@
       "kind": "rust-fn",
       "name": "cache_bytes",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 245,
+      "line": 267,
       "signature": "fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, Option<u64>>",
       "doc": ""
     },
@@ -30924,7 +31292,7 @@
       "kind": "rust-struct",
       "name": "DesktopSettingsClock",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 261,
+      "line": 283,
       "signature": "pub struct DesktopSettingsClock",
       "doc": ""
     },
@@ -30932,7 +31300,7 @@
       "kind": "rust-fn",
       "name": "now_ms",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 264,
+      "line": 286,
       "signature": "fn now_ms(&self) -> i64",
       "doc": ""
     },
@@ -30940,7 +31308,7 @@
       "kind": "rust-fn",
       "name": "is_valid_wallpaper_token",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 269,
+      "line": 291,
       "signature": "pub fn is_valid_wallpaper_token(token: &str) -> bool",
       "doc": ""
     },
@@ -30948,7 +31316,7 @@
       "kind": "rust-fn",
       "name": "wallpaper_preview_url",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 273,
+      "line": 295,
       "signature": "pub fn wallpaper_preview_url(token: &str) -> String",
       "doc": ""
     },
@@ -30956,7 +31324,7 @@
       "kind": "rust-fn",
       "name": "build_info",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 284,
+      "line": 306,
       "signature": "pub fn build_info() -> BuildInfo",
       "doc": ""
     },
@@ -30964,7 +31332,7 @@
       "kind": "rust-fn",
       "name": "build_settings_service",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 296,
+      "line": 318,
       "signature": "pub fn build_settings_service( capability: Arc<CapabilityService>, session: Arc<SessionService>, transfer: Arc<TransferService>, search: Arc<SearchService>, thumbnails: Arc<mypikpak_core::thumbnails::ThumbnailService>, destinations: Arc<DestinationRegistry>, default_directory: Option<(PathBuf, Stri…",
       "doc": ""
     },
@@ -30972,7 +31340,7 @@
       "kind": "rust-struct",
       "name": "UnavailablePreferenceStore",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 349,
+      "line": 372,
       "signature": "pub struct UnavailablePreferenceStore",
       "doc": "Preference store used when the SQLite store cannot be opened: `load_all`"
     },
@@ -30980,7 +31348,7 @@
       "kind": "rust-fn",
       "name": "load_all",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 352,
+      "line": 375,
       "signature": "fn load_all( &self, _scope: &mypikpak_domain::settings::PreferenceScope, ) -> Result<mypikpak_core::settings::LoadedPreferences, DomainError>",
       "doc": ""
     },
@@ -30988,7 +31356,7 @@
       "kind": "rust-fn",
       "name": "put",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 359,
+      "line": 382,
       "signature": "fn put( &self, _scope: &mypikpak_domain::settings::PreferenceScope, _key: mypikpak_domain::settings::PreferenceKey, _value: &mypikpak_core::settings::StoredPreferenceValue, _version: u32, _updated_at_ms: i64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -30996,7 +31364,7 @@
       "kind": "rust-fn",
       "name": "remove",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 370,
+      "line": 393,
       "signature": "fn remove( &self, _scope: &mypikpak_domain::settings::PreferenceScope, _key: mypikpak_domain::settings::PreferenceKey, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -31004,7 +31372,7 @@
       "kind": "rust-struct",
       "name": "InMemoryPreferenceStore",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 380,
+      "line": 403,
       "signature": "pub struct InMemoryPreferenceStore",
       "doc": ""
     },
@@ -31012,7 +31380,7 @@
       "kind": "rust-fn",
       "name": "load_all",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 390,
+      "line": 413,
       "signature": "fn load_all( &self, scope: &mypikpak_domain::settings::PreferenceScope, ) -> Result<mypikpak_core::settings::LoadedPreferences, DomainError>",
       "doc": ""
     },
@@ -31020,7 +31388,7 @@
       "kind": "rust-fn",
       "name": "put",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 405,
+      "line": 428,
       "signature": "fn put( &self, scope: &mypikpak_domain::settings::PreferenceScope, key: mypikpak_domain::settings::PreferenceKey, value: &mypikpak_core::settings::StoredPreferenceValue, version: u32, updated_at_ms: i64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -31028,7 +31396,7 @@
       "kind": "rust-fn",
       "name": "remove",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 424,
+      "line": 447,
       "signature": "fn remove( &self, scope: &mypikpak_domain::settings::PreferenceScope, key: mypikpak_domain::settings::PreferenceKey, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -31036,7 +31404,7 @@
       "kind": "rust-fn",
       "name": "with_settings_services",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 436,
+      "line": 459,
       "signature": "pub fn with_settings_services( instance: String, store: Arc<dyn mypikpak_core::session::CredentialStore>, search: super::assemblies::SearchAssembly, settings: SettingsAssembly, wallpaper_store: Option<Arc<crate::platform::wallpaper::WindowsWallpaperStore>>, account_remote: Option<Arc<dyn mypikpak_c…",
       "doc": ""
     },
@@ -31044,7 +31412,7 @@
       "kind": "rust-fn",
       "name": "with_settings_and_default_directory",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 456,
+      "line": 479,
       "signature": "pub fn with_settings_and_default_directory( instance: String, store: Arc<dyn mypikpak_core::session::CredentialStore>, search: super::assemblies::SearchAssembly, settings: SettingsAssembly, wallpaper_store: Option<Arc<crate::platform::wallpaper::WindowsWallpaperStore>>, account_remote: Option<Arc<d…",
       "doc": ""
     },
@@ -31052,7 +31420,7 @@
       "kind": "rust-const",
       "name": "DEV_APP_IDENTIFIER",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 38,
+      "line": 39,
       "signature": "pub const DEV_APP_IDENTIFIER: &str = \"com.mypikpak.dev\"",
       "doc": ""
     },
@@ -31060,7 +31428,7 @@
       "kind": "rust-const",
       "name": "RELEASE_APP_IDENTIFIER",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 39,
+      "line": 40,
       "signature": "pub const RELEASE_APP_IDENTIFIER: &str = \"com.mypikpak.client.v2\"",
       "doc": ""
     },
@@ -31068,7 +31436,7 @@
       "kind": "rust-const",
       "name": "APP_IDENTIFIER",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 44,
+      "line": 45,
       "signature": "pub const APP_IDENTIFIER: &str = DEV_APP_IDENTIFIER",
       "doc": ""
     },
@@ -31076,7 +31444,7 @@
       "kind": "rust-const",
       "name": "APP_IDENTIFIER",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 46,
+      "line": 47,
       "signature": "pub const APP_IDENTIFIER: &str = RELEASE_APP_IDENTIFIER",
       "doc": ""
     },
@@ -31084,7 +31452,7 @@
       "kind": "rust-const",
       "name": "DATABASE_FILE",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 47,
+      "line": 48,
       "signature": "pub const DATABASE_FILE: &str = \"mypikpak.sqlite3\"",
       "doc": ""
     },
@@ -31092,7 +31460,7 @@
       "kind": "rust-const",
       "name": "STAGING_DIR",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 48,
+      "line": 49,
       "signature": "pub(super) const STAGING_DIR: &str = \"staging\"",
       "doc": ""
     },
@@ -31100,7 +31468,7 @@
       "kind": "rust-struct",
       "name": "HostServices",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 50,
+      "line": 51,
       "signature": "pub struct HostServices",
       "doc": ""
     },
@@ -31108,7 +31476,7 @@
       "kind": "rust-fn",
       "name": "data_dir",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 93,
+      "line": 94,
       "signature": "pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf>",
       "doc": ""
     },
@@ -31116,7 +31484,7 @@
       "kind": "rust-fn",
       "name": "bootstrap_database_path",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 99,
+      "line": 100,
       "signature": "pub fn bootstrap_database_path() -> Option<PathBuf>",
       "doc": "Resolves the database path before `tauri::Builder` exists using the same"
     },
@@ -31124,7 +31492,7 @@
       "kind": "rust-fn",
       "name": "production_host_services",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 127,
+      "line": 128,
       "signature": "pub fn production_host_services<R: Runtime>( data_dir: &Path, handle: &tauri::AppHandle<R>, ) -> HostServices",
       "doc": ""
     },
@@ -31132,7 +31500,7 @@
       "kind": "rust-fn",
       "name": "production_state",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 276,
+      "line": 279,
       "signature": "pub fn production_state<R: Runtime>( instance: String, data_dir: &Path, handle: &tauri::AppHandle<R>, ports: Option<super::pikpak_real::ReleasePorts>, ) -> Result<AppState, CatalogError>",
       "doc": ""
     },
@@ -31140,7 +31508,7 @@
       "kind": "rust-fn",
       "name": "setup",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 350,
+      "line": 353,
       "signature": "pub fn setup<R: Runtime>( app: &mut tauri::App<R>, boot_proxy: ProxyConfig, mode: crate::bootstrap::LaunchMode, ) -> Result<(), Box<dyn std::error::Error>>",
       "doc": ""
     },
@@ -31148,7 +31516,7 @@
       "kind": "rust-fn",
       "name": "shutdown_state",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 621,
+      "line": 637,
       "signature": "pub(crate) async fn shutdown_state(state: &AppState)",
       "doc": "Shuts down every task registered on the shared host registry (desktop and"
     },
@@ -31156,7 +31524,7 @@
       "kind": "rust-fn",
       "name": "shutdown_on_exit",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 628,
+      "line": 644,
       "signature": "pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>)",
       "doc": "Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every"
     },
@@ -31164,7 +31532,7 @@
       "kind": "rust-fn",
       "name": "prune_wallpapers",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 636,
+      "line": 652,
       "signature": "pub async fn prune_wallpapers( settings: &mypikpak_core::settings::SettingsService, wallpaper: &Arc<crate::platform::wallpaper::WindowsWallpaperStore>, )",
       "doc": ""
     },
@@ -31172,7 +31540,7 @@
       "kind": "rust-fn",
       "name": "open_transfer_store",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 647,
+      "line": 663,
       "signature": "pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores>",
       "doc": ""
     },
@@ -32604,7 +32972,7 @@
       "kind": "rust-fn",
       "name": "with_thumbnail_services",
       "path": "crates/desktop/src/wiring/thumb_assembly.rs",
-      "line": 22,
+      "line": 21,
       "signature": "pub fn with_thumbnail_services( instance: String, remote: Option<Arc<dyn AuthRemote>>, store: Arc<dyn CredentialStore>, drive: Arc<dyn DriveRemote>, thumbnail_remote: Option<Arc<dyn ThumbnailContentRemote>>, thumbnail_data_dir: Option<PathBuf>, thumbnail_link_store: Option<Arc<dyn mypikpak_core::th…",
       "doc": "R59-F: assembly with a live thumbnail remote (and optional disk-cache"
     },
@@ -35972,15 +36340,15 @@
       "kind": "rust-const",
       "name": "ALL",
       "path": "crates/domain/src/settings.rs",
-      "line": 103,
-      "signature": "pub const ALL: [Self; 23] = [ Self::DesktopLaunchAtLogin, Self::GeneralPreventSleep, Self::GeneralClipboardMagnet, Self::DesktopMagnetProtocol, Self::GeneralClipboardShare, Self::GeneralLinkPreview, Self::DesktopGpuAcceleration, Self::DesktopCompatRendering, Self::AppearanceWallpaper, Self::Appeara…",
+      "line": 106,
+      "signature": "pub const ALL: [Self; 24] = [ Self::DesktopLaunchAtLogin, Self::GeneralPreventSleep, Self::GeneralClipboardMagnet, Self::DesktopMagnetProtocol, Self::GeneralClipboardShare, Self::GeneralLinkPreview, Self::DesktopGpuAcceleration, Self::DesktopCompatRendering, Self::AppearanceWallpaper, Self::Appeara…",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "as_str",
       "path": "crates/domain/src/settings.rs",
-      "line": 129,
+      "line": 133,
       "signature": "pub fn as_str(self) -> &'static str",
       "doc": ""
     },
@@ -35988,7 +36356,7 @@
       "kind": "rust-fn",
       "name": "parse",
       "path": "crates/domain/src/settings.rs",
-      "line": 158,
+      "line": 163,
       "signature": "pub fn parse(raw: &str) -> Option<Self>",
       "doc": ""
     },
@@ -35996,7 +36364,7 @@
       "kind": "rust-enum",
       "name": "WallpaperSelection",
       "path": "crates/domain/src/settings.rs",
-      "line": 168,
+      "line": 173,
       "signature": "pub enum WallpaperSelection",
       "doc": ""
     },
@@ -36004,7 +36372,7 @@
       "kind": "rust-enum",
       "name": "ProxyMode",
       "path": "crates/domain/src/settings.rs",
-      "line": 176,
+      "line": 181,
       "signature": "pub enum ProxyMode",
       "doc": ""
     },
@@ -36012,7 +36380,7 @@
       "kind": "rust-enum",
       "name": "ProxyProtocol",
       "path": "crates/domain/src/settings.rs",
-      "line": 184,
+      "line": 189,
       "signature": "pub enum ProxyProtocol",
       "doc": ""
     },
@@ -36020,7 +36388,7 @@
       "kind": "rust-fn",
       "name": "scheme",
       "path": "crates/domain/src/settings.rs",
-      "line": 191,
+      "line": 196,
       "signature": "pub fn scheme(self) -> &'static str",
       "doc": ""
     },
@@ -36028,7 +36396,7 @@
       "kind": "rust-struct",
       "name": "CustomProxyEndpoint",
       "path": "crates/domain/src/settings.rs",
-      "line": 202,
+      "line": 207,
       "signature": "pub struct CustomProxyEndpoint",
       "doc": ""
     },
@@ -36036,7 +36404,7 @@
       "kind": "rust-struct",
       "name": "ProxyConfig",
       "path": "crates/domain/src/settings.rs",
-      "line": 211,
+      "line": 216,
       "signature": "pub struct ProxyConfig",
       "doc": ""
     },
@@ -36044,7 +36412,7 @@
       "kind": "rust-fn",
       "name": "system",
       "path": "crates/domain/src/settings.rs",
-      "line": 217,
+      "line": 222,
       "signature": "pub fn system() -> Self",
       "doc": ""
     },
@@ -36052,7 +36420,7 @@
       "kind": "rust-fn",
       "name": "label",
       "path": "crates/domain/src/settings.rs",
-      "line": 224,
+      "line": 229,
       "signature": "pub fn label(&self) -> String",
       "doc": ""
     },
@@ -36060,7 +36428,7 @@
       "kind": "rust-struct",
       "name": "ProxyValue",
       "path": "crates/domain/src/settings.rs",
-      "line": 240,
+      "line": 245,
       "signature": "pub struct ProxyValue",
       "doc": "Proxy preference value. `password` is write-only, never serialized, and"
     },
@@ -36068,7 +36436,7 @@
       "kind": "rust-fn",
       "name": "from_config",
       "path": "crates/domain/src/settings.rs",
-      "line": 250,
+      "line": 255,
       "signature": "pub fn from_config(config: ProxyConfig) -> Self",
       "doc": ""
     },
@@ -36076,7 +36444,7 @@
       "kind": "rust-fn",
       "name": "config",
       "path": "crates/domain/src/settings.rs",
-      "line": 259,
+      "line": 264,
       "signature": "pub fn config(&self) -> ProxyConfig",
       "doc": ""
     },
@@ -36084,7 +36452,7 @@
       "kind": "rust-struct",
       "name": "DirectoryValue",
       "path": "crates/domain/src/settings.rs",
-      "line": 269,
+      "line": 274,
       "signature": "pub struct DirectoryValue",
       "doc": ""
     },
@@ -36092,7 +36460,7 @@
       "kind": "rust-struct",
       "name": "StoredDirectory",
       "path": "crates/domain/src/settings.rs",
-      "line": 277,
+      "line": 282,
       "signature": "pub struct StoredDirectory",
       "doc": "Persisted directory preference inside SQLite; `PrivatePath` is redacted in"
     },
@@ -36100,7 +36468,7 @@
       "kind": "rust-fn",
       "name": "serialize",
       "path": "crates/domain/src/settings.rs",
-      "line": 283,
+      "line": 288,
       "signature": "fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error>",
       "doc": ""
     },
@@ -36108,7 +36476,7 @@
       "kind": "rust-fn",
       "name": "deserialize",
       "path": "crates/domain/src/settings.rs",
-      "line": 289,
+      "line": 294,
       "signature": "fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error>",
       "doc": ""
     },
@@ -36116,7 +36484,7 @@
       "kind": "rust-enum",
       "name": "StoredPreferenceValue",
       "path": "crates/domain/src/settings.rs",
-      "line": 296,
+      "line": 301,
       "signature": "pub enum StoredPreferenceValue",
       "doc": ""
     },
@@ -36124,7 +36492,7 @@
       "kind": "rust-enum",
       "name": "PreferenceValue",
       "path": "crates/domain/src/settings.rs",
-      "line": 307,
+      "line": 312,
       "signature": "pub enum PreferenceValue",
       "doc": ""
     },
@@ -36132,7 +36500,7 @@
       "kind": "rust-enum",
       "name": "SettingsApplyStatus",
       "path": "crates/domain/src/settings.rs",
-      "line": 318,
+      "line": 323,
       "signature": "pub enum SettingsApplyStatus",
       "doc": ""
     },
@@ -36140,7 +36508,7 @@
       "kind": "rust-enum",
       "name": "LoginItemState",
       "path": "crates/domain/src/settings.rs",
-      "line": 333,
+      "line": 338,
       "signature": "pub enum LoginItemState",
       "doc": ""
     },
@@ -36148,7 +36516,7 @@
       "kind": "rust-enum",
       "name": "LoginItemOutcome",
       "path": "crates/domain/src/settings.rs",
-      "line": 340,
+      "line": 345,
       "signature": "pub enum LoginItemOutcome",
       "doc": ""
     },
@@ -36156,7 +36524,7 @@
       "kind": "rust-enum",
       "name": "NotificationPermission",
       "path": "crates/domain/src/settings.rs",
-      "line": 348,
+      "line": 353,
       "signature": "pub enum NotificationPermission",
       "doc": ""
     },
@@ -36164,7 +36532,7 @@
       "kind": "rust-enum",
       "name": "NotificationKind",
       "path": "crates/domain/src/settings.rs",
-      "line": 355,
+      "line": 360,
       "signature": "pub enum NotificationKind",
       "doc": ""
     },
@@ -36172,7 +36540,7 @@
       "kind": "rust-enum",
       "name": "TerminalSource",
       "path": "crates/domain/src/settings.rs",
-      "line": 361,
+      "line": 366,
       "signature": "pub enum TerminalSource",
       "doc": ""
     },
@@ -36180,7 +36548,7 @@
       "kind": "rust-enum",
       "name": "NotificationTopic",
       "path": "crates/domain/src/settings.rs",
-      "line": 370,
+      "line": 375,
       "signature": "pub enum NotificationTopic",
       "doc": ""
     },
@@ -36188,7 +36556,7 @@
       "kind": "rust-struct",
       "name": "NotificationSummary",
       "path": "crates/domain/src/settings.rs",
-      "line": 382,
+      "line": 387,
       "signature": "pub struct NotificationSummary",
       "doc": "What one system notification says: numbers only, never a name or a path."
     },
@@ -36196,7 +36564,7 @@
       "kind": "rust-fn",
       "name": "of",
       "path": "crates/domain/src/settings.rs",
-      "line": 390,
+      "line": 395,
       "signature": "pub fn of(event: &TerminalEvent) -> Self",
       "doc": ""
     },
@@ -36204,7 +36572,7 @@
       "kind": "rust-fn",
       "name": "merge",
       "path": "crates/domain/src/settings.rs",
-      "line": 427,
+      "line": 432,
       "signature": "pub fn merge(self, other: Self) -> Self",
       "doc": ""
     },
@@ -36212,7 +36580,7 @@
       "kind": "rust-fn",
       "name": "allowed",
       "path": "crates/domain/src/settings.rs",
-      "line": 436,
+      "line": 441,
       "signature": "pub fn allowed(mut self, completed: bool, failed: bool) -> Option<Self>",
       "doc": ""
     },
@@ -36220,7 +36588,7 @@
       "kind": "rust-struct",
       "name": "TerminalEvent",
       "path": "crates/domain/src/settings.rs",
-      "line": 449,
+      "line": 454,
       "signature": "pub struct TerminalEvent",
       "doc": ""
     },
@@ -36228,7 +36596,7 @@
       "kind": "rust-enum",
       "name": "UpdateCheckResult",
       "path": "crates/domain/src/settings.rs",
-      "line": 460,
+      "line": 465,
       "signature": "pub enum UpdateCheckResult",
       "doc": ""
     },
@@ -36236,7 +36604,7 @@
       "kind": "rust-enum",
       "name": "ProxyTestOutcome",
       "path": "crates/domain/src/settings.rs",
-      "line": 470,
+      "line": 475,
       "signature": "pub enum ProxyTestOutcome",
       "doc": ""
     },
@@ -36244,7 +36612,7 @@
       "kind": "rust-struct",
       "name": "ClearCacheOutcome",
       "path": "crates/domain/src/settings.rs",
-      "line": 481,
+      "line": 486,
       "signature": "pub struct ClearCacheOutcome",
       "doc": ""
     },
@@ -36252,7 +36620,7 @@
       "kind": "rust-enum",
       "name": "SettingsCategory",
       "path": "crates/domain/src/settings.rs",
-      "line": 488,
+      "line": 493,
       "signature": "pub enum SettingsCategory",
       "doc": ""
     },
@@ -36260,7 +36628,7 @@
       "kind": "rust-struct",
       "name": "SettingsReadonlySummary",
       "path": "crates/domain/src/settings.rs",
-      "line": 500,
+      "line": 505,
       "signature": "pub struct SettingsReadonlySummary",
       "doc": ""
     },
@@ -36268,7 +36636,7 @@
       "kind": "rust-struct",
       "name": "SettingsEntry",
       "path": "crates/domain/src/settings.rs",
-      "line": 517,
+      "line": 522,
       "signature": "pub struct SettingsEntry",
       "doc": ""
     },
@@ -36276,7 +36644,7 @@
       "kind": "rust-struct",
       "name": "SettingsSnapshot",
       "path": "crates/domain/src/settings.rs",
-      "line": 523,
+      "line": 528,
       "signature": "pub struct SettingsSnapshot",
       "doc": ""
     },
