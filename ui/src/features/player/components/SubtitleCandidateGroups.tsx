@@ -1,4 +1,5 @@
 import { Button, Radio } from "../../../components";
+import { targetLanguageName } from "../subtitleAi/languages";
 import { zhCN } from "../../../locales/zh-CN";
 import type { SubtitleCandidates } from "../state/types";
 
@@ -24,13 +25,13 @@ export function SubtitleCandidateGroups({
         {data.groups.map(({ source, items }) => {
           if (items.length === 0 && source !== "server" && source !== "local") return null;
           return (
-          <div key={source} role="group" aria-label={labels[source]}>
+          <div key={source} role="group" className="mp-player-subtitle-group" aria-label={labels[source]}>
             <div className="mp-player-section-label">{labels[source]}</div>
             {items.map((item) => (
               <div key={item.candidateId}>
                 <Radio
                   name="player-subtitle-track"
-                  label={item.label}
+                  label={source === "ai" && item.lang ? zhCN.player.subtitleAi.candidate(targetLanguageName(item.lang)) : item.label}
                   checked={item.selected}
                   disabled={Boolean(item.notice)}
                   onChange={() => onSelect(item.candidateId)}

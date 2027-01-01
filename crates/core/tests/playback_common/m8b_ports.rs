@@ -25,6 +25,7 @@ pub struct M8bRecorder {
     pub volumes: Mutex<Vec<(SessionKey, u8, bool)>>,
     pub selected_tracks: Mutex<Vec<(SessionKey, TrackKind, Option<String>)>>,
     pub loaded_subtitles: Mutex<Vec<(SessionKey, SubtitleSource)>>,
+    pub updated_subtitles: Mutex<Vec<(SessionKey, String, String)>>,
     pub switched_variants: Mutex<Vec<(SessionKey, MediaStart)>>,
     pub external_players: Mutex<Vec<ExternalPlayer>>,
     pub launched_external: Mutex<Vec<(String, mypikpak_domain::playback::EntryId, StreamGrant)>>,

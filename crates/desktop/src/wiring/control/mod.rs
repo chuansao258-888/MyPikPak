@@ -19,8 +19,7 @@ pub use gauge::{ControlGauge, ControlWorkGuard, busy_gauge};
 pub use hello::{answer_hello, new_instance_id, require_instance_id};
 pub use read::{BoxFuture, EventSink, NoopSink, ReadContext};
 pub use session::{
-    CONTROL_SESSION_WAIT, SessionCheck, SessionIdentity, SessionState, is_captcha_required,
-    record_captcha_required, require_session,
+    CONTROL_SESSION_WAIT, SessionCheck, SessionIdentity, SessionState, require_session,
 };
 pub use table::{IndexStatusSnapshot, command_op, dispatch, log_command, request_write};
 
@@ -67,7 +66,7 @@ impl SessionCheck for AppSessionCheck {
             let Some(session) = session else {
                 return SessionState::SignedOut;
             };
-            if is_captcha_required() {
+            if super::captcha_challenge::human_check_needs_window() {
                 return SessionState::CaptchaRequired;
             }
             match session.restore_or_get_session().await {
@@ -86,20 +85,27 @@ impl SessionCheck for AppSessionCheck {
                         session_id,
                     }
                 }
-                Ok(_) | Err(_) => {
-                    if is_captcha_required() {
+                Ok(_) => {
+                    if super::captcha_challenge::human_check_needs_window() {
                         SessionState::CaptchaRequired
                     } else {
                         SessionState::SignedOut
+                    }
+                }
+                Err(error) => {
+                    if super::captcha_challenge::human_check_needs_window() {
+                        SessionState::CaptchaRequired
+                    } else {
+                        SessionState::Failed(error)
                     }
                 }
             }
         })
     }
 
-    // reuse-ignore: AppSessionCheck reads the control-pipe captcha flag
+    // reuse-ignore: AppSessionCheck reads the single missing-window flag of captcha_challenge
     fn captcha_required(&self) -> bool {
-        is_captcha_required()
+        super::captcha_challenge::human_check_needs_window()
     }
 }
 

@@ -72,37 +72,43 @@ pub struct Harness {
 
 impl Harness {
     pub async fn new() -> Self {
-        Self::with_media(true, false, &[], None, false, None).await
+        Self::with_media(true, false, &[], None, false, None, None).await
+    }
+
+    pub async fn with_observer(
+        observer: Arc<dyn mypikpak_core::playback::PlaybackObserver>,
+    ) -> Self {
+        Self::with_media(true, false, &[], None, false, None, Some(observer)).await
     }
 
     pub async fn with_preferences(
         store: Arc<dyn mypikpak_core::settings::PreferenceStore>,
     ) -> Self {
-        Self::with_media(true, false, &[], Some(store), false, None).await
+        Self::with_media(true, false, &[], Some(store), false, None, None).await
     }
 
     pub async fn with_m8b_aux() -> Self {
-        Self::with_media(true, true, &[], None, false, None).await
+        Self::with_media(true, true, &[], None, false, None, None).await
     }
 
     /// VWR-B19: media-content, local-index and remembered-choice fakes.
     pub async fn with_subtitle_auto() -> Self {
-        Self::with_media(true, true, &[], None, true, None).await
+        Self::with_media(true, true, &[], None, true, None, None).await
     }
 
     pub async fn with_subtitle_auto_and_local_film(
         local_film: Arc<dyn mypikpak_core::playback::ports::LocalFilmSource>,
     ) -> Self {
-        Self::with_media(true, true, &[], None, true, Some(local_film)).await
+        Self::with_media(true, true, &[], None, true, Some(local_film), None).await
     }
 
     pub async fn without_media_capability() -> Self {
-        Self::with_media(false, false, &[], None, false, None).await
+        Self::with_media(false, false, &[], None, false, None, None).await
     }
 
     /// Media capability on, except for the listed operation ids.
     pub async fn omitting(operations: &[&str]) -> Self {
-        Self::with_media(true, true, operations, None, false, None).await
+        Self::with_media(true, true, operations, None, false, None, None).await
     }
 
     async fn with_media(
@@ -112,6 +118,7 @@ impl Harness {
         preferences: Option<Arc<dyn mypikpak_core::settings::PreferenceStore>>,
         subtitle_auto: bool,
         local_film_override: Option<Arc<dyn mypikpak_core::playback::ports::LocalFilmSource>>,
+        observer: Option<Arc<dyn mypikpak_core::playback::PlaybackObserver>>,
     ) -> Self {
         let mut wiring = vec![(LOGIN_OPERATION, AdapterKind::Fake)];
         if media_capability {
@@ -180,6 +187,9 @@ impl Harness {
                 }))
                 .with_subtitle_choice_store(Arc::clone(&ports.choices)
                     as Arc<dyn mypikpak_core::playback::SubtitleChoiceStore>);
+        }
+        if let Some(observer) = observer {
+            service = service.with_observer(observer);
         }
         let service = Arc::new(service);
         Self {

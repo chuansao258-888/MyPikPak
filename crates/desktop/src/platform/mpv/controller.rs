@@ -15,7 +15,9 @@ use tokio::sync::mpsc;
 use super::ffi::MpvApi;
 use super::player::Player;
 use super::proxy_option::MpvProxyOption;
-use super::subtitle_fs::{cleanup_stale_subtitle_temp_files, cleanup_temp_files};
+use super::subtitle_fs::{
+    cleanup_retired_files, cleanup_stale_subtitle_temp_files, cleanup_temp_files,
+};
 pub use super::swap::{GrantResolver, ResolvedGrant, SecretText, WidLookup};
 use super::swap::{
     LabelRevealNotify, LiveSlot, MPV_PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot,
@@ -410,13 +412,21 @@ impl MpvController {
         let (player, fwd, track_state, mut temp_subs, _) = match built {
             Ok(Ok(b)) => b,
             Ok(Err(err)) => {
-                mypikpak_core::sync::lock(&self.sessions)
-                    .remove(&(key.window_label.0.clone(), key.generation));
+                if let Some(mut slot) = mypikpak_core::sync::lock(&self.sessions)
+                    .remove(&(key.window_label.0.clone(), key.generation))
+                {
+                    cleanup_temp_files(&mut slot.temp_subtitles);
+                    cleanup_retired_files(&mut slot.retired_subtitles);
+                }
                 return Err(err);
             }
             Err(_) => {
-                mypikpak_core::sync::lock(&self.sessions)
-                    .remove(&(key.window_label.0.clone(), key.generation));
+                if let Some(mut slot) = mypikpak_core::sync::lock(&self.sessions)
+                    .remove(&(key.window_label.0.clone(), key.generation))
+                {
+                    cleanup_temp_files(&mut slot.temp_subtitles);
+                    cleanup_retired_files(&mut slot.retired_subtitles);
+                }
                 return Err(DomainError::DriveNotFound);
             }
         };
@@ -429,14 +439,14 @@ impl MpvController {
                 slot.player = Some(player.clone());
                 slot.forward_enabled = fwd;
                 slot.track_state = track_state;
-                slot.temp_subtitles.append(&mut temp_subs);
+                slot.merge_temp_subtitles(&mut temp_subs);
                 true
             } else {
                 false
             }
         };
         if !inserted {
-            Self::discard_player(player, temp_subs).await;
+            Self::discard_player(player, temp_subs, Vec::new()).await;
         } else if start_paused && let Ok(rt) = tokio::runtime::Handle::try_current() {
             Self::sync_pause_slot(
                 &self.sessions,
@@ -450,9 +460,14 @@ impl MpvController {
         Ok(())
     }
 
-    pub(super) async fn discard_player(player: Arc<Player>, mut temp_subs: Vec<PathBuf>) {
+    pub(super) async fn discard_player(
+        player: Arc<Player>,
+        mut temp_subs: HashMap<String, PathBuf>,
+        mut retired_subs: Vec<PathBuf>,
+    ) {
         let _ = mypikpak_core::tasks::spawn_blocking(move || player.close()).await;
         cleanup_temp_files(&mut temp_subs);
+        cleanup_retired_files(&mut retired_subs);
     }
 
     /// Runs one blocking mpv call on the live player off the async workers.

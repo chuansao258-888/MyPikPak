@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { Button, Icon, MenuItem, Radio, Select, Slider, TabButton, Toggle, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, MenuItem, Radio, SegmentedControl, Select, Slider, TabButton, Toggle, useDismissOnOutsideClick } from "../../../components";
 import { useFloatingPlacement } from "../../../components/floating";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ServerSubtitleView } from "../hooks/useServerSubtitles";
 import { ServerSubtitleSection } from "./ServerSubtitleSection";
 import { SubtitleCandidateGroups } from "./SubtitleCandidateGroups";
+import { SubtitleAiPanel, type SubtitleAiController } from "../subtitleAi";
 import type { useSubtitleCandidates } from "../hooks/useSubtitleCandidates";
 import { getRateLabel, getVariantLabel, PLAYBACK_RATES_DESC } from "../state/format";
 import type {
@@ -33,6 +34,8 @@ export interface PlayerPopoversProps {
   onPickSubtitle: () => void;
   serverSubtitles: ServerSubtitleView;
   subtitleCandidates: ReturnType<typeof useSubtitleCandidates>;
+  subtitleAi: SubtitleAiController;
+  shared: boolean;
   onSelectServerSubtitle: (matchId: string) => void;
   onRetryServerSubtitles: () => void;
   onSetVolume: (volume: number, muted: boolean) => void;
@@ -57,6 +60,8 @@ export function PlayerPopovers({
   onPickSubtitle,
   serverSubtitles,
   subtitleCandidates,
+  subtitleAi,
+  shared,
   onSelectServerSubtitle,
   onRetryServerSubtitles,
   onSetVolume,
@@ -227,6 +232,23 @@ export function PlayerPopovers({
 
       {settingsTab === "subtitle" ? (
         <div role="tabpanel" aria-label={zhCN.player.tabSubtitle} className="mp-player-tabpanel">
+          {subtitleAi.available ? (
+            <SegmentedControl
+              size="sm"
+              className="mp-player-subtitle-switch"
+              ariaLabel={zhCN.player.subtitleAi.switchLabel}
+              value={subtitleAi.view}
+              onChange={subtitleAi.setView}
+              options={[
+                { value: "choose", label: zhCN.player.subtitleAi.choose },
+                { value: "translate", label: zhCN.player.subtitleAi.translate },
+              ]}
+            />
+          ) : null}
+          {subtitleAi.view === "translate" ? (
+            <SubtitleAiPanel ai={subtitleAi} durationMs={playerState.durationMs} shared={shared} />
+          ) : <>
+          <div className="mp-player-subtitle-list">
           {subtitleCandidates.view ? (
             <SubtitleCandidateGroups
               data={subtitleCandidates.view}
@@ -265,6 +287,7 @@ export function PlayerPopovers({
             </Button>
           </div>
           </>}
+          </div>
           {subtitleStyleSupported ? (
             <div className="mp-player-subtitle-style">
               <label htmlFor="mp-sub-pos" className="mp-player-field-label">
@@ -300,6 +323,7 @@ export function PlayerPopovers({
               </div>
             </div>
           ) : null}
+          </>}
         </div>
       ) : (
         <div role="tabpanel" aria-label={zhCN.player.tabSound} className="mp-player-tabpanel">

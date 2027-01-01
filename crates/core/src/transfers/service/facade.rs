@@ -251,6 +251,7 @@ impl TransferService {
             drop_notified: std::collections::HashSet::new(),
             drop_wait_notified: std::collections::HashSet::new(),
             removed_drop_failures: std::collections::HashSet::new(),
+            hold_restored: false,
         };
         let folder_files_cache = Arc::new(AsyncMutex::new(None));
         let observer_cache = Arc::clone(&folder_files_cache);
@@ -333,6 +334,13 @@ impl TransferService {
             .send(make(tx))
             .map_err(|_| DomainError::StorageFailed)?;
         rx.await.map_err(|_| DomainError::StorageFailed)?
+    }
+
+    /// CLI-R16: while held, folder uploads of an earlier run load paused.
+    /// Call before any queue access: the actor processes commands in send order,
+    /// and loading occurs only while handling a queue command.
+    pub fn hold_restored_folders(&self, hold: bool) {
+        self.send_command(EngineCommand::HoldRestoredFolders { hold });
     }
 
     pub fn set_download_rate(&self, rate_bytes_per_sec: u64) {

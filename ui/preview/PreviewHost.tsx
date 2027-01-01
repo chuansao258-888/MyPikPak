@@ -389,9 +389,11 @@ export function PreviewHost() {
   );
   const subtitlePreview = new URLSearchParams(window.location.search).get("subtitlePreview") === "1";
   const previewPlayback = useMemo(() => {
-    if ((!isHistory && !ports.historyPort && !initial.mediaPlayback) || !initial.mediaResolve) return undefined;
-    return createPreviewPlayback(initial.mediaFail, initial.mediaDelayMs, subtitlePreview);
-  }, [isHistory, ports.historyPort, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, initial.mediaDelayMs, resetTick, subtitlePreview]);
+    const { saiNotice, saiStopFail } = initial.switches;
+    if ((!isHistory && !ports.historyPort && !initial.mediaPlayback && !saiNotice) || !initial.mediaResolve) return undefined;
+    return createPreviewPlayback(initial.mediaFail, initial.mediaDelayMs, subtitlePreview,
+      saiNotice ? { kind: saiNotice, stopFail: saiStopFail } : undefined);
+  }, [isHistory, ports.historyPort, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, initial.mediaDelayMs, resetTick, subtitlePreview, initial.switches.saiNotice, initial.switches.saiStopFail]);
 
   useEffect(() => {
     if (previewPlayback) {

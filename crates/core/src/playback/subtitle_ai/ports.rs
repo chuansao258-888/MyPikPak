@@ -103,6 +103,39 @@ pub trait RunStore: Send + Sync {
     fn delete_runs_before(&self, updated_at_ms: i64) -> Result<(), DomainError>;
 }
 
+/// Shows the lines in the player. SAI-R7: it does so only while the user still
+/// has this subtitle chosen; an error never ends the run.
+pub trait SubtitleView: Send + Sync {
+    fn show<'a>(
+        &'a self,
+        key: &'a RunKey,
+        srt_text: &'a str,
+    ) -> PinFuture<'a, Result<(), DomainError>>;
+}
+
+/// The state of this computer, from memory.
+pub trait Computer: Send + Sync {
+    /// The video memory holds listening and translating at the same time.
+    fn engines_fit_together(&self) -> bool;
+    /// `None`: on mains, or a computer without a battery.
+    fn battery_percent(&self) -> Option<u8>;
+}
+
+/// SAI-R12: what the main window tells about a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunNotice {
+    /// The player was closed, the run was not.
+    GoesOn,
+    Done,
+    /// Also a start that had waited for its download and could not run.
+    Failed,
+}
+
+pub trait RunListener: Send + Sync {
+    /// Returns at once. `run_id` is the `request_id` of the run.
+    fn notice(&self, notice: RunNotice, run_id: &str, video_name: &str);
+}
+
 /// Puts the finished file beside the video. `parent` is `None` in the root.
 pub trait SubtitleUpload: Send + Sync {
     /// Those of `names` that the folder has already, read live.
@@ -121,7 +154,8 @@ pub trait SubtitleUpload: Send + Sync {
         request_id: &'a str,
     ) -> PinFuture<'a, Result<EntryId, DomainError>>;
     /// What became of an earlier `put` with this id; waits for one that is still
-    /// under way. `None`: the queue does not know it.
+    /// under way. `None`: no file came of it, or the queue does not know it. An
+    /// error: nobody can tell, so nothing is sent again.
     fn outcome<'a>(
         &'a self,
         account: &'a str,

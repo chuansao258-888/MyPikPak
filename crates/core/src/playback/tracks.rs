@@ -20,6 +20,66 @@ impl Drop for PickerGuard<'_> {
 }
 
 impl PlaybackService {
+    // reuse-ignore: AI start owns a grant and claims the user choice.
+    /// Attach an AI subtitle as one explicit user choice.
+    pub async fn start_ai_subtitle(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        source: SubtitleSource,
+    ) -> Result<(), DomainError> {
+        if source.grant_id.trim().is_empty() || source.text.len() > SUBTITLE_MAX_BYTES {
+            return Err(DomainError::InvalidInput);
+        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owned_command(&record, key, &account).await?;
+        record.claim_subtitle_user_choice();
+        self.controller.load_subtitle(key, source.clone()).await?;
+        self.still_owned(&record)
+            .map_err(DomainErrorKind::into_error)?;
+        record.register_subtitle_grant(source.clone());
+        let mut core = crate::shared::sync::lock(&record.core);
+        core.ai_subtitle_grant = Some(source.grant_id.clone());
+        core.state.subtitle_track = Some(source.grant_id);
+        Ok(())
+    }
+
+    // reuse-ignore: AI updates keep text while fencing reload against user choices.
+    /// Update the stored lines; only reload the player while the choice holds.
+    pub async fn update_ai_subtitle(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        grant: &str,
+        text: String,
+    ) -> Result<(), DomainError> {
+        if text.len() > SUBTITLE_MAX_BYTES {
+            return Err(DomainError::InvalidInput);
+        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owned_command(&record, key, &account).await?;
+        let selected = {
+            let mut core = crate::shared::sync::lock(&record.core);
+            if core.ai_subtitle_grant.as_deref() != Some(grant) {
+                return Err(DomainError::SubtitleUnavailable);
+            }
+            let selected = core.state.subtitle_track.as_deref() == Some(grant);
+            let source = core
+                .subtitle_grants
+                .iter_mut()
+                .find(|source| source.grant_id == grant)
+                .ok_or(DomainError::SubtitleUnavailable)?;
+            source.text.clone_from(&text);
+            selected
+        };
+        if selected {
+            self.controller.update_subtitle(key, grant, &text).await?;
+            self.still_owned(&record)
+                .map_err(DomainErrorKind::into_error)?;
+        }
+        Ok(())
+    }
+
     /// M8-R59: select an embedded audio/subtitle track, a session-bound local
     /// subtitle grant, or `None` to disable.
     pub async fn select_track(
@@ -48,9 +108,28 @@ impl PlaybackService {
         if kind == TrackKind::Subtitle {
             record.claim_subtitle_user_choice();
         }
-        self.controller
-            .select_track(key, kind, track_id.as_deref())
-            .await?;
+        let ai_source = if kind == TrackKind::Subtitle {
+            let core = crate::shared::sync::lock(&record.core);
+            track_id.as_ref().and_then(|id| {
+                (core.ai_subtitle_grant.as_ref() == Some(id))
+                    .then(|| {
+                        core.subtitle_grants
+                            .iter()
+                            .find(|source| &source.grant_id == id)
+                            .cloned()
+                    })
+                    .flatten()
+            })
+        } else {
+            None
+        };
+        if let Some(source) = ai_source {
+            self.controller.load_subtitle(key, source).await?;
+        } else {
+            self.controller
+                .select_track(key, kind, track_id.as_deref())
+                .await?;
+        }
         self.still_owned(&record)
             .map_err(DomainErrorKind::into_error)?;
         match kind {

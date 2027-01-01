@@ -19,6 +19,7 @@ import {
 import { callIpc, hasCapability, ipcError } from "./client";
 import { commands } from "./commands";
 import { type CapabilitySnapshotDto, type OpenedPlaybackDto_Deserialize, type OpenedPlaybackDto_Serialize, type PlaybackControlActionDto, type PlaybackEventKind, type PlaybackPhase, type ViewerHostAction as IpcViewerHostAction, type ViewerHostActionNameDto, type WorkspaceFeedbackDto_Deserialize } from "./generated/bindings";
+import { subtitleAiRunStopCommand } from "./subtitleAiSeam";
 
 export const IMAGE_LOAD_TIMEOUT_MS = 15_000;
 
@@ -406,6 +407,8 @@ export type WorkspaceFeedbackEvent = WorkspaceFeedbackDto_Deserialize;
 export interface WorkspacePlaybackPort {
   openMedia(input: PlaybackOpenInput): Promise<OpenedPlayback>;
   openDefaultApp(input: { entryId: string; expectedSessionId: string }): Promise<{ opened: boolean }>;
+  /** SAI-R12: absent while the backend does not offer it. */
+  stopSubtitleRun?(input: { runId: string; expectedSessionId: string }): Promise<void>;
   subscribeFeedback(
     expectedSessionId: string,
     listener: (event: WorkspaceFeedbackEvent) => void,
@@ -423,9 +426,12 @@ export function createWorkspacePlaybackAdapter(capabilities: CapabilitySnapshotD
     return { canOpenMedia: false };
   }
 
+  const stopSubtitleRun = subtitleAiRunStopCommand();
+
   return {
     canOpenMedia: true,
     workspacePlayback: {
+      ...(stopSubtitleRun ? { stopSubtitleRun } : {}),
       async openMedia(input) {
         const dto = await callIpc("playback_open", () => commands.playbackOpen(input));
         return mapOpenedPlayback(dto);

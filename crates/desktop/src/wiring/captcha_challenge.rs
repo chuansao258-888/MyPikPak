@@ -1,9 +1,33 @@
-use std::sync::{Arc, Mutex as StdMutex, atomic::AtomicBool};
+use std::sync::{
+    Arc, Mutex as StdMutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 use mypikpak_core::session::PortFuture;
 use mypikpak_provider_pikpak::auth::{ChallengeOutcome, ChallengeRequest, ChallengeSolver};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::oneshot;
+
+static NEEDS_WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// Reports whether a challenge was refused because no window existed.
+pub fn human_check_needs_window() -> bool {
+    NEEDS_WINDOW.load(Ordering::Acquire)
+}
+
+/// Clears the noted missing-window state after sign-in, restore, or showing a window.
+pub fn clear_human_check_needs_window() {
+    NEEDS_WINDOW.store(false, Ordering::Release);
+}
+
+fn note_missing_window(has_window: bool) -> bool {
+    if !has_window {
+        NEEDS_WINDOW.store(true, Ordering::Release);
+        return true;
+    }
+    NEEDS_WINDOW.store(false, Ordering::Release);
+    false
+}
 
 /// CAP-01 (ruling R7): the interactive `captcha/init` challenge page, opened
 /// exactly like the AUTH-02 window — InPrivate (SES-R1), navigation to the
@@ -26,37 +50,11 @@ fn is_redirect(url: &tauri::Url, redirect: &tauri::Url) -> bool {
 
 type Sender = Arc<StdMutex<Option<oneshot::Sender<ChallengeOutcome>>>>;
 
-/// CLI-R6: decision for `TauriChallengeSolver::solve` based on whether a user
-/// window is currently visible.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CaptchaAction {
-    OpenWindow,
-    RecordAndCancel,
-}
-
-pub(crate) fn decide_captcha_action(has_user_window: bool) -> CaptchaAction {
-    if has_user_window {
-        CaptchaAction::OpenWindow
-    } else {
-        CaptchaAction::RecordAndCancel
-    }
-}
-
-fn has_visible_user_window<R: Runtime>(handle: &AppHandle<R>) -> bool {
-    handle
-        .webview_windows()
-        .values()
-        .any(|window| window.is_visible().unwrap_or(false))
-}
-
 impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
     fn solve(&self, request: ChallengeRequest) -> PortFuture<'static, ChallengeOutcome> {
         let handle = self.handle.clone();
         Box::pin(async move {
-            if decide_captcha_action(has_visible_user_window(&handle))
-                == CaptchaAction::RecordAndCancel
-            {
-                super::control::record_captcha_required(true);
+            if note_missing_window(!handle.webview_windows().is_empty()) {
                 return ChallengeOutcome::Cancelled;
             }
             let Ok(redirect) = tauri::Url::parse(&request.redirect_uri) else {
@@ -137,11 +135,32 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::Mutex;
+
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
-    fn cli_r6_a_check_without_a_window_is_told_as_captcha_required() {
-        assert_eq!(decide_captcha_action(false), CaptchaAction::RecordAndCancel);
-        assert_eq!(decide_captcha_action(true), CaptchaAction::OpenWindow);
+    fn cli_r6_a_human_check_without_a_window_is_noted() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(super::note_missing_window(false));
+        assert!(super::human_check_needs_window());
+        assert!(!super::note_missing_window(true));
+    }
+
+    #[test]
+    fn cli_r6_an_app_in_the_tray_still_opens_the_check() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(super::note_missing_window(false));
+        assert!(super::human_check_needs_window());
+
+        // An existing window (visible or hidden in the tray) lets the check open.
+        let tray_windows = [("workspace", false)];
+        assert!(!super::note_missing_window(!tray_windows.is_empty()));
+        assert!(!super::human_check_needs_window());
+
+        assert!(super::note_missing_window(false));
+        assert!(super::human_check_needs_window());
+        super::clear_human_check_needs_window();
+        assert!(!super::human_check_needs_window());
     }
 }

@@ -2,31 +2,17 @@
 //! `not_logged_in` or `captcha_required`, and lets only `status` proceed without
 //! a session.
 
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+use std::{future::Future, pin::Pin, time::Duration};
+
+use mypikpak_domain::{
+    control::{ControlError, ControlErrorCode, ControlRequest},
+    error::DomainError,
 };
 
-use mypikpak_domain::control::{ControlError, ControlErrorCode, ControlRequest};
+use super::errors::{fixed_error, to_control_error};
 
 /// Cold-start wait limit for session restoration before answering `not_logged_in`.
 pub use crate::limits::CONTROL_SESSION_WAIT;
-
-static CAPTCHA_OPEN: AtomicBool = AtomicBool::new(false);
-
-/// Notes whether an interactive human check currently needs a visible window (F18).
-// reuse-ignore: records the CLI captcha flag; is_captcha_required reads it
-pub fn record_captcha_required(open: bool) {
-    CAPTCHA_OPEN.store(open, Ordering::Release);
-}
-
-/// Reads whether an interactive human check currently needs a visible window (F18).
-// reuse-ignore: reads the CLI captcha flag; record_captcha_required writes it
-pub fn is_captcha_required() -> bool {
-    CAPTCHA_OPEN.load(Ordering::Acquire)
-}
 
 /// Result of waiting for the session on a control request.
 // reuse-ignore: control-pipe session outcome; playback history SessionState is a different record
@@ -39,6 +25,7 @@ pub enum SessionState {
     },
     SignedOut,
     CaptchaRequired,
+    Failed(DomainError),
 }
 
 /// Verified session identity handed to request dispatch.
@@ -88,20 +75,18 @@ pub async fn require_session(
                 account_scope,
                 session_id,
             },
-            SessionState::SignedOut | SessionState::CaptchaRequired => SessionIdentity {
-                account: None,
-                account_scope: None,
-                session_id: None,
-            },
+            SessionState::SignedOut | SessionState::CaptchaRequired | SessionState::Failed(_) => {
+                SessionIdentity {
+                    account: None,
+                    account_scope: None,
+                    session_id: None,
+                }
+            }
         });
     }
 
     if check.captcha_required() {
-        return Err(ControlError::new(
-            ControlErrorCode::CaptchaRequired,
-            "A security check is required before running this command.",
-            "Open MyPikPak to finish the security check.",
-        ));
+        return Err(fixed_error(ControlErrorCode::CaptchaRequired));
     }
 
     match state {
@@ -114,23 +99,19 @@ pub async fn require_session(
             account_scope,
             session_id,
         }),
-        SessionState::CaptchaRequired => Err(ControlError::new(
-            ControlErrorCode::CaptchaRequired,
-            "A security check is required before running this command.",
-            "Open MyPikPak to finish the security check.",
-        )),
-        SessionState::SignedOut => Err(ControlError::new(
-            ControlErrorCode::NotLoggedIn,
-            "Not signed in to MyPikPak.",
-            "Open MyPikPak and sign in.",
-        )),
+        SessionState::CaptchaRequired => Err(fixed_error(ControlErrorCode::CaptchaRequired)),
+        SessionState::SignedOut => Err(fixed_error(ControlErrorCode::NotLoggedIn)),
+        SessionState::Failed(error) => Err(to_control_error(error)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
     use tokio::sync::Notify;
 
     struct WaitingSession {
@@ -237,5 +218,37 @@ mod tests {
             .await
             .expect("status works during captcha");
         assert_eq!(identity.account, None);
+    }
+
+    #[tokio::test]
+    async fn cli_r6_a_start_without_network_is_not_called_signed_out() {
+        let check = ImmediateSession {
+            state: SessionState::Failed(DomainError::NetworkFailed),
+            captcha: false,
+        };
+        let error = require_session(&ControlRequest::Quota, &check, Duration::from_secs(1))
+            .await
+            .expect_err("network failure must be reported");
+        assert_eq!(error.code, ControlErrorCode::NetworkFailed);
+
+        // Status still succeeds without a session.
+        let identity = require_session(&ControlRequest::AppStatus, &check, Duration::from_secs(1))
+            .await
+            .expect("status works when restore fails");
+        assert_eq!(identity.account, None);
+
+        // A noted human check still comes first even when restore failed.
+        let captcha_check = ImmediateSession {
+            state: SessionState::Failed(DomainError::NetworkFailed),
+            captcha: true,
+        };
+        let captcha_error = require_session(
+            &ControlRequest::Quota,
+            &captcha_check,
+            Duration::from_secs(1),
+        )
+        .await
+        .expect_err("captcha must take precedence over restore failure");
+        assert_eq!(captcha_error.code, ControlErrorCode::CaptchaRequired);
     }
 }

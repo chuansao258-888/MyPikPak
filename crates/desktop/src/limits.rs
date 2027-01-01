@@ -218,6 +218,35 @@ pub const MAGNET_MAX_PENDING_EXTERNAL: usize = 8;
 /// Timeout for the settings directory-usable probe.
 pub(crate) const SETTINGS_DIRECTORY_USABLE_TIMEOUT: Duration = Duration::from_millis(3_000);
 
+// AI subtitles (SAI)
+
+/// Bytes of each output stream of an engine that are kept, the last ones.
+pub(crate) const SAI_ENGINE_OUTPUT_KEEP_BYTES: usize = 256 * 1024;
+/// Read buffer of an output pipe of an engine.
+pub(crate) const SAI_PIPE_BUFFER_BYTES: usize = 8 * 1024;
+/// Read and write buffer for hashing and unpacking.
+pub(crate) const SAI_FILE_BUFFER_BYTES: usize = 1024 * 1024;
+/// Tries per address of a part; a broken transfer goes on where it was.
+pub(crate) const SAI_FETCH_RETRY: RetryPolicy = RetryPolicy {
+    max_attempts: 4,
+    initial_delay_ms: 1_000,
+    max_delay_ms: 10_000,
+    multiplier_x10: 20,
+    jitter: true,
+    honor_retry_after: true,
+};
+/// Redirects followed for one request.
+pub(crate) const SAI_FETCH_REDIRECT_MAX: u32 = 5;
+/// SAI-R4: at most four progress values per second.
+pub(crate) const SAI_FETCH_PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
+pub(crate) const SAI_FETCH_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Largest total size of an unpacked engine.
+pub(crate) const SAI_UNPACK_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// Room an engine needs, as a multiple of its zip file: the zip and its content.
+pub(crate) const SAI_ENGINE_SPACE_FACTOR: u64 = 4;
+/// Bytes of a picked model that are read to recognise it.
+pub(crate) const SAI_MODEL_HEADER_BYTES: u64 = 64 * 1024;
+
 // Startup
 
 /// Fallback delay that presents the restored window when no paint signal arrives.
@@ -268,6 +297,16 @@ pub(crate) const STREAM_CHUNK_RETRY_POLICY: RetryPolicy = RetryPolicy {
     honor_retry_after: false,
 };
 
+/// Bounded retries when mpv temporarily holds a subtitle file open.
+pub(crate) const MPV_SUBTITLE_RENAME_RETRY_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: 3,
+    initial_delay_ms: 50,
+    max_delay_ms: 200,
+    multiplier_x10: 20,
+    jitter: false,
+    honor_retry_after: false,
+};
+
 /// A live list of one cloud folder for a library write or an undo ends here.
 pub const LIBRARY_LIVE_LIST_MAX_PAGES: usize = 100;
 
@@ -292,3 +331,10 @@ pub const SITE_WINDOW_OPEN_MS: u64 = 600_000;
 pub const SITE_WINDOW_BLOCKED_MS: u64 = 1_800_000;
 /// How long a site that did not answer is not asked again.
 pub const SITE_WINDOW_UNREACHABLE_MS: u64 = 300_000;
+
+/// Maximum time for one sound extraction.
+pub const SAI_SOUND_DECODE_TIMEOUT: Duration = Duration::from_secs(900);
+/// Maximum time between decoder cancellation checks.
+pub const SAI_SOUND_EVENT_WAIT: Duration = Duration::from_millis(100);
+/// Stop using a sound link before its expiry.
+pub const SAI_SOUND_LINK_MARGIN: Duration = Duration::from_secs(60);

@@ -371,13 +371,14 @@ pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> Dom
         ErrorPolicy::Api => match class {
             HttpClass::AuthExpired => DomainError::AuthExpired,
             HttpClass::PermissionDenied => DomainError::PermissionDenied,
-            HttpClass::ProxyAuthRequired | HttpClass::Captcha | HttpClass::InvalidInput => {
-                match signal.code.as_deref() {
-                    Some("file_restore_own") => DomainError::ShareRestoreOwn,
-                    Some("cannot_pack_empty_folder") => DomainError::TarFolderEmpty,
-                    _ => DomainError::InvalidInput,
-                }
-            }
+            HttpClass::ProxyAuthRequired
+            | HttpClass::Captcha
+            | HttpClass::RangeNotSatisfiable
+            | HttpClass::InvalidInput => match signal.code.as_deref() {
+                Some("file_restore_own") => DomainError::ShareRestoreOwn,
+                Some("cannot_pack_empty_folder") => DomainError::TarFolderEmpty,
+                _ => DomainError::InvalidInput,
+            },
             HttpClass::NotFound => DomainError::DriveNotFound,
             HttpClass::RateLimited { .. } => DomainError::RateLimited,
             HttpClass::Retryable { .. } => {

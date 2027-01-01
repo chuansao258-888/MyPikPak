@@ -18,7 +18,7 @@ use tokio::sync::watch;
 
 use crate::limits::{CONTROL_ANSWER_KEEP, CONTROL_ANSWER_MAX_ENTRIES};
 
-use super::{ControlGauge, errors::fixed_error};
+use super::{ControlGauge, ControlWorkGuard, errors::fixed_error};
 
 /// Stores running and recently finished answers keyed by `request_id` for the
 /// current account.
@@ -127,24 +127,20 @@ impl AnswerStore {
                 tx,
                 mut rx,
             } => {
-                let inner = Arc::clone(&self.inner);
-                let keep = self.keep;
-                let max_entries = self.max_entries;
-                let work_guard = gauge.enter_request();
+                let mut guard = CompletionGuard {
+                    inner: Arc::clone(&self.inner),
+                    generation,
+                    request_id,
+                    account: account.clone(),
+                    tx,
+                    keep: self.keep,
+                    max_entries: self.max_entries,
+                    settled: false,
+                    work_guard: Some(gauge.enter_request()),
+                };
                 drop(registry.spawn("control.write", scope, async move {
                     let reply = work().await;
-                    let finished_at = crate::wiring::monotonic_now();
-                    finish_entry(
-                        &inner,
-                        generation,
-                        request_id,
-                        reply.clone(),
-                        finished_at,
-                        keep,
-                        max_entries,
-                    );
-                    let _ = tx.send(Some(reply));
-                    drop(work_guard);
+                    guard.finish(reply);
                 }));
                 wait_for_reply(&mut rx, account).await
             }
@@ -209,25 +205,100 @@ impl AnswerStore {
     }
 }
 
-// reuse-ignore: marks a request_id answer finished and prunes the ledger
-fn finish_entry(
-    inner: &Arc<Mutex<AnswerState>>,
+/// Finishes a running write entry with `outcome_unknown` if its task is
+/// cancelled or panics before recording an answer (CLI-R12).
+struct CompletionGuard {
+    inner: Arc<Mutex<AnswerState>>,
     generation: u64,
     request_id: String,
+    account: Option<String>,
+    tx: watch::Sender<Option<ControlReply>>,
+    keep: Duration,
+    max_entries: usize,
+    settled: bool,
+    work_guard: Option<ControlWorkGuard>,
+}
+
+impl CompletionGuard {
+    fn finish(&mut self, reply: ControlReply) {
+        self.settled = true;
+        let finished_at = crate::wiring::monotonic_now();
+        let _ = finish_entry_if_running(
+            &self.inner,
+            self.generation,
+            &self.request_id,
+            reply.clone(),
+            finished_at,
+            self.keep,
+            self.max_entries,
+        );
+        let _ = self.tx.send_if_modified(|slot| {
+            if slot.is_some() {
+                return false;
+            }
+            *slot = Some(reply);
+            true
+        });
+        drop(self.work_guard.take());
+    }
+}
+
+impl Drop for CompletionGuard {
+    fn drop(&mut self) {
+        if !self.settled {
+            self.settled = true;
+            let reply = ControlReply {
+                account: self.account.clone(),
+                outcome: ControlOutcome::Error(fixed_error(ControlErrorCode::OutcomeUnknown)),
+            };
+            let finished_at = crate::wiring::monotonic_now();
+            let _ = finish_entry_if_running(
+                &self.inner,
+                self.generation,
+                &self.request_id,
+                reply.clone(),
+                finished_at,
+                self.keep,
+                self.max_entries,
+            );
+            let _ = self.tx.send_if_modified(|slot| {
+                if slot.is_some() {
+                    return false;
+                }
+                *slot = Some(reply);
+                true
+            });
+        }
+        drop(self.work_guard.take());
+    }
+}
+
+// reuse-ignore: marks a running request_id answer finished in the same generation without overwriting
+fn finish_entry_if_running(
+    inner: &Arc<Mutex<AnswerState>>,
+    generation: u64,
+    request_id: &str,
     reply: ControlReply,
     finished_at: Instant,
     keep: Duration,
     max_entries: usize,
-) {
+) -> bool {
     let mut state = inner.lock().unwrap_or_else(|error| error.into_inner());
     if state.generation != generation {
-        return;
+        return false;
     }
-    if let Some(entry) = state.entries.get_mut(&request_id) {
-        entry.status = EntryStatus::Finished { reply, finished_at };
-        state.finished_order.push_back((finished_at, request_id));
+    let Some(entry) = state.entries.get_mut(request_id) else {
+        return false;
+    };
+    if !matches!(entry.status, EntryStatus::Running { .. }) {
+        return false;
     }
+    entry.status = EntryStatus::Finished { reply, finished_at };
+    state
+        .finished_order
+        .push_back((finished_at, request_id.to_owned()));
     prune_locked(&mut state, finished_at, keep, max_entries);
+    true
 }
 
 // reuse-ignore: drops kept answers when the signed-in account changes
@@ -592,5 +663,86 @@ mod tests {
             ControlOutcome::Data(_) => panic!("expected usage error"),
         }
         assert_eq!(second_runs.load(Ordering::Acquire), 0);
+    }
+
+    #[tokio::test]
+    async fn cli_r12_a_cancelled_write_answers_outcome_unknown() {
+        let store = AnswerStore::with_limits(Duration::from_secs(600), 16);
+        let registry = TaskRegistry::new();
+        registry.open_account("acc-a");
+        let scope = registry.account_scope("acc-a");
+        let gauge = ControlGauge::new();
+        let started = Arc::new(Notify::new());
+        let runs = Arc::new(AtomicUsize::new(0));
+
+        let req = mkdir_request("req-cancel", "/Cancel");
+        let work_started = Arc::clone(&started);
+        let work_runs = Arc::clone(&runs);
+        let client_store = store.clone();
+        let client_reg = registry.clone();
+        let client_scope = scope.clone();
+        let client_gauge = Arc::clone(&gauge);
+        let client_req = req.clone();
+        let client = tokio::spawn(async move {
+            client_store
+                .execute_write(
+                    Some("acc-a".into()),
+                    "req-cancel".into(),
+                    client_req,
+                    &client_reg,
+                    client_scope,
+                    &client_gauge,
+                    move || async move {
+                        work_runs.fetch_add(1, Ordering::AcqRel);
+                        work_started.notify_one();
+                        std::future::pending::<ControlReply>().await
+                    },
+                )
+                .await
+        });
+
+        started.notified().await;
+        assert_eq!(gauge.work_under_way(), 1);
+
+        registry
+            .transition_account(Some("acc-a"), None)
+            .cancel_previous()
+            .await;
+
+        let reply = tokio::time::timeout(Duration::from_secs(2), client)
+            .await
+            .expect("waiting client must not hang")
+            .unwrap();
+        match reply.outcome {
+            ControlOutcome::Error(error) => {
+                assert_eq!(error.code, ControlErrorCode::OutcomeUnknown);
+            }
+            ControlOutcome::Data(_) => panic!("expected outcome_unknown"),
+        }
+        assert_eq!(gauge.work_under_way(), 0);
+
+        // A later retry in the same generation gets outcome_unknown without running again.
+        let retry_runs = Arc::clone(&runs);
+        let retry = store
+            .execute_write(
+                Some("acc-a".into()),
+                "req-cancel".into(),
+                req,
+                &registry,
+                scope,
+                &gauge,
+                move || async move {
+                    retry_runs.fetch_add(1, Ordering::AcqRel);
+                    written_reply(Some("acc-a"), 1)
+                },
+            )
+            .await;
+        match retry.outcome {
+            ControlOutcome::Error(error) => {
+                assert_eq!(error.code, ControlErrorCode::OutcomeUnknown);
+            }
+            ControlOutcome::Data(_) => panic!("expected outcome_unknown on retry"),
+        }
+        assert_eq!(runs.load(Ordering::Acquire), 1);
     }
 }

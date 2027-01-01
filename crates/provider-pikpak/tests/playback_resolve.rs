@@ -579,3 +579,60 @@ async fn near_expiry_grant_is_rejected_and_refreshed_via_med03() {
     );
     script.done();
 }
+
+#[tokio::test]
+async fn sai_r5_a_sound_link_leaves_the_grant_of_the_player() {
+    let script = Script::new(vec![
+        media_step(vec![("usage", "ALL")]),
+        media_step(vec![("usage", "ALL")]),
+    ]);
+    let p = PikPakPlayback::with_sleeper_and_token_source(
+        script.clone(),
+        ZeroSleeper,
+        Arc::new(|| Some("player".into())),
+    );
+    let entry = EntryId("media-1".into());
+    let grant = p.refresh("a", &entry, "orig").await.unwrap();
+    let sound = p.sound_link("a", &entry).await.unwrap();
+    assert_eq!(p.resolve_grant("a", &grant).unwrap().expose(), sound.url);
+    assert!(!format!("{sound:?}").contains(&sound.url));
+    script.done();
+}
+
+#[tokio::test]
+async fn sai_r5_a_sound_link_takes_the_smallest_variant() {
+    for (medias, expected) in [
+        (
+            json!([{"media_id":"o","is_origin":true,"link":{"url":"https://o.invalid"}},{"media_id":"7","video":{"height":720},"link":{"url":"https://7.invalid"}},{"media_id":"4","video":{"height":480},"link":{"url":"https://4.invalid"}}]),
+            "https://4.invalid",
+        ),
+        (
+            json!([{"media_id":"o","is_origin":true,"link":{"url":"https://o.invalid"}},{"media_id":"7","video":{"height":720},"link":{"url":"https://7.invalid"}}]),
+            "https://7.invalid",
+        ),
+        (
+            json!([{"media_id":"o","is_origin":true,"link":{"url":"https://o.invalid"}}]),
+            "https://o.invalid",
+        ),
+    ] {
+        let body = json!({"id":"media-1","name":"x","kind":"drive#file","mime_type":"video/mp4","medias":medias});
+        let script = Script::new(vec![media_step_body(
+            "media-1",
+            vec![("usage", "ALL")],
+            body,
+        )]);
+        let p = PikPakPlayback::with_sleeper_and_token_source(
+            script.clone(),
+            ZeroSleeper,
+            Arc::new(|| Some("h".into())),
+        );
+        assert_eq!(
+            p.sound_link("a", &EntryId("media-1".into()))
+                .await
+                .unwrap()
+                .url,
+            expected
+        );
+        script.done();
+    }
+}

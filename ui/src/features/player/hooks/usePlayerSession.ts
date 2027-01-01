@@ -7,6 +7,7 @@ import {
   type PlaybackSessionKey,
   type ViewerHostAction,
 } from "../../viewer";
+import { useSubtitleAi, type SubtitleAiFailure } from "../subtitleAi";
 import { failureKindFromErrorCode } from "../state/failure";
 import { createDefaultPlayerState, playerStateReducer } from "../state/reducer";
 import type {
@@ -355,6 +356,25 @@ export function usePlayerSession({
     handleSessionError,
   });
 
+  const showSubtitleAiFailure = useCallback((failure: SubtitleAiFailure | null) => {
+    const texts = zhCN.player.subtitleAi.failures;
+    setActionNotice((current) => failure ? texts[failure]
+      : Object.values<string | null>(texts).includes(current) ? null : current);
+  }, []);
+  const subtitleAi = useSubtitleAi({
+    port: playerPort?.subtitleAi,
+    currentKey,
+    entryId: currentFilmItem?.entryId ?? opened?.entryId ?? null,
+    sessionId,
+    activeKeyRef,
+    activeSessionIdRef,
+    mountedRef,
+    handleSessionError,
+    tabVisible: subtitleTabVisible,
+    onDialogOpen: closeActiveMenuStable,
+    onHiddenFailure: showSubtitleAiFailure,
+  });
+
   const serverSubtitles = useServerSubtitles({
     visible: subtitleTabVisible && !playerPort?.subtitleCandidates,
     currentKey,
@@ -427,6 +447,6 @@ export function usePlayerSession({
     subtitleFailedOpen, setSubtitleFailedOpen, externalPlayers, sessionClosedCode,
     subtitleStyle, updateSubtitleStyle, isDraggingRef, ...actions,
     stepPrev, stepNext, selectEntry, closeViewer, triggerHostAction, dismissResumeNotice,
-    serverSubtitles, subtitleCandidates,
+    serverSubtitles, subtitleCandidates, subtitleAi,
   };
 }

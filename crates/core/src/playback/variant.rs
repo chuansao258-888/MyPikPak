@@ -20,7 +20,7 @@ impl PlaybackService {
     ) -> Result<SwitchVariantResult, DomainError> {
         super::service::require_non_empty(variant_id)?;
         let (record, account, epoch) = self.command_target(key, expected_session_id)?;
-        let (_command, entry) = self.lock_entry_command(&record, key, &account).await?;
+        let (command, entry) = self.lock_entry_command(&record, key, &account).await?;
         let prev_state = record.current_state();
         if is_blocked_phase(prev_state.phase) {
             return Err(DomainError::InvalidInput);
@@ -54,8 +54,13 @@ impl PlaybackService {
                 if record.restore_phase_if_buffering(prev_state.phase) {
                     self.send_state(&record, key);
                 }
+                let opened = Self::snapshot(&record);
+                drop(command);
+                if opened.key.generation != key.generation {
+                    self.observer.generation_changed(&opened.key, &entry);
+                }
                 return Ok(SwitchVariantResult {
-                    opened: Self::snapshot(&record),
+                    opened,
                     fell_back: true,
                     to_variant_id: old_variant_id,
                 });
@@ -88,8 +93,11 @@ impl PlaybackService {
                 record.set_active_grant(started_grant);
                 record.set_phase(prev_state.phase);
                 self.send_state(&record, key);
+                let opened = Self::snapshot(&record);
+                drop(command);
+                self.observer.generation_changed(key, &entry);
                 Ok(SwitchVariantResult {
-                    opened: Self::snapshot(&record),
+                    opened,
                     fell_back: false,
                     to_variant_id: variant_id.to_owned(),
                 })
@@ -98,8 +106,13 @@ impl PlaybackService {
                 if record.restore_phase_if_buffering(prev_state.phase) {
                     self.send_state(&record, key);
                 }
+                let opened = Self::snapshot(&record);
+                drop(command);
+                if opened.key.generation != key.generation {
+                    self.observer.generation_changed(&opened.key, &entry);
+                }
                 Ok(SwitchVariantResult {
-                    opened: Self::snapshot(&record),
+                    opened,
                     fell_back: true,
                     to_variant_id: old_variant_id,
                 })

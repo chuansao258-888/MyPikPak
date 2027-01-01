@@ -7,10 +7,14 @@
 //! [`AppFrame::Event`] and one [`AppFrame::Reply`].
 
 mod error;
+mod place;
 mod reply;
 mod request;
 
 pub use error::{ControlError, ControlErrorCode};
+pub use place::{
+    CONTROL_APP_IDENTIFIER, CONTROL_SWITCH_VALUE, control_pipe_name, control_switch_key,
+};
 pub use reply::{
     AppFrame, AppHello, ControlData, ControlEvent, ControlOutcome, ControlReply, ControlRow,
     EntryRow, TaskRow, TransferRow,

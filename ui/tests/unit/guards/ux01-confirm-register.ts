@@ -392,6 +392,16 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     kind: "local",
     reason: "Chooses an external player and closes synchronously.",
   },
+  {
+    file: "features/player/subtitleAi/SubtitleAiDownloadDialog.tsx",
+    component: "SubtitleAiDownloadDialog",
+    element: "ConfirmDialog",
+    index: 1,
+    kind: "steps-aside",
+    owner: "PlayerPage",
+    test: "sai_r2_download_dialog_steps_aside",
+    testFile: "tests/unit/sai-player-dialog.test.tsx",
+  },
 
   // features/search/
   {
@@ -419,6 +429,18 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     index: 1,
     kind: "shows-answer",
     reason: "Clearing the local cache waits for completion inside the confirmation dialog.",
+  },
+
+  // features/settings/
+  {
+    file: "features/settings/SettingsModal.tsx",
+    component: "SettingsModal",
+    element: "ConfirmDialog",
+    index: 1,
+    kind: "steps-aside",
+    owner: "useSettings",
+    test: "sai_r13_delete_steps_aside",
+    testFile: "tests/unit/sai-settings.test.tsx",
   },
 
   // features/shares/

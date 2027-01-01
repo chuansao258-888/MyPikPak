@@ -153,6 +153,9 @@ pub(in crate::transfers) fn spawn_command_loop(
                             }
                         }
                         EngineCommand::JobFileFailed => engine.after_job_file().await,
+                        EngineCommand::HoldRestoredFolders { hold } => {
+                            engine.set_hold_restored(hold).await;
+                        }
                         EngineCommand::UploadFolderTargetReady { job_id, epoch, result } => {
                             engine.finish_job_recreation(job_id, epoch, result).await;
                         }

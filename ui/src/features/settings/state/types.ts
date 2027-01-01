@@ -28,7 +28,8 @@ export type PreferenceKey =
   | "transfer.ask_before_download"
   | "notifications.task_completed"
   | "notifications.task_failed"
-  | "network.proxy";
+  | "network.proxy"
+  | "cliEnabled";
 
 export type WallpaperPreference =
   | { kind: "default" }
@@ -84,6 +85,8 @@ export interface SettingsValues {
   "notifications.task_completed": boolean;
   "notifications.task_failed": boolean;
   "network.proxy": ProxyPreference;
+  /** CLI-R2: absent while the backend does not offer the switch. */
+  cliEnabled?: boolean;
 }
 
 export interface SettingsSummary {
@@ -142,6 +145,13 @@ export interface DiagnosticsExportResult {
   folderLabel: string;
 }
 
+export interface SubtitleAiStorage {
+  installedBytes: number;
+  folder: string;
+  /** A run is using the models. */
+  busy: boolean;
+}
+
 export interface SettingsPort {
   get(input: { expectedSessionId: string }): Promise<SettingsSnapshot>;
   update(input: {
@@ -155,6 +165,9 @@ export interface SettingsPort {
   testProxy?(input: { expectedSessionId: string; proxy: ProxyPreference }): Promise<ProxyTestResult>;
   clearCache?(input: { expectedSessionId: string }): Promise<ClearCacheResult>;
   checkUpdate?(input: { expectedSessionId: string }): Promise<UpdateCheckResult>;
+  /** SAI-R13: both are absent while the backend does not offer them. */
+  getSubtitleAiStorage?(input: { expectedSessionId: string }): Promise<SubtitleAiStorage>;
+  deleteSubtitleAiParts?(input: { expectedSessionId: string }): Promise<void>;
   getDiagnosticsStatus?(): Promise<DiagnosticsStatus>;
   setDebugLogging?(enabled: boolean): Promise<DiagnosticsStatus>;
   openLogsDir?(): Promise<void>;

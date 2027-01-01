@@ -1,0 +1,389 @@
+//! Storage and discovery of subtitle AI parts.
+
+mod delete;
+mod install;
+mod manifest;
+mod place;
+mod scan;
+
+pub use delete::delete_owned;
+use delete::delete_owned_blocking;
+use manifest::{read_manifest, save_manifest, write_beside};
+use place::Place;
+#[cfg(test)]
+use scan::cached_hash;
+use scan::scan;
+
+use crate::limits::SAI_MODEL_HEADER_BYTES;
+use mypikpak_core::playback::subtitle_ai::{
+    PartId,
+    detect::{ModelHeader, header_of},
+};
+use mypikpak_domain::error::DomainError;
+use serde::{Deserialize, Serialize};
+use std::{
+    io::Read,
+    path::{Component, Path, PathBuf},
+};
+
+/// The files owned by the application and the models selected by the user.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Manifest {
+    pub written: Vec<OwnedFile>,
+    #[serde(skip)]
+    pub found: Vec<PathBuf>,
+    #[serde(skip)]
+    pub picked: Vec<PathBuf>,
+    #[serde(default)]
+    pub installed: Vec<String>,
+    #[serde(default)]
+    pub installing: Vec<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct OwnedFile {
+    pub name: PathBuf,
+    pub size: u64,
+    pub sha256: String,
+}
+
+/// Reads only the model header on the blocking pool.
+// reuse-ignore: Identifies a model header; PartId is an enum.
+pub async fn picked_part(path: PathBuf) -> Option<PartId> {
+    mypikpak_core::tasks::spawn_blocking(move || {
+        let file = std::fs::File::open(path).ok()?;
+        let mut header = Vec::new();
+        file.take(SAI_MODEL_HEADER_BYTES)
+            .read_to_end(&mut header)
+            .ok()?;
+        match header_of(&header)? {
+            ModelHeader::Listener => Some(PartId::WhisperLargeV3Turbo),
+            ModelHeader::Translator => Some(PartId::HyMt3),
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+use super::{cancellable, fetch, graphics, hash, unpack};
+use mypikpak_core::playback::{
+    PinFuture,
+    subtitle_ai::{
+        PARTS, PartKind, PartPlace, PartState, PartStatus, Progress,
+        detect::{self, Look},
+        ports::{PartSpace, PartStore},
+    },
+};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, atomic::AtomicBool},
+    time::SystemTime,
+};
+use tokio::sync::{Mutex as AsyncMutex, watch};
+
+/// Resolves an opaque native-dialog grant to its path.
+pub trait PartGrants: Send + Sync {
+    fn folder(&self, grant: &str) -> Result<PathBuf, DomainError>;
+    fn file(&self, grant: &str) -> Result<PathBuf, DomainError>;
+}
+
+type HashCache = HashMap<PathBuf, (u64, SystemTime, String)>;
+
+pub struct Store {
+    folder: Arc<Mutex<PathBuf>>,
+    grants: Arc<dyn PartGrants>,
+    http: Arc<dyn fetch::PartHttp>,
+    cache: Arc<Mutex<HashCache>>,
+    state: watch::Sender<Vec<PartStatus>>,
+    operation: AsyncMutex<()>,
+    place_path: PathBuf,
+    picked: Arc<Mutex<Vec<PathBuf>>>,
+}
+
+impl Store {
+    pub fn new(
+        folder: PathBuf,
+        grants: Arc<dyn PartGrants>,
+        http: Arc<dyn fetch::PartHttp>,
+    ) -> Self {
+        let (state, _) = watch::channel(Vec::new());
+        let place_path = folder.join("subtitle_ai").join("place.json");
+        let place: Place = std::fs::read(&place_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        let selected = if place.folder.as_os_str().is_empty() {
+            folder
+        } else {
+            place.folder
+        };
+        Self {
+            folder: Arc::new(Mutex::new(selected)),
+            grants,
+            http,
+            cache: Arc::new(Mutex::new(place.cache)),
+            state,
+            operation: AsyncMutex::new(()),
+            place_path,
+            picked: Arc::new(Mutex::new(place.picked)),
+        }
+    }
+
+    fn base(&self, grant: Option<&str>) -> Result<PathBuf, DomainError> {
+        match grant {
+            Some(id) => self.grants.folder(id),
+            None => Ok(mypikpak_core::sync::lock(&self.folder).clone()),
+        }
+    }
+}
+
+struct ResetOnDrop {
+    sender: watch::Sender<Vec<PartStatus>>,
+    id: PartId,
+    active: bool,
+}
+
+impl ResetOnDrop {
+    fn done(mut self) {
+        self.active = false;
+    }
+
+    fn fail(mut self, error: DomainError) {
+        self.active = false;
+        self.sender.send_modify(|states| {
+            if let Some(s) = states.iter_mut().find(|s| s.id == self.id) {
+                s.state = PartState::Failed(error);
+            }
+        });
+    }
+}
+
+impl Drop for ResetOnDrop {
+    fn drop(&mut self) {
+        if self.active {
+            let id = self.id;
+            self.sender.send_modify(|states| {
+                if let Some(s) = states
+                    .iter_mut()
+                    .find(|s| s.id == id && matches!(s.state, PartState::Downloading(_)))
+                {
+                    s.state = PartState::Missing;
+                }
+            });
+        }
+    }
+}
+
+impl PartStore for Store {
+    fn watch(&self) -> watch::Receiver<Vec<PartStatus>> {
+        self.state.subscribe()
+    }
+    fn detect(&self) -> PinFuture<'_, Result<(), DomainError>> {
+        Box::pin(async move {
+            let Ok(_guard) = self.operation.try_lock() else {
+                return Ok(());
+            };
+            let root = self.base(None)?.join("MyPikPak-AI");
+            let cache = self.cache.clone();
+            let picked = mypikpak_core::sync::lock(&self.picked).clone();
+            let state =
+                cancellable(move |cancelled| scan(&root, &cache, &picked, cancelled)).await?;
+            self.save_place()?;
+            self.state.send_replace(state);
+            Ok(())
+        })
+    }
+    fn space<'a>(
+        &'a self,
+        folder: Option<&'a str>,
+    ) -> PinFuture<'a, Result<PartSpace, DomainError>> {
+        Box::pin(async move {
+            let root = self.base(folder)?.join("MyPikPak-AI");
+            let statuses = self.state.borrow().clone();
+            cancellable(move |_| {
+                let card = graphics::card_of(graphics::nvidia_memory());
+                let needed_bytes = PARTS
+                    .iter()
+                    .filter(|p| {
+                        p.needed_by(card)
+                            && !statuses.iter().any(|s| {
+                                s.id.same_job(p.id) && matches!(s.state, PartState::Ready(_))
+                            })
+                    })
+                    .map(|p| {
+                        if p.kind == PartKind::Engine {
+                            p.size_bytes
+                                .saturating_mul(crate::limits::SAI_ENGINE_SPACE_FACTOR)
+                        } else {
+                            p.size_bytes
+                        }
+                    })
+                    .sum();
+                Ok(PartSpace {
+                    free_bytes: fetch::free_bytes(&root).ok_or(DomainError::StorageFailed)?,
+                    needed_bytes,
+                })
+            })
+            .await
+        })
+    }
+    // reuse-ignore: Coordinates part installation; fetch transfers a single file.
+    fn download<'a>(&'a self, folder: Option<&'a str>) -> PinFuture<'a, Result<(), DomainError>> {
+        Box::pin(async move {
+            let _guard = self.operation.lock().await;
+            let base = self.base(folder)?;
+            *mypikpak_core::sync::lock(&self.folder) = base.clone();
+            self.save_place()?;
+            let root = base.join("MyPikPak-AI");
+            let scan_root = root.clone();
+            let cache = self.cache.clone();
+            let picked = mypikpak_core::sync::lock(&self.picked).clone();
+            let statuses = cancellable(move |c| scan(&scan_root, &cache, &picked, c)).await?;
+            self.save_place()?;
+            self.state.send_replace(statuses);
+            let card = cancellable(|_| Ok(graphics::card_of(graphics::nvidia_memory()))).await?;
+            for part in PARTS.iter().filter(|p| p.needed_by(card)) {
+                if self
+                    .state
+                    .borrow()
+                    .iter()
+                    .any(|s| s.id.same_job(part.id) && matches!(s.state, PartState::Ready(_)))
+                {
+                    continue;
+                }
+                let destination = root.join(part.file);
+                let prepare_root = root.clone();
+                let prepare_part = *part;
+                cancellable(move |cancelled| {
+                    install::prepare(&prepare_root, prepare_part, cancelled)
+                })
+                .await?;
+                let sender = self.state.clone();
+                let id = part.id;
+                let total = part.size_bytes;
+                let reset = ResetOnDrop {
+                    sender: self.state.clone(),
+                    id,
+                    active: true,
+                };
+                let progress = Arc::new(move |done| {
+                    sender.send_modify(|states| {
+                        if let Some(s) = states.iter_mut().find(|s| s.id == id) {
+                            s.state = PartState::Downloading(Progress { done, total });
+                        }
+                    });
+                });
+                let wanted = fetch::Wanted {
+                    addresses: part.addresses,
+                    size: part.size_bytes,
+                    sha256: part.sha256,
+                    destination: &destination,
+                };
+                if let Err(error) =
+                    fetch::fetch(&self.http, fetch::FetchRules::default(), &wanted, progress).await
+                {
+                    reset.fail(error);
+                    return Err(error);
+                }
+                let root2 = root.clone();
+                let dest = destination.clone();
+                let part = *part;
+                if let Err(error) =
+                    cancellable(move |c| install::finish(&root2, &dest, part, c)).await
+                {
+                    reset.fail(error);
+                    return Err(error);
+                }
+                self.state.send_modify(|states| {
+                    if let Some(s) = states.iter_mut().find(|s| s.id == id) {
+                        s.state = PartState::Ready(PartPlace::Own);
+                    }
+                });
+                reset.done();
+            }
+            Ok(())
+        })
+    }
+    fn use_picked<'a>(
+        &'a self,
+        part: PartId,
+        file: &'a str,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        Box::pin(async move {
+            let _guard = self
+                .operation
+                .try_lock()
+                .map_err(|_| DomainError::RequestConflict)?;
+            let path = self.grants.file(file)?;
+            if !picked_part(path.clone())
+                .await
+                .is_some_and(|id| id.same_job(part))
+            {
+                return Err(DomainError::InvalidInput);
+            }
+            {
+                let mut picked = mypikpak_core::sync::lock(&self.picked);
+                if !picked.contains(&path) {
+                    picked.push(path);
+                }
+            }
+            self.save_place()?;
+            let root = self.base(None)?.join("MyPikPak-AI");
+            let cache = self.cache.clone();
+            let picked = mypikpak_core::sync::lock(&self.picked).clone();
+            let statuses = cancellable(move |c| scan(&root, &cache, &picked, c)).await?;
+            self.save_place()?;
+            self.state.send_replace(statuses);
+            Ok(())
+        })
+    }
+    // reuse-ignore: Deletes owned subtitle parts; stage writes scraped images.
+    fn delete_downloaded(&self) -> PinFuture<'_, Result<(), DomainError>> {
+        Box::pin(async move {
+            let _guard = self
+                .operation
+                .try_lock()
+                .map_err(|_| DomainError::RequestConflict)?;
+            let root = self.base(None)?.join("MyPikPak-AI");
+            let cache = self.cache.clone();
+            let picked = mypikpak_core::sync::lock(&self.picked).clone();
+            let statuses = cancellable(move |c| {
+                let mut m = read_manifest(&root)?;
+                m.picked = picked.clone();
+                delete_owned_blocking(&root, &m)?;
+                for name in m.installing.iter().chain(&m.installed) {
+                    if !PARTS.iter().any(|part| part.file == name) {
+                        continue;
+                    }
+                    let destination = root.join(name);
+                    for path in [destination.clone(), fetch::part_path(&destination)] {
+                        if path.exists() && !picked.contains(&path) {
+                            std::fs::remove_file(path).map_err(|_| DomainError::StorageFailed)?;
+                        }
+                    }
+                    if m.installing.contains(name) {
+                        install::remove_unpacking(&root, name)?;
+                    }
+                }
+                m.written.clear();
+                m.installed.clear();
+                m.installing.clear();
+                match std::fs::remove_file(root.join("parts.json")) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(_) => return Err(DomainError::StorageFailed),
+                }
+                let _ = std::fs::remove_dir(&root);
+                scan(&root, &cache, &picked, c)
+            })
+            .await?;
+            self.save_place()?;
+            self.state.send_replace(statuses);
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

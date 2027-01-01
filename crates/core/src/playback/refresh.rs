@@ -41,7 +41,7 @@ impl PlaybackService {
         self.capability.require_enabled(STREAM_REFRESH_OPERATION)?;
         let (record, account, _) = self.command_target(key, expected_session_id)?;
         let _command = self.lock_command(&record, key, &account).await?;
-        match record.current_phase() {
+        let result = match record.current_phase() {
             PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => {
                 self.evict_entry_descriptor(&record);
                 self.reconnect_locked(&record, key).await?;
@@ -52,7 +52,13 @@ impl PlaybackService {
                 Ok(Self::snapshot(&record))
             }
             _ => Err(DomainError::InvalidInput),
+        };
+        let entry = result.as_ref().ok().map(|_| record.current_entry());
+        drop(_command);
+        if let (Ok(opened), Some(entry)) = (&result, entry) {
+            self.observer.generation_changed(&opened.key, &entry);
         }
+        result
     }
 
     /// PLN-1: manual retry from the network failure card (fresh link, current
@@ -69,7 +75,11 @@ impl PlaybackService {
             return Err(DomainError::InvalidInput);
         }
         self.reconnect_network_failed_locked(&record, key).await?;
-        Ok(Self::snapshot(&record))
+        let opened = Self::snapshot(&record);
+        let entry = record.current_entry();
+        drop(_command);
+        self.observer.generation_changed(&opened.key, &entry);
+        Ok(opened)
     }
 
     /// M8-R25/M8-R60/M8-R72 shared reconnect path; caller holds `record.command_lock`.

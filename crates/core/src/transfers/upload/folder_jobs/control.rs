@@ -33,6 +33,7 @@ impl Engine {
             if let Some(job) = self.folder_jobs.get_mut(job_id) {
                 job.record.state = UploadFolderJobState::Stopped;
                 job.record.reason = Some("storage_failed".into());
+                job.held = None;
             }
             self.park_job_tasks(job_id);
             self.invalidate_folder_runs(job_id);
@@ -87,7 +88,7 @@ impl Engine {
             let Some(job) = self.folder_jobs.get(&job_id) else {
                 continue;
             };
-            let state = job.record.state;
+            let (state, held) = (job.record.state, job.held.is_some());
             if matches!(
                 job.record.reason.as_deref(),
                 Some("target_parent_deleted" | "cancelled")
@@ -97,10 +98,13 @@ impl Engine {
             }
             match action {
                 FolderControlAction::Pause => {
-                    if !matches!(
-                        state,
-                        UploadFolderJobState::Counting | UploadFolderJobState::Running
-                    ) {
+                    // CLI-R16: a held job is paused in memory only, this pause stays.
+                    if !held
+                        && !matches!(
+                            state,
+                            UploadFolderJobState::Counting | UploadFolderJobState::Running
+                        )
+                    {
                         continue;
                     }
                     self.set_job_state(&job_id, UploadFolderJobState::Paused, None)
@@ -163,6 +167,7 @@ impl Engine {
                                 job.files_failed = 0;
                                 job.failure_streak = 0;
                                 job.walk_done = false;
+                                job.held = None;
                             }
                             if self.resume_job_tasks(&job_id).await.is_err() {
                                 self.stop_job(&job_id, "storage_failed").await;
@@ -233,6 +238,7 @@ impl Engine {
             job.record.state = state;
             job.record.reason = reason;
             job.record.completed_at = completed_at;
+            job.held = None;
         }
         if !state.feedable() {
             self.park_job_tasks(job_id);

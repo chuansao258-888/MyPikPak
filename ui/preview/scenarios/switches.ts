@@ -27,6 +27,14 @@ export interface PreviewSwitches {
   historyDeleteFailMs?: number;
   /** The first save of a setting takes this long. */
   settingsSaveDelayMs?: number;
+  /** CLI-R2 / SAI-R13 states of the settings dialog. */
+  cliPreference?: "absent";
+  saiParts?: "busy" | "none" | "absent";
+  saiDeleteDelayMs?: number;
+  saiDeleteFail?: boolean;
+  /** SAI-R12: the notice the workspace receives after sign-in. */
+  saiNotice?: "continues" | "done" | "failed";
+  saiStopFail?: boolean;
   /** The membership lookups of the first import page fail after this time. */
   libraryMembersFailMs?: number;
   /** The first removal of a cloud task takes this long. */
@@ -118,6 +126,15 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   if (organizeStepDelayMs !== undefined) switches.organizeStepDelayMs = organizeStepDelayMs;
   if (organizeGroups > 0) switches.organizeGroups = organizeGroups;
   if (organizeMode !== undefined) switches.organizeMode = organizeMode;
+  if (params.get("cliPreference") === "absent") switches.cliPreference = "absent";
+  const saiParts = params.get("saiParts");
+  if (saiParts === "busy" || saiParts === "none" || saiParts === "absent") switches.saiParts = saiParts;
+  const saiDeleteDelayMs = positiveMs(params, "saiDeleteDelayMs");
+  if (saiDeleteDelayMs !== undefined) switches.saiDeleteDelayMs = saiDeleteDelayMs;
+  if (params.get("saiDeleteFail") === "1") switches.saiDeleteFail = true;
+  const saiNotice = params.get("saiNotice");
+  if (saiNotice === "continues" || saiNotice === "done" || saiNotice === "failed") switches.saiNotice = saiNotice;
+  if (params.get("saiStopFail") === "1") switches.saiStopFail = true;
   return switches;
 }
 

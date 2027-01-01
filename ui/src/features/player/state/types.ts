@@ -1,4 +1,5 @@
 import type { OpenedPlayback, PlaybackSessionKey } from "../../viewer";
+import type { SubtitleAiPort } from "../subtitleAi/types";
 
 export type PlaybackRate = "R0_5" | "R1_0" | "R1_25" | "R1_5" | "R2_0" | "R3_0";
 
@@ -158,6 +159,8 @@ export interface PlayerPort {
   }): Promise<{ grantId: string; fileName: string; trackId: string } | null>;
   subtitleCandidates?(input: SubtitleSessionInput): Promise<SubtitleCandidates>;
   selectSubtitleCandidate?(input: SubtitleSessionInput & { candidateId: string | null }): Promise<void>;
+  /** SAI: absent while the backend does not offer it; 「AI 翻译」 stays hidden then. */
+  subtitleAi?: SubtitleAiPort;
   /** Absent on ports without server subtitle matching; the section stays hidden. */
   listServerSubtitles?(input: {
     key: PlaybackSessionKey;
@@ -211,7 +214,7 @@ export interface SubtitleSessionInput {
 export type SubtitleCandidates = {
   origin: "auto" | "user" | "remembered";
   groups: {
-    source: "embedded" | "cloud" | "server" | "local";
+    source: "embedded" | "cloud" | "server" | "local" | "ai";
     items: {
       candidateId: string;
       label: string;

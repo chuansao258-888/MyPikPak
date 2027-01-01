@@ -50,6 +50,7 @@ const GOLDEN_CHECKSUMS: &[(&str, &str)] = &[
     ("0036_library_actor_photos_again.sql", "b2dbb22958243c0c"),
     ("0037_local_pin_defaults.sql", "10a764a081856b12"),
     ("0038_duplicate_keep_rules.sql", "e33a2d5964d0fccd"),
+    ("0039_subtitle_ai_runs.sql", "e686ff7a1afeecb5"),
 ];
 
 fn migrations_dir() -> PathBuf {
