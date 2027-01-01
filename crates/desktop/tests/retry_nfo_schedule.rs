@@ -8,6 +8,16 @@ fn named(expr: &Expr, name: &str) -> bool {
     matches!(expr, Expr::Path(p) if p.path.is_ident(name))
 }
 
+/// `let <name> = <init>;`
+fn bound<'a>(stmt: &'a Stmt, name: &str) -> Option<&'a Expr> {
+    let Stmt::Local(local) = stmt else {
+        return None;
+    };
+    matches!(&local.pat, Pat::Ident(id) if id.ident == name)
+        .then(|| local.init.as_ref().map(|init| init.expr.as_ref()))
+        .flatten()
+}
+
 fn nfo_schedule_is_bounded(source: &str) -> bool {
     let Ok(file) = syn::parse_file(source) else {
         return false;
@@ -21,6 +31,7 @@ fn nfo_schedule_is_bounded(source: &str) -> bool {
     };
     let [
         Stmt::Expr(Expr::If(empty), _),
+        taken,
         Stmt::Expr(Expr::MethodCall(spawn), _),
     ] = schedule.block.stmts.as_slice()
     else {
@@ -41,12 +52,19 @@ fn nfo_schedule_is_bounded(source: &str) -> bool {
         return false;
     };
     let [
+        held,
         Stmt::Expr(Expr::Await(delay), _),
         Stmt::Expr(Expr::ForLoop(batch), _),
     ] = task.block.stmts.as_slice()
     else {
         return false;
     };
+    // CLI-R5: the app stays open until the last file is written.
+    if !matches!(bound(taken, "work"), Some(Expr::MethodCall(c)) if c.method == "enter_request")
+        || !bound(held, "_work").is_some_and(|kept| named(kept, "work"))
+    {
+        return false;
+    }
     let Expr::Call(sleep) = delay.base.as_ref() else {
         return false;
     };
@@ -89,6 +107,8 @@ fn nfo_schedule_is_bounded(source: &str) -> bool {
 fn nfo_writes_delay_once_and_retry_each_operation_once() {
     assert!(nfo_schedule_is_bounded(ENTITIES));
     for mutation in [
+        ENTITIES.replace("let _work = work;", ""),
+        ENTITIES.replace("let _work = work;", "let _ = work;"),
         ENTITIES.replace(
             "sleep_for(NFO_REWRITE_DELAY).await;",
             "sleep_for(NFO_REWRITE_DELAY);",

@@ -12417,6 +12417,14 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "parts_are_ready",
+      "path": "crates/core/src/playback/subtitle_ai/parts.rs",
+      "line": 187,
+      "signature": "pub fn parts_are_ready(parts: &[PartStatus]) -> bool",
+      "doc": "Whether a subtitle can start. The list names both listening models, and one"
+    },
+    {
       "kind": "rust-struct",
       "name": "SoundFile",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
@@ -13532,7 +13540,7 @@
       "kind": "rust-struct",
       "name": "StartRequest",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 18,
+      "line": 20,
       "signature": "pub struct StartRequest",
       "doc": ""
     },
@@ -13540,7 +13548,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 39,
+      "line": 41,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -13548,7 +13556,7 @@
       "kind": "rust-enum",
       "name": "StartOutcome",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 52,
+      "line": 54,
       "signature": "pub enum StartOutcome",
       "doc": ""
     },
@@ -13556,7 +13564,7 @@
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 61,
+      "line": 63,
       "signature": "pub async fn start( self: &Arc<Self>, expected_session_id: &str, request: StartRequest, ) -> Result<StartOutcome, DomainError>",
       "doc": ""
     },
@@ -13564,7 +13572,7 @@
       "kind": "rust-fn",
       "name": "stop",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 106,
+      "line": 108,
       "signature": "pub fn stop(&self, run_id: &str)",
       "doc": "「停止」. The lines stay, a later start goes on from them. A finished film"
     },
@@ -13572,7 +13580,7 @@
       "kind": "rust-fn",
       "name": "refusal",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 118,
+      "line": 120,
       "signature": "fn refusal(&self, request: &StartRequest) -> Option<StartOutcome>",
       "doc": ""
     },
@@ -13580,7 +13588,7 @@
       "kind": "rust-fn",
       "name": "join_active",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 136,
+      "line": 133,
       "signature": "fn join_active(&self, key: &RunKey, request: &StartRequest) -> Option<RunSnapshot>",
       "doc": "A second start of a run that is there already only changes its place."
     },
@@ -13588,7 +13596,7 @@
       "kind": "rust-fn",
       "name": "admit",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 149,
+      "line": 146,
       "signature": "async fn admit( self: &Arc<Self>, run: Arc<ActiveRun>, first: bool, ) -> Result<RunSnapshot, DomainError>",
       "doc": ""
     },
@@ -13596,7 +13604,7 @@
       "kind": "rust-fn",
       "name": "ensure_worker",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 177,
+      "line": 174,
       "signature": "fn ensure_worker( self: &Arc<Self>, state: &mut State, account: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },

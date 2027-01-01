@@ -182,10 +182,44 @@ pub struct PartStatus {
     pub state: PartState,
 }
 
+/// Whether a subtitle can start. The list names both listening models, and one
+/// of them is enough (SAI-R3): each job needs one part that is ready.
+pub fn parts_are_ready(parts: &[PartStatus]) -> bool {
+    let is_ready = |part: &PartStatus| matches!(part.state, PartState::Ready(_));
+    parts
+        .iter()
+        .all(|part| is_ready(part) || parts.iter().any(|o| o.id.same_job(part.id) && is_ready(o)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn sai_r3_one_listening_model_is_enough_to_start() {
+        let all = |missing: &[PartId]| -> Vec<PartStatus> {
+            PARTS
+                .iter()
+                .map(|part| PartStatus {
+                    id: part.id,
+                    state: if missing.contains(&part.id) {
+                        PartState::Missing
+                    } else {
+                        PartState::Ready(PartPlace::Own)
+                    },
+                })
+                .collect()
+        };
+        assert!(parts_are_ready(&all(&[PartId::WhisperLargeV3Turbo])));
+        assert!(parts_are_ready(&all(&[PartId::WhisperLargeV3])));
+        assert!(!parts_are_ready(&all(&[
+            PartId::WhisperLargeV3,
+            PartId::WhisperLargeV3Turbo
+        ])));
+        assert!(!parts_are_ready(&all(&[PartId::HyMt3])));
+        assert!(!parts_are_ready(&all(&[PartId::SileroVad])));
+    }
 
     /// Its address has no fixed revision, the SHA-256 is the pin.
     const WITHOUT_REVISION: &str = "modelscope.cn";

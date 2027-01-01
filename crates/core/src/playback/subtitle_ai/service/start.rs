@@ -1,7 +1,9 @@
 //! Start and stop. SAI-R6: a run goes on from its stored lines; SAI-R5: another
 //! source language or sound track starts it anew.
 
-use super::super::{LanguageCode, PartState, RunKey, RunSnapshot, RunState, StoredRun, translate};
+use super::super::{
+    LanguageCode, RunKey, RunSnapshot, RunState, StoredRun, parts_are_ready, translate,
+};
 use super::{
     SubtitleAiService,
     active::ActiveRun,
@@ -116,12 +118,7 @@ impl SubtitleAiService {
     }
 
     fn refusal(&self, request: &StartRequest) -> Option<StartOutcome> {
-        let parts = self.deps.parts.watch();
-        if parts
-            .borrow()
-            .iter()
-            .any(|part| !matches!(part.state, PartState::Ready(_)))
-        {
+        if !parts_are_ready(&self.deps.parts.watch().borrow()) {
             return Some(StartOutcome::PartsMissing);
         }
         let is_low = self
