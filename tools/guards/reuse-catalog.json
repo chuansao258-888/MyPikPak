@@ -33284,9 +33284,41 @@
       "kind": "rust-const",
       "name": "PROTOCOL_VERSION",
       "path": "crates/domain/src/control/mod.rs",
-      "line": 26,
+      "line": 30,
       "signature": "pub const PROTOCOL_VERSION: u32 = 1",
       "doc": "Both sides must have the same number, else `version_mismatch`. It changes"
+    },
+    {
+      "kind": "rust-const",
+      "name": "CONTROL_APP_IDENTIFIER",
+      "path": "crates/domain/src/control/place.rs",
+      "line": 6,
+      "signature": "pub const CONTROL_APP_IDENTIFIER: &str = if cfg!(debug_assertions)",
+      "doc": "The identifier of the app; the same as in `tauri.conf.json` (debug) and"
+    },
+    {
+      "kind": "rust-const",
+      "name": "CONTROL_SWITCH_VALUE",
+      "path": "crates/domain/src/control/place.rs",
+      "line": 14,
+      "signature": "pub const CONTROL_SWITCH_VALUE: &str = \"CliEnabled\"",
+      "doc": "CLI-R2: the value in [`control_switch_key`], a `REG_DWORD`; 1 is on,"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "control_switch_key",
+      "path": "crates/domain/src/control/place.rs",
+      "line": 17,
+      "signature": "pub fn control_switch_key() -> String",
+      "doc": "The key under `HKEY_CURRENT_USER` that mirrors the switch."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "control_pipe_name",
+      "path": "crates/domain/src/control/place.rs",
+      "line": 22,
+      "signature": "pub fn control_pipe_name(user_sid: &str) -> String",
+      "doc": "CLI-R3: the pipe of one user."
     },
     {
       "kind": "rust-struct",
