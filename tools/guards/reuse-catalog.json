@@ -36356,15 +36356,15 @@
       "kind": "rust-fn",
       "name": "exit_code",
       "path": "crates/domain/src/control/error.rs",
-      "line": 38,
+      "line": 39,
       "signature": "pub const fn exit_code(self) -> u8",
-      "doc": "The exit code of the client (CLI-R11); 0 is success."
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "retryable",
       "path": "crates/domain/src/control/error.rs",
-      "line": 54,
+      "line": 55,
       "signature": "const fn retryable(self) -> bool",
       "doc": "The same command can work a moment later without any change."
     },
@@ -36372,7 +36372,7 @@
       "kind": "rust-struct",
       "name": "ControlError",
       "path": "crates/domain/src/control/error.rs",
-      "line": 61,
+      "line": 62,
       "signature": "pub struct ControlError",
       "doc": ""
     },
@@ -36380,7 +36380,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/domain/src/control/error.rs",
-      "line": 74,
+      "line": 75,
       "signature": "pub fn new( code: ControlErrorCode, message: impl Into<String>, hint: impl Into<String>, ) -> Self",
       "doc": ""
     },

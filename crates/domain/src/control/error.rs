@@ -35,6 +35,7 @@ pub enum ControlErrorCode {
 
 impl ControlErrorCode {
     /// The exit code of the client (CLI-R11); 0 is success.
+    // reuse-ignore: process exit code of a ControlErrorCode; control_error_code_label is the log word of the same code
     pub const fn exit_code(self) -> u8 {
         match self {
             Self::Failed | Self::OutcomeUnknown | Self::NameConflict => 1,

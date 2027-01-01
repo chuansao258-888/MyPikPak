@@ -442,10 +442,9 @@ pub fn on_second_instance<R: tauri::Runtime>(
         "setup.second_instance",
         wiring::TaskScope::Global,
         async move {
-            if handle.try_state::<wiring::headless::WindowGate>().is_none() {
-                return;
-            }
-            if wiring::headless::wait_for_windows(&handle).await.is_err() {
+            if handle.try_state::<wiring::headless::WindowGate>().is_some()
+                && wiring::headless::wait_for_windows(&handle).await.is_err()
+            {
                 return;
             }
             let Some(state) = handle.try_state::<wiring::AppState>() else {

@@ -133,6 +133,7 @@ mod tests {
         session::AccountScope,
         transfers::SourceGrantId,
     };
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
     use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
     use std::sync::{
         Mutex,

@@ -1111,20 +1111,17 @@ fn classify_stream_status(status: u16) -> UpstreamFailureClass {
 }
 
 #[cfg(test)]
+#[path = "stream_proxy_standin_tests.rs"]
+pub(crate) mod standins;
+
+#[cfg(test)]
 #[path = "stream_proxy_tests.rs"]
 mod tests;
 
 #[cfg(test)]
 mod background_tests {
+    use super::standins::{NoContent, ProbeContent};
     use super::*;
-    use mypikpak_provider_pikpak::ContentFuture;
-
-    struct NoContent;
-    impl ContentTransport for NoContent {
-        fn get_range<'a>(&'a self, _: &'a SecretText, _: u64, _: u64) -> ContentFuture<'a> {
-            Box::pin(std::future::pending())
-        }
-    }
 
     fn proxy() -> StreamProxy {
         StreamProxy {
@@ -1190,30 +1187,6 @@ mod background_tests {
                 .register_background(SecretText::new("second"))
                 .is_some()
         );
-    }
-
-    struct EmptyBody;
-    impl ContentBody for EmptyBody {
-        fn next<'a>(
-            &'a mut self,
-            _max_len: usize,
-        ) -> mypikpak_provider_pikpak::ContentBodyFuture<'a> {
-            Box::pin(async { Ok(None) })
-        }
-    }
-
-    struct ProbeContent;
-    impl ContentTransport for ProbeContent {
-        fn get_range<'a>(&'a self, _: &'a SecretText, _: u64, _: u64) -> ContentFuture<'a> {
-            Box::pin(async {
-                Ok(mypikpak_provider_pikpak::ContentResponse {
-                    status: 206,
-                    content_range: Some("bytes 0-0/100".into()),
-                    content_length: Some(1),
-                    body: Box::new(EmptyBody),
-                })
-            })
-        }
     }
 
     #[tokio::test]
