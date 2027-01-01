@@ -20,6 +20,8 @@ pub trait PlaybackDiag: Send + Sync {
     fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {}
     /// Stable outcome code from the controller adapter, without error details.
     fn controller_release_outcome(&self, _outcome: &'static str) {}
+    /// The subtitle-choice store refused a write. `kind` is the choice kind only.
+    fn subtitle_choice_refused(&self, _kind: &str) {}
 }
 
 /// Default port: prints nothing in every build profile.

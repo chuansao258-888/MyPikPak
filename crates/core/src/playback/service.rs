@@ -245,8 +245,18 @@ impl PlaybackService {
             let store = Arc::clone(store);
             let account = account.to_owned();
             let entry_id = entry_id.clone();
-            let _ =
-                crate::tasks::spawn_blocking(move || store.set(&account, &entry_id, &choice)).await;
+            let kind = choice.kind.clone();
+            let refused =
+                match crate::tasks::spawn_blocking(move || store.set(&account, &entry_id, &choice))
+                    .await
+                {
+                    Ok(Ok(())) => false,
+                    Ok(Err(_)) | Err(_) => true,
+                };
+            if refused {
+                // Fixed text with the kind only: never a name or an id.
+                self.diag.subtitle_choice_refused(&kind);
+            }
         }
     }
 

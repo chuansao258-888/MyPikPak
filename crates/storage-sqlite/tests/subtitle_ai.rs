@@ -9,11 +9,14 @@
 mod budget_support;
 
 use budget_support::budget;
-use mypikpak_core::playback::subtitle_ai::{
-    LanguageCode, Piece, RunKey, RunState, StoredRun, TranslatedLine, ports::RunStore,
+use mypikpak_core::playback::{
+    ports::{RememberedSubtitleChoice, SubtitleChoiceStore},
+    subtitle_ai::{
+        LanguageCode, Piece, RunKey, RunState, StoredRun, TranslatedLine, ports::RunStore,
+    },
 };
 use mypikpak_domain::{error::DomainError, playback::EntryId};
-use mypikpak_storage_sqlite::SqliteTransferStore;
+use mypikpak_storage_sqlite::{SqliteTransferStore, migrations};
 use std::time::{Duration, Instant};
 
 fn run(account: &str, entry: &str, state: RunState, time: i64) -> StoredRun {
@@ -135,4 +138,118 @@ fn sai_perf_store_round() {
         .unwrap();
     println!("sai_perf_store_round best={best:?}");
     assert!(best <= budget(Duration::from_millis(50)), "{best:?}");
+}
+
+fn choice(kind: &str, key: &str) -> RememberedSubtitleChoice {
+    RememberedSubtitleChoice {
+        kind: kind.into(),
+        key: key.into(),
+    }
+}
+
+#[test]
+fn sai_r6_the_database_keeps_an_ai_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("choice.db");
+    let entry = EntryId("video-ai".into());
+    let ai = choice("ai", "");
+    {
+        let store = SqliteTransferStore::open(&path).unwrap();
+        store.set("acct", &entry, &ai).unwrap();
+    }
+    let store = SqliteTransferStore::open(&path).unwrap();
+    assert_eq!(store.get("acct", &entry).unwrap(), Some(ai));
+    let cloud = choice("cloud", "file-1");
+    store.set("acct", &entry, &cloud).unwrap();
+    assert_eq!(store.get("acct", &entry).unwrap(), Some(cloud));
+    let off = choice("off", "");
+    store.set("acct", &entry, &off).unwrap();
+    assert_eq!(store.get("acct", &entry).unwrap(), Some(off));
+}
+
+#[test]
+fn sai_r6_the_upgrade_keeps_older_choices() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("upgrade.db");
+    let rows = [
+        ("acct-a", "e-embedded", "embedded", "track-1", 11_i64),
+        ("acct-a", "e-cloud", "cloud", "sub-1", 12),
+        ("acct-a", "e-server", "server", "srv-1", 13),
+        ("acct-a", "e-off", "off", "", 14),
+        ("acct-b", "e-embedded", "embedded", "track-2", 21),
+        ("acct-b", "e-cloud", "cloud", "sub-2", 22),
+        ("acct-b", "e-server", "server", "srv-2", 23),
+        ("acct-b", "e-off", "off", "", 24),
+    ];
+    {
+        let mut conn = rusqlite::Connection::open(&path).unwrap();
+        migrations::apply(&mut conn, &migrations::MIGRATIONS[..39]).unwrap();
+        for (account, entry, kind, key, updated_at) in rows {
+            conn.execute(
+                "INSERT INTO playback_subtitle_choice(account_scope, entry_id, kind, choice_key, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![account, entry, kind, key, updated_at],
+            )
+            .unwrap();
+        }
+    }
+    drop(SqliteTransferStore::open(&path).unwrap());
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let version: i64 = conn
+        .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(version, 40);
+    let kept: Vec<(String, String, String, String, i64)> = conn
+        .prepare(
+            "SELECT account_scope, entry_id, kind, choice_key, updated_at FROM playback_subtitle_choice ORDER BY account_scope, entry_id",
+        )
+        .unwrap()
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let mut expected: Vec<(String, String, String, String, i64)> = rows
+        .into_iter()
+        .map(|(account, entry, kind, key, updated_at)| {
+            (
+                account.into(),
+                entry.into(),
+                kind.into(),
+                key.into(),
+                updated_at,
+            )
+        })
+        .collect();
+    expected.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
+    assert_eq!(kept, expected);
+}
+
+#[test]
+fn sai_r6_an_unknown_kind_is_still_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("unknown.db");
+    let store = SqliteTransferStore::open(&path).unwrap();
+    let entry = EntryId("video-unknown".into());
+    assert_eq!(
+        store
+            .set("acct", &entry, &choice("other", "x"))
+            .unwrap_err(),
+        DomainError::InvalidInput
+    );
+    drop(store);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let refused = conn.execute(
+        "INSERT INTO playback_subtitle_choice(account_scope, entry_id, kind, choice_key, updated_at) VALUES ('acct', 'video-unknown', 'other', 'x', 1)",
+        [],
+    );
+    assert!(refused.is_err());
 }

@@ -9476,7 +9476,7 @@
       "kind": "rust-struct",
       "name": "NoopPlaybackDiag",
       "path": "crates/core/src/playback/diag_port.rs",
-      "line": 26,
+      "line": 28,
       "signature": "pub struct NoopPlaybackDiag",
       "doc": "Default port: prints nothing in every build profile."
     },
@@ -9484,7 +9484,7 @@
       "kind": "rust-fn",
       "name": "switch_resolve_done",
       "path": "crates/core/src/playback/diag_port.rs",
-      "line": 29,
+      "line": 31,
       "signature": "fn switch_resolve_done(&self, _window: &str, _source: &'static str) {} fn switch_started(&self, _window: &str) {} fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} }",
       "doc": ""
     },
@@ -9492,7 +9492,7 @@
       "kind": "rust-fn",
       "name": "switch_started",
       "path": "crates/core/src/playback/diag_port.rs",
-      "line": 30,
+      "line": 32,
       "signature": "fn switch_started(&self, _window: &str) {} fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} }",
       "doc": ""
     },
@@ -9500,7 +9500,7 @@
       "kind": "rust-fn",
       "name": "switch_committed",
       "path": "crates/core/src/playback/diag_port.rs",
-      "line": 31,
+      "line": 33,
       "signature": "fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} }",
       "doc": ""
     },
@@ -9508,7 +9508,7 @@
       "kind": "rust-fn",
       "name": "switch_old_released",
       "path": "crates/core/src/playback/diag_port.rs",
-      "line": 32,
+      "line": 34,
       "signature": "fn switch_old_released(&self, _window: &str) {} }",
       "doc": ""
     },
@@ -11284,7 +11284,7 @@
       "kind": "rust-fn",
       "name": "with_external_launcher",
       "path": "crates/core/src/playback/service.rs",
-      "line": 253,
+      "line": 263,
       "signature": "pub fn with_external_launcher(mut self, external_launcher: Arc<dyn ExternalLauncher>) -> Self",
       "doc": ""
     },
@@ -11292,7 +11292,7 @@
       "kind": "rust-fn",
       "name": "with_display_store",
       "path": "crates/core/src/playback/service.rs",
-      "line": 258,
+      "line": 268,
       "signature": "pub fn with_display_store( mut self, display_store: Arc<dyn crate::drive::FolderDisplayStore>, ) -> Self",
       "doc": ""
     },
@@ -11300,7 +11300,7 @@
       "kind": "rust-fn",
       "name": "with_local_film_source",
       "path": "crates/core/src/playback/service.rs",
-      "line": 266,
+      "line": 276,
       "signature": "pub fn with_local_film_source( mut self, local_film_source: Arc<dyn super::ports::LocalFilmSource>, ) -> Self",
       "doc": ""
     },
@@ -11308,7 +11308,7 @@
       "kind": "rust-fn",
       "name": "with_image_cache_limits",
       "path": "crates/core/src/playback/service.rs",
-      "line": 274,
+      "line": 284,
       "signature": "pub fn with_image_cache_limits(mut self, max_entries: usize, max_bytes: usize) -> Self",
       "doc": ""
     },
@@ -11316,7 +11316,7 @@
       "kind": "rust-fn",
       "name": "start_controller",
       "path": "crates/core/src/playback/service.rs",
-      "line": 282,
+      "line": 292,
       "signature": "pub(super) async fn start_controller( &self, category: MediaCategory, key: &SessionKey, start: Option<MediaStart>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -11324,7 +11324,7 @@
       "kind": "rust-fn",
       "name": "release_if_used",
       "path": "crates/core/src/playback/service.rs",
-      "line": 296,
+      "line": 306,
       "signature": "pub(super) async fn release_if_used(&self, category: MediaCategory, key: &SessionKey)",
       "doc": ""
     },
@@ -11332,7 +11332,7 @@
       "kind": "rust-fn",
       "name": "fence",
       "path": "crates/core/src/playback/service.rs",
-      "line": 303,
+      "line": 313,
       "signature": "pub(super) fn fence(&self, expected_session_id: &str) -> Result<(String, u64), DomainError>",
       "doc": "Committed account of the login session; empty ids are rejected at ingress."
     },
@@ -11340,7 +11340,7 @@
       "kind": "rust-fn",
       "name": "command_target",
       "path": "crates/core/src/playback/service.rs",
-      "line": 308,
+      "line": 318,
       "signature": "pub(super) fn command_target( &self, key: &SessionKey, expected_session_id: &str, ) -> Result<(Arc<SessionRecord>, String, u64), DomainError>",
       "doc": "Resolves the live record, committed account and epoch for a media command."
     },
@@ -11348,7 +11348,7 @@
       "kind": "rust-fn",
       "name": "authorize_media_command",
       "path": "crates/core/src/playback/service.rs",
-      "line": 322,
+      "line": 332,
       "signature": "pub(super) fn authorize_media_command( &self, record: &SessionRecord, key: &SessionKey, account: &str, ) -> Result<MediaEntryRef, DomainError>",
       "doc": "Verifies ownership triple, account match, and that the session holds a"
     },
@@ -11356,7 +11356,7 @@
       "kind": "rust-fn",
       "name": "require_owner",
       "path": "crates/core/src/playback/service.rs",
-      "line": 338,
+      "line": 348,
       "signature": "pub(super) fn require_owner( &self, record: &SessionRecord, key: &SessionKey, account: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -11364,7 +11364,7 @@
       "kind": "rust-fn",
       "name": "authorize_owned_command",
       "path": "crates/core/src/playback/service.rs",
-      "line": 350,
+      "line": 360,
       "signature": "pub(super) fn authorize_owned_command( &self, record: &SessionRecord, key: &SessionKey, account: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -11372,7 +11372,7 @@
       "kind": "rust-fn",
       "name": "lock_command",
       "path": "crates/core/src/playback/service.rs",
-      "line": 362,
+      "line": 372,
       "signature": "pub(super) async fn lock_command<'a>( &self, record: &'a SessionRecord, key: &SessionKey, account: &str, ) -> Result<tokio::sync::MutexGuard<'a, ()>, DomainError>",
       "doc": ""
     },
@@ -11380,7 +11380,7 @@
       "kind": "rust-fn",
       "name": "lock_entry_command",
       "path": "crates/core/src/playback/service.rs",
-      "line": 373,
+      "line": 383,
       "signature": "pub(super) async fn lock_entry_command<'a>( &self, record: &'a SessionRecord, key: &SessionKey, account: &str, ) -> Result<(tokio::sync::MutexGuard<'a, ()>, MediaEntryRef), DomainError>",
       "doc": ""
     },
@@ -11388,7 +11388,7 @@
       "kind": "rust-fn",
       "name": "lock_owned_command",
       "path": "crates/core/src/playback/service.rs",
-      "line": 384,
+      "line": 394,
       "signature": "pub(super) async fn lock_owned_command<'a>( &self, record: &'a SessionRecord, key: &SessionKey, account: &str, ) -> Result<tokio::sync::MutexGuard<'a, ()>, DomainError>",
       "doc": ""
     },
@@ -11396,7 +11396,7 @@
       "kind": "rust-fn",
       "name": "lock_owner_command",
       "path": "crates/core/src/playback/service.rs",
-      "line": 395,
+      "line": 405,
       "signature": "pub(super) async fn lock_owner_command<'a>( &self, record: &'a SessionRecord, key: &SessionKey, account: &str, ) -> Result<tokio::sync::MutexGuard<'a, ()>, DomainError>",
       "doc": ""
     },
@@ -11404,7 +11404,7 @@
       "kind": "rust-fn",
       "name": "flush_progress",
       "path": "crates/core/src/playback/service.rs",
-      "line": 406,
+      "line": 416,
       "signature": "pub(super) fn flush_progress( &self, record: &SessionRecord, key: &SessionKey, reason: ProgressReason, )",
       "doc": ""
     },
@@ -11412,7 +11412,7 @@
       "kind": "rust-fn",
       "name": "flush_progress_now",
       "path": "crates/core/src/playback/service.rs",
-      "line": 435,
+      "line": 445,
       "signature": "pub(super) async fn flush_progress_now( &self, record: &SessionRecord, key: &SessionKey, reason: ProgressReason, )",
       "doc": ""
     },
@@ -11420,7 +11420,7 @@
       "kind": "rust-fn",
       "name": "subtitle_grant_count",
       "path": "crates/core/src/playback/service.rs",
-      "line": 450,
+      "line": 460,
       "signature": "pub fn subtitle_grant_count(&self, window: &str) -> usize",
       "doc": ""
     },
@@ -11428,7 +11428,7 @@
       "kind": "rust-fn",
       "name": "snapshot",
       "path": "crates/core/src/playback/service.rs",
-      "line": 455,
+      "line": 465,
       "signature": "pub(super) fn snapshot(record: &SessionRecord) -> OpenedPlayback",
       "doc": ""
     },
@@ -25109,7 +25109,7 @@
       "name": "switch_resolve_done",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
       "line": 475,
-      "signature": "fn switch_resolve_done(&self, _window: &str, _source: &'static str) {} fn switch_started(&self, _window: &str) {} fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} } #[cfg(not(de…",
+      "signature": "fn switch_resolve_done(&self, _window: &str, _source: &'static str) {} fn switch_started(&self, _window: &str) {} fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} // reuse-ignor…",
       "doc": ""
     },
     {
@@ -25117,7 +25117,7 @@
       "name": "switch_started",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
       "line": 476,
-      "signature": "fn switch_started(&self, _window: &str) {} fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} } #[cfg(not(debug_assertions))] pub fn playback_switch_start(_window: &str) -> u64",
+      "signature": "fn switch_started(&self, _window: &str) {} fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} // reuse-ignore: release twin of PlaybackSwitchDiag; the debug impl lives in timeline…",
       "doc": ""
     },
     {
@@ -25125,7 +25125,7 @@
       "name": "switch_committed",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
       "line": 477,
-      "signature": "fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} } #[cfg(not(debug_assertions))] pub fn playback_switch_start(_window: &str) -> u64",
+      "signature": "fn switch_committed(&self, _window: &str) {} fn switch_old_released(&self, _window: &str) {} fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} // reuse-ignore: release twin of PlaybackSwitchDiag; the debug impl lives in timeline/switch.rs fn subtitle_choice_refused(&self…",
       "doc": ""
     },
     {
@@ -25133,7 +25133,7 @@
       "name": "switch_old_released",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
       "line": 478,
-      "signature": "fn switch_old_released(&self, _window: &str) {} fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} } #[cfg(not(debug_assertions))] pub fn playback_switch_start(_window: &str) -> u64",
+      "signature": "fn switch_old_released(&self, _window: &str) {} fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} // reuse-ignore: release twin of PlaybackSwitchDiag; the debug impl lives in timeline/switch.rs fn subtitle_choice_refused(&self, kind: &str)",
       "doc": ""
     },
     {
@@ -25141,14 +25141,22 @@
       "name": "subtitle_auto_done",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
       "line": 479,
-      "signature": "fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} } #[cfg(not(debug_assertions))] pub fn playback_switch_start(_window: &str) -> u64",
+      "signature": "fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {} // reuse-ignore: release twin of PlaybackSwitchDiag; the debug impl lives in timeline/switch.rs fn subtitle_choice_refused(&self, kind: &str)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "subtitle_choice_refused",
+      "path": "crates/desktop/src/platform/diag/timeline.rs",
+      "line": 481,
+      "signature": "fn subtitle_choice_refused(&self, kind: &str)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "playback_switch_start",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
-      "line": 483,
+      "line": 488,
       "signature": "pub fn playback_switch_start(_window: &str) -> u64",
       "doc": ""
     },
@@ -25156,7 +25164,7 @@
       "kind": "rust-fn",
       "name": "playback_switch_return",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
-      "line": 488,
+      "line": 493,
       "signature": "pub fn playback_switch_return(_window: &str, _request: u64) {} #[cfg(not(debug_assertions))] pub fn playback_switch_bind(_window: &str, _instance: u64) {} #[cfg(not(debug_assertions))] pub fn playback_switch_native_mark(_instance: u64, _mark: &str) {} #[cfg(not(debug_assertions))] pub fn playback_s…",
       "doc": ""
     },
@@ -25164,7 +25172,7 @@
       "kind": "rust-fn",
       "name": "playback_switch_bind",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
-      "line": 491,
+      "line": 496,
       "signature": "pub fn playback_switch_bind(_window: &str, _instance: u64) {} #[cfg(not(debug_assertions))] pub fn playback_switch_native_mark(_instance: u64, _mark: &str) {} #[cfg(not(debug_assertions))] pub fn playback_switch_instance_id() -> u64",
       "doc": ""
     },
@@ -25172,7 +25180,7 @@
       "kind": "rust-fn",
       "name": "playback_switch_native_mark",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
-      "line": 494,
+      "line": 499,
       "signature": "pub fn playback_switch_native_mark(_instance: u64, _mark: &str) {} #[cfg(not(debug_assertions))] pub fn playback_switch_instance_id() -> u64",
       "doc": ""
     },
@@ -25180,7 +25188,7 @@
       "kind": "rust-fn",
       "name": "playback_switch_instance_id",
       "path": "crates/desktop/src/platform/diag/timeline.rs",
-      "line": 497,
+      "line": 502,
       "signature": "pub fn playback_switch_instance_id() -> u64",
       "doc": ""
     },
@@ -25302,6 +25310,14 @@
       "path": "crates/desktop/src/platform/diag/timeline/switch.rs",
       "line": 217,
       "signature": "fn controller_release_outcome(&self, outcome: &'static str)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "subtitle_choice_refused",
+      "path": "crates/desktop/src/platform/diag/timeline/switch.rs",
+      "line": 223,
+      "signature": "fn subtitle_choice_refused(&self, kind: &str)",
       "doc": ""
     },
     {
