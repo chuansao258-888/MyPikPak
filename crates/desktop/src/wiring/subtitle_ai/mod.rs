@@ -2,3 +2,4 @@
 //! over the library.
 
 pub mod sound;
+pub mod upload;

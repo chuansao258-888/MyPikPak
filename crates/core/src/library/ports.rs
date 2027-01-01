@@ -757,7 +757,7 @@ pub trait CloudWritePort: Send + Sync {
     fn enqueue<'a>(
         &'a self,
         session: &'a str,
-        folder: &'a str,
+        folder: Option<&'a str>,
         request: &'a str,
         grant: SourceGrantId,
     ) -> LibraryFuture<'a, ()>;
@@ -767,6 +767,15 @@ pub trait CloudWritePort: Send + Sync {
         account: &'a str,
         request: &'a str,
     ) -> LibraryFuture<'a, UploadOutcome>;
+    /// SAI-R6: `None` when the queue has no task with this request id;
+    /// `Some(UploadOutcome::Pending)` while it is still under way.
+    fn find_upload<'a>(
+        &'a self,
+        _account: &'a str,
+        _request: &'a str,
+    ) -> LibraryFuture<'a, Option<UploadOutcome>> {
+        Box::pin(async { Ok(None) })
+    }
     fn trash<'a>(&'a self, session: &'a str, entry: &'a str) -> LibraryFuture<'a, ()>;
     fn rename<'a>(
         &'a self,

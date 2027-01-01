@@ -143,6 +143,7 @@ impl Pipe {
     }
 
     /// Runs one read or write to its end and gives the number of bytes.
+    // reuse-ignore: runs an overlapped named-pipe read/write until deadline; Job::holding creates a kill-on-close job object
     fn transfer(
         &self,
         deadline: &Deadline,

@@ -156,6 +156,8 @@ pub const SAI_FILE_NAMES_MAX: usize = 99;
 pub const SAI_RUN_KEEP_MS: i64 = 30 * 86_400 * 1_000;
 /// A language code is one tag of the file name; VWR-B19 pairs up to 12 signs.
 pub const SAI_LANGUAGE_CODE_MAX_CHARS: usize = 12;
+/// SAI-R6: max upload tries for one run (`<run id>`, `<run id>.2`, … up to this).
+pub const SAI_UPLOAD_MAX_TRIES: u32 = 20;
 
 // search
 pub const DEFAULT_FOLDER_STATS_MAX_ROWS: u64 = 2_000_000;

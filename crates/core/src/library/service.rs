@@ -256,6 +256,53 @@ impl LibraryService {
         self.refence(expected, epoch, &account)?;
         Ok(result)
     }
+
+    /// SAI-R6: upload a finished file for playback using the caller's request id.
+    /// Another signed-in account returns `StaleSession` before touching staging or cloud.
+    #[allow(clippy::too_many_arguments)]
+    // reuse-ignore: public LibraryService facade delegating to upload_with_request after account check
+    pub async fn put_file(
+        &self,
+        staging: &dyn super::ports::StagingPort,
+        cloud: &dyn super::ports::CloudWritePort,
+        account: &str,
+        session: &str,
+        folder: Option<&str>,
+        name: &str,
+        bytes: Vec<u8>,
+        request_id: &str,
+    ) -> Result<mypikpak_domain::drive::EntryId, DomainError> {
+        super::write::upload_one::require_account(&self.session, account)?;
+        let entry_id = super::write::upload_one::upload_with_request(
+            staging, cloud, account, session, folder, name, bytes, request_id,
+        )
+        .await?;
+        Ok(mypikpak_domain::drive::EntryId(entry_id))
+    }
+
+    /// SAI-R6: look up an upload by base request id across all tries, waiting if
+    /// one is still pending. Returns `Ok(None)` when none are known or every try
+    /// failed or was cancelled.
+    // reuse-ignore: public LibraryService facade looking up an existing upload by request id
+    pub async fn outcome(
+        &self,
+        cloud: &dyn super::ports::CloudWritePort,
+        account: &str,
+        request_id: &str,
+    ) -> Result<Option<mypikpak_domain::drive::EntryId>, DomainError> {
+        use super::write::upload_one::{TryScan, scan_tries};
+        use mypikpak_domain::library::UploadOutcome;
+        super::write::upload_one::require_account(&self.session, account)?;
+        match scan_tries(cloud, account, request_id).await? {
+            TryScan::Settled(UploadOutcome::Completed { entry_id, .. }) => {
+                Ok(Some(mypikpak_domain::drive::EntryId(entry_id)))
+            }
+            TryScan::Settled(UploadOutcome::Failed { .. } | UploadOutcome::Cancelled)
+            | TryScan::NextFree(_)
+            | TryScan::Exhausted => Ok(None),
+            TryScan::Settled(UploadOutcome::Pending) => Err(DomainError::OutcomeUnknown),
+        }
+    }
 }
 
 /// LC-40: trims a manual code, maps an empty value back to the automatic code,

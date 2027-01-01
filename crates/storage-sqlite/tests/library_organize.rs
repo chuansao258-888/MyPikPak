@@ -3192,7 +3192,7 @@ impl CloudWritePort for SubtitleTestCloud {
     fn enqueue<'a>(
         &'a self,
         _: &'a str,
-        _: &'a str,
+        _: Option<&'a str>,
         _: &'a str,
         _: SourceGrantId,
     ) -> LibraryFuture<'a, ()> {

@@ -118,6 +118,20 @@ impl TransferService {
             .map_err(|_| DomainError::StorageFailed)
     }
 
+    /// SAI-R6: `None` when the queue has no upload task with this request id;
+    /// `Some(UploadOutcome::Pending)` while it is still under way.
+    pub fn find_upload(
+        &self,
+        account: &mypikpak_domain::session::AccountScope,
+        request_id: &str,
+    ) -> Result<Option<mypikpak_domain::library::UploadOutcome>, DomainError> {
+        self.store
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?
+            .find_upload(account, request_id)
+            .map_err(|_| DomainError::StorageFailed)
+    }
+
     pub fn new(
         capability: Arc<CapabilityService>,
         session: Arc<SessionService>,

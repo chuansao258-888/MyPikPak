@@ -315,7 +315,7 @@ impl CloudWritePort for Host {
     fn enqueue<'a>(
         &'a self,
         _: &'a str,
-        dir: &'a str,
+        dir: Option<&'a str>,
         request: &'a str,
         grant: SourceGrantId,
     ) -> LibraryFuture<'a, ()> {
@@ -338,7 +338,7 @@ impl CloudWritePort for Host {
                 return Err(NetworkFailed);
             }
             let id = grant.0;
-            c.add(dir, &id, &name, false);
+            c.add(dir.unwrap_or(""), &id, &name, false);
             if std::mem::take(&mut c.lost) || failure.is_some() {
                 return Err(OutcomeUnknown);
             }

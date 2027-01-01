@@ -298,7 +298,7 @@ impl OrganizeCloud for CloudOrganize {
         parent_id: &'a str,
     ) -> OrganizeFuture<'a, Vec<OrganizeCloudEntry>> {
         Box::pin(async move {
-            let rows = super::whole_folder(&self.drive, session, parent_id).await?;
+            let rows = super::whole_folder(&self.drive, session, Some(parent_id)).await?;
             Ok(rows
                 .into_iter()
                 .map(|item| OrganizeCloudEntry {

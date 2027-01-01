@@ -136,4 +136,84 @@ mod tests {
             "1\n00:00:00,000 --> 00:00:01,000\nfirst\n\n2\n00:00:02,000 --> 00:00:03,000\na\n→ b\n\n"
         );
     }
+
+    #[test]
+    fn sai_r6_names_stay_valid_without_extension_or_within_length() {
+        let zh = LanguageCode::parse("zh").unwrap();
+        assert_eq!(file_names("clip", &zh)[0], "clip.zh.srt");
+
+        for bad in ["", "   ", ".", "..", "a/b.mkv", "a\\b.mkv", "bad\0name.mkv"] {
+            let names = file_names(bad, &zh);
+            assert_eq!(names.len(), SAI_FILE_NAMES_MAX, "{bad:?}");
+            for name in &names {
+                assert!(sanitize_segment(name).is_some(), "{bad:?} -> {name:?}");
+                assert!(
+                    !name.trim().is_empty()
+                        && !matches!(name.trim(), "." | "..")
+                        && !name
+                            .chars()
+                            .any(|c| c.is_control() || c == '/' || c == '\\'),
+                    "{bad:?} -> {name:?}"
+                );
+                assert!(
+                    name.encode_utf16().count() <= NAME_MAX_UTF16,
+                    "{bad:?} -> {name:?}"
+                );
+            }
+        }
+
+        let too_long = format!("{}.mkv", "a".repeat(NAME_MAX_UTF16));
+        for name in file_names(&too_long, &zh) {
+            assert!(name.encode_utf16().count() <= NAME_MAX_UTF16);
+            assert!(name.ends_with(".srt"));
+        }
+
+        let stem_len = NAME_MAX_UTF16 - ".zh.srt".encode_utf16().count();
+        let borderline = format!("{}.mkv", "b".repeat(stem_len));
+        let names = file_names(&borderline, &zh);
+        assert_eq!(names[0].encode_utf16().count(), NAME_MAX_UTF16);
+        assert!(
+            names
+                .iter()
+                .all(|name| name.encode_utf16().count() <= NAME_MAX_UTF16)
+        );
+    }
+
+    #[test]
+    fn sai_r6_every_name_is_paired_with_its_video() {
+        use crate::playback::subtitle_auto::pair_cloud_candidates;
+        use mypikpak_domain::{
+            drive::EntryId,
+            playback::{MediaCategory, MediaEntryRef},
+        };
+
+        let videos = ["Movie.mkv", "Show.S01E01.1080p.mp4", "中文电影.mkv", "clip"];
+        let tags = ["zh", "zh-Hant", "yue", "en", "ja", "ko"];
+        for video in videos {
+            for tag in tags {
+                let target = LanguageCode::parse(tag).unwrap();
+                let candidates = file_names(video, &target);
+                let items: Vec<MediaEntryRef> = candidates
+                    .iter()
+                    .enumerate()
+                    .map(|(i, name)| MediaEntryRef {
+                        width: None,
+                        height: None,
+                        entry_id: EntryId(format!("sub-{i}")),
+                        entry_name: name.clone(),
+                        category: MediaCategory::Text,
+                        parent_id: None,
+                        size_bytes: None,
+                        modified_at: None,
+                    })
+                    .collect();
+                let paired = pair_cloud_candidates(video, &items);
+                assert_eq!(
+                    paired.len(),
+                    candidates.len(),
+                    "video={video} tag={tag} lost a candidate during VWR-B19 pairing"
+                );
+            }
+        }
+    }
 }

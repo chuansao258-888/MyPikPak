@@ -128,7 +128,7 @@ impl CloudWritePort for Lc96Cloud {
     fn enqueue<'a>(
         &'a self,
         _session: &'a str,
-        _folder: &'a str,
+        _folder: Option<&'a str>,
         _request: &'a str,
         _grant: SourceGrantId,
     ) -> LibraryFuture<'a, ()> {

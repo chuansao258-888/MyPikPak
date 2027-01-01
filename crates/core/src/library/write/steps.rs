@@ -297,7 +297,7 @@ impl Runner<'_> {
             self.ports.cloud.as_ref(),
             &self.account,
             self.session,
-            &file.folder_id,
+            Some(&file.folder_id),
             &file.name,
             &name,
             &file.sha1,

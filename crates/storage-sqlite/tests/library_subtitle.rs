@@ -152,12 +152,12 @@ impl CloudWritePort for FakeCloud {
     fn enqueue<'a>(
         &'a self,
         _session: &'a str,
-        folder: &'a str,
+        folder: Option<&'a str>,
         request: &'a str,
         _grant: SourceGrantId,
     ) -> LibraryFuture<'a, ()> {
         let mut state = self.state.lock().unwrap();
-        state.enqueued.push(folder.to_owned());
+        state.enqueued.push(folder.unwrap_or("").to_owned());
         state.requests.push(request.to_owned());
         Box::pin(async { Ok(()) })
     }

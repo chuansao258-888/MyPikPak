@@ -19,6 +19,7 @@ use windows_sys::Win32::System::Threading::{
 use super::wide;
 
 /// The process id and the handle of the started program.
+// reuse-ignore: spawns the detached app with CreateProcessW; Job::holding creates a kill-on-close job object
 fn create(
     program: &Path,
     arguments: &str,

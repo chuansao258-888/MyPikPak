@@ -543,10 +543,11 @@ fn batch(items: Vec<BatchItemResult>) -> Result<(), DomainError> {
     }
 }
 /// Every row of a cloud folder, read from the server and not from the index.
-async fn whole_folder(
+/// `folder` of `None` lists the root folder.
+pub(super) async fn whole_folder(
     drive: &DriveService,
     session: &str,
-    folder: &str,
+    folder: Option<&str>,
 ) -> Result<Vec<DriveEntry>, DomainError> {
     let mut rows = Vec::new();
     let mut cursor = None;
@@ -555,7 +556,7 @@ async fn whole_folder(
             .list_directory_raw(
                 session,
                 DriveListQuery {
-                    parent_id: Some(EntryId(folder.into())),
+                    parent_id: folder.map(|id| EntryId(id.into())),
                     cursor,
                     ..Default::default()
                 },
@@ -573,7 +574,7 @@ impl CloudWritePort for Cloud {
     fn list<'a>(&'a self, session: &'a str, folder: &'a str) -> LibraryFuture<'a, Vec<CloudEntry>> {
         Box::pin(async move {
             let mut entries = Vec::new();
-            for item in whole_folder(&self.drive, session, folder).await? {
+            for item in whole_folder(&self.drive, session, Some(folder)).await? {
                 let mut sha1 = String::new();
                 if item.name.ends_with(".tmp")
                     && item.name.contains(".mpk-")
@@ -644,7 +645,7 @@ impl CloudWritePort for Cloud {
     fn enqueue<'a>(
         &'a self,
         session: &'a str,
-        folder: &'a str,
+        folder: Option<&'a str>,
         request: &'a str,
         grant: SourceGrantId,
     ) -> LibraryFuture<'a, ()> {
@@ -656,7 +657,7 @@ impl CloudWritePort for Cloud {
                     UploadInput {
                         request_id: request.into(),
                         grants: vec![grant.clone()],
-                        target: Some(EntryId(folder.into())),
+                        target: folder.map(|id| EntryId(id.into())),
                     },
                 )
                 .await;
@@ -682,6 +683,13 @@ impl CloudWritePort for Cloud {
                 .await_upload_outcome(&account.to_owned(), request)
                 .await
         })
+    }
+    fn find_upload<'a>(
+        &'a self,
+        account: &'a str,
+        request: &'a str,
+    ) -> LibraryFuture<'a, Option<UploadOutcome>> {
+        Box::pin(async move { self.transfer.find_upload(&account.to_owned(), request) })
     }
     fn trash<'a>(&'a self, session: &'a str, entry: &'a str) -> LibraryFuture<'a, ()> {
         Box::pin(async move {
