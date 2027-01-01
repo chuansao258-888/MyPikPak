@@ -9,6 +9,7 @@ mod scan;
 pub use delete::delete_owned;
 use delete::delete_owned_blocking;
 use manifest::{read_manifest, save_manifest, write_beside};
+#[cfg(test)]
 use place::Place;
 #[cfg(test)]
 use scan::cached_hash;
@@ -77,7 +78,7 @@ use mypikpak_core::playback::{
 };
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, atomic::AtomicBool},
+    sync::{Arc, Mutex, OnceLock, atomic::AtomicBool},
     time::SystemTime,
 };
 use tokio::sync::{Mutex as AsyncMutex, watch};
@@ -105,11 +106,11 @@ pub struct Store {
     state: watch::Sender<Vec<PartStatus>>,
     operation: AsyncMutex<()>,
     place_path: PathBuf,
+    place_loaded: Arc<OnceLock<()>>,
     picked: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl Store {
-    // reuse-ignore: builds the store and reads the chosen folder; scan looks for parts in it
     pub fn new(
         folder: PathBuf,
         grants: Arc<dyn PartGrants>,
@@ -117,25 +118,17 @@ impl Store {
     ) -> Self {
         let (state, _) = watch::channel(Vec::new());
         let place_path = folder.join("subtitle_ai").join("place.json");
-        let place: Place = std::fs::read(&place_path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        let selected = if place.folder.as_os_str().is_empty() {
-            folder
-        } else {
-            place.folder
-        };
         Self {
-            folder: Arc::new(Mutex::new(selected)),
+            folder: Arc::new(Mutex::new(folder)),
             grants,
             http,
-            cache: Arc::new(Mutex::new(place.cache)),
+            cache: Arc::new(Mutex::new(HashMap::new())),
             paths: Arc::new(Mutex::new(HashMap::new())),
             state,
             operation: AsyncMutex::new(()),
             place_path,
-            picked: Arc::new(Mutex::new(place.picked)),
+            place_loaded: Arc::new(OnceLock::new()),
+            picked: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -154,6 +147,7 @@ impl Store {
 
 impl EnginePaths for Store {
     fn ready_path(&self, part: PartId) -> Option<PathBuf> {
+        self.load_place();
         let paths = mypikpak_core::sync::lock(&self.paths);
         paths.get(&part).cloned().or_else(|| {
             paths
@@ -207,6 +201,7 @@ impl PartStore for Store {
     }
     fn detect(&self) -> PinFuture<'_, Result<(), DomainError>> {
         Box::pin(async move {
+            self.load_place_async().await?;
             let Ok(_guard) = self.operation.try_lock() else {
                 return Ok(());
             };
@@ -225,6 +220,7 @@ impl PartStore for Store {
         folder: Option<&'a str>,
     ) -> PinFuture<'a, Result<PartSpace, DomainError>> {
         Box::pin(async move {
+            self.load_place_async().await?;
             let root = self.base(folder)?.join("MyPikPak-AI");
             let statuses = self.state.borrow().clone();
             cancellable(move |_| {
@@ -257,6 +253,7 @@ impl PartStore for Store {
     // reuse-ignore: Coordinates part installation; fetch transfers a single file.
     fn download<'a>(&'a self, folder: Option<&'a str>) -> PinFuture<'a, Result<(), DomainError>> {
         Box::pin(async move {
+            self.load_place_async().await?;
             let _guard = self.operation.lock().await;
             let base = self.base(folder)?;
             *mypikpak_core::sync::lock(&self.folder) = base.clone();
@@ -344,6 +341,7 @@ impl PartStore for Store {
         file: &'a str,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         Box::pin(async move {
+            self.load_place_async().await?;
             let _guard = self
                 .operation
                 .try_lock()
@@ -375,6 +373,7 @@ impl PartStore for Store {
     // reuse-ignore: Deletes owned subtitle parts; stage writes scraped images.
     fn delete_downloaded(&self) -> PinFuture<'_, Result<(), DomainError>> {
         Box::pin(async move {
+            self.load_place_async().await?;
             let _guard = self
                 .operation
                 .try_lock()

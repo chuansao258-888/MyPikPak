@@ -120,6 +120,69 @@ impl ContentTransport for HttpContentTransport {
     }
 }
 
+/// Anonymous streaming requests for public part downloads.
+pub struct AnonymousContent {
+    planes: std::sync::Arc<super::planes::Planes>,
+}
+
+pub struct AnonymousResponse {
+    pub status: u16,
+    pub location: Option<String>,
+    pub content_range: Option<String>,
+    pub body: AnonymousBody,
+}
+
+pub struct AnonymousBody(reqwest::Response);
+
+impl AnonymousContent {
+    pub fn new(planes: std::sync::Arc<super::planes::Planes>) -> Self {
+        Self { planes }
+    }
+
+    /// The request contains only a range header when resuming.
+    pub fn request(&self, address: &str, from: u64) -> Result<reqwest::Request, TransportError> {
+        let client = self.planes.client(super::planes::Plane::Content);
+        let mut request = client.get(address);
+        if from > 0 {
+            request = request.header(reqwest::header::RANGE, format!("bytes={from}-"));
+        }
+        request.build().map_err(|_| TransportError)
+    }
+
+    pub async fn get(&self, address: &str, from: u64) -> Result<AnonymousResponse, TransportError> {
+        let request = self.request(address, from)?;
+        let response = self
+            .planes
+            .client(super::planes::Plane::Content)
+            .execute(request)
+            .await
+            .map_err(|_| TransportError)?;
+        let header = |name| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned)
+        };
+        Ok(AnonymousResponse {
+            status: response.status().as_u16(),
+            location: header(reqwest::header::LOCATION),
+            content_range: header(reqwest::header::CONTENT_RANGE),
+            body: AnonymousBody(response),
+        })
+    }
+}
+
+impl AnonymousBody {
+    pub async fn next(&mut self) -> Result<Option<Vec<u8>>, TransportError> {
+        self.0
+            .chunk()
+            .await
+            .map(|chunk| chunk.map(|bytes| bytes.to_vec()))
+            .map_err(|_| TransportError)
+    }
+}
+
 type ContentStream = std::pin::Pin<Box<dyn Stream<Item = Result<Bytes, TransportError>> + Send>>;
 
 /// Held source segments, front first; `pending_len` mirrors their total.

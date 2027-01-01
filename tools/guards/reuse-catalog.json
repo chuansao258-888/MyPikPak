@@ -28580,7 +28580,7 @@
       "kind": "rust-struct",
       "name": "Manifest",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 31,
+      "line": 32,
       "signature": "pub struct Manifest",
       "doc": "The files owned by the application and the models selected by the user."
     },
@@ -28588,7 +28588,7 @@
       "kind": "rust-struct",
       "name": "OwnedFile",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 44,
+      "line": 45,
       "signature": "pub struct OwnedFile",
       "doc": ""
     },
@@ -28596,7 +28596,7 @@
       "kind": "rust-fn",
       "name": "picked_part",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 52,
+      "line": 53,
       "signature": "pub async fn picked_part(path: PathBuf) -> Option<PartId>",
       "doc": ""
     },
@@ -28604,7 +28604,7 @@
       "kind": "rust-trait",
       "name": "PartGrants",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 86,
+      "line": 87,
       "signature": "pub trait PartGrants: Send + Sync",
       "doc": "Resolves an opaque native-dialog grant to its path."
     },
@@ -28612,7 +28612,7 @@
       "kind": "rust-trait",
       "name": "EnginePaths",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 92,
+      "line": 93,
       "signature": "pub trait EnginePaths: Send + Sync",
       "doc": "Resolves ready parts (own, found, or picked) to their paths on disk (SAI-R3)."
     },
@@ -28620,7 +28620,7 @@
       "kind": "rust-struct",
       "name": "Store",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 99,
+      "line": 100,
       "signature": "pub struct Store",
       "doc": ""
     },
@@ -28628,7 +28628,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 113,
+      "line": 114,
       "signature": "pub fn new( folder: PathBuf, grants: Arc<dyn PartGrants>, http: Arc<dyn fetch::PartHttp>, ) -> Self",
       "doc": ""
     },
@@ -28636,7 +28636,7 @@
       "kind": "rust-fn",
       "name": "base",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 142,
+      "line": 135,
       "signature": "fn base(&self, grant: Option<&str>) -> Result<PathBuf, DomainError>",
       "doc": ""
     },
@@ -28644,7 +28644,7 @@
       "kind": "rust-fn",
       "name": "replace_scan",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 149,
+      "line": 142,
       "signature": "fn replace_scan(&self, statuses: Vec<PartStatus>, found_paths: HashMap<PartId, PathBuf>)",
       "doc": ""
     },
@@ -28652,7 +28652,7 @@
       "kind": "rust-fn",
       "name": "ready_path",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 156,
+      "line": 149,
       "signature": "fn ready_path(&self, part: PartId) -> Option<PathBuf>",
       "doc": ""
     },
@@ -28660,7 +28660,7 @@
       "kind": "rust-fn",
       "name": "done",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 174,
+      "line": 168,
       "signature": "fn done(mut self)",
       "doc": ""
     },
@@ -28668,7 +28668,7 @@
       "kind": "rust-fn",
       "name": "fail",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 178,
+      "line": 172,
       "signature": "fn fail(mut self, error: DomainError)",
       "doc": ""
     },
@@ -28676,7 +28676,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 189,
+      "line": 183,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -28684,7 +28684,7 @@
       "kind": "rust-fn",
       "name": "watch",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 205,
+      "line": 199,
       "signature": "fn watch(&self) -> watch::Receiver<Vec<PartStatus>>",
       "doc": ""
     },
@@ -28692,7 +28692,7 @@
       "kind": "rust-fn",
       "name": "detect",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 208,
+      "line": 202,
       "signature": "fn detect(&self) -> PinFuture<'_, Result<(), DomainError>>",
       "doc": ""
     },
@@ -28700,7 +28700,7 @@
       "kind": "rust-fn",
       "name": "space",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 223,
+      "line": 218,
       "signature": "fn space<'a>( &'a self, folder: Option<&'a str>, ) -> PinFuture<'a, Result<PartSpace, DomainError>>",
       "doc": ""
     },
@@ -28708,7 +28708,7 @@
       "kind": "rust-fn",
       "name": "download",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 258,
+      "line": 254,
       "signature": "fn download<'a>(&'a self, folder: Option<&'a str>) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -28716,7 +28716,7 @@
       "kind": "rust-fn",
       "name": "use_picked",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 341,
+      "line": 338,
       "signature": "fn use_picked<'a>( &'a self, part: PartId, file: &'a str, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -28724,7 +28724,7 @@
       "kind": "rust-fn",
       "name": "delete_downloaded",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 376,
+      "line": 374,
       "signature": "fn delete_downloaded(&self) -> PinFuture<'_, Result<(), DomainError>>",
       "doc": ""
     },
@@ -28738,9 +28738,25 @@
     },
     {
       "kind": "rust-fn",
-      "name": "save_place",
+      "name": "load_place",
       "path": "crates/desktop/src/platform/subtitle_ai/store/place.rs",
       "line": 13,
+      "signature": "pub(super) fn load_place(&self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "load_place_async",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/place.rs",
+      "line": 23,
+      "signature": "pub(super) async fn load_place_async(&self) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "save_place",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/place.rs",
+      "line": 34,
       "signature": "pub(super) fn save_place(&self) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -35614,6 +35630,86 @@
       "path": "crates/desktop/src/wiring/streams.rs",
       "line": 102,
       "signature": "pub fn replace_ready<F, Fut>( &self, label: &str, kind: StreamKind, generation: u64, forward: F, ) -> tokio::sync::oneshot::Receiver<()> where F: FnOnce(tokio::sync::oneshot::Sender<()>) -> Fut + Send + 'static, Fut: Future<Output = ()> + Send + 'static,",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Grants",
+      "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
+      "line": 14,
+      "signature": "pub struct Grants",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "issue",
+      "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
+      "line": 19,
+      "signature": "fn issue(&self, selection: Selection) -> Result<String, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "pick_folder",
+      "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
+      "line": 25,
+      "signature": "pub async fn pick_folder( &self, picker: &dyn DirectoryPicker, ) -> Result<Option<String>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "pick_file",
+      "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
+      "line": 37,
+      "signature": "pub async fn pick_file<R: tauri::Runtime>( &self, window: &tauri::WebviewWindow<R>, ) -> Result<Option<String>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "revoke",
+      "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
+      "line": 60,
+      "signature": "pub fn revoke(&self, id: &str)",
+      "doc": "Ends a group of operations that used this grant."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "folder",
+      "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
+      "line": 66,
+      "signature": "fn folder(&self, grant: &str) -> Result<PathBuf, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "file",
+      "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
+      "line": 73,
+      "signature": "fn file(&self, grant: &str) -> Result<PathBuf, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "get",
+      "path": "crates/desktop/src/wiring/subtitle_ai/http.rs",
+      "line": 24,
+      "signature": "fn get<'a>( &'a self, address: &'a str, from: u64, ) -> PinFuture<'a, Result<PartResponse, DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "next",
+      "path": "crates/desktop/src/wiring/subtitle_ai/http.rs",
+      "line": 45,
+      "signature": "fn next(&mut self) -> PinFuture<'_, Result<Option<Vec<u8>>, DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "build_part_http",
+      "path": "crates/desktop/src/wiring/subtitle_ai/http.rs",
+      "line": 52,
+      "signature": "pub fn build_part_http(rule: &ProxyRule) -> Result<Arc<dyn PartHttp>, DomainError>",
       "doc": ""
     },
     {

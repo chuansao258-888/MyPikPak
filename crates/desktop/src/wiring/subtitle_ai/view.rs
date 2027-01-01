@@ -198,6 +198,7 @@ impl SubtitleView for PlayerSubtitleView {
     }
 }
 
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -217,7 +218,8 @@ mod tests {
         PlaybackEventKind, PlaybackPhase, PlaybackRate, PlaybackState, StreamGrant, TrackKind,
         VariantLabel, ViewerHostAction,
     };
-    use mypikpak_provider_fake::auth::{Account, FakeAuth};
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
+    use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
 
     const TEST_ACCOUNT: &str = "synthetic-a";
 
@@ -418,7 +420,7 @@ mod tests {
             let sess = Arc::new(SessionService::new(
                 "sai-r7-view".into(),
                 cap.clone(),
-                Some(Arc::new(FakeAuth::default())),
+                Some(Arc::new(SyntheticAuth::default())),
                 Arc::new(FakeCredentialStore::new(Some(cred))),
             ));
             let session_id = sess

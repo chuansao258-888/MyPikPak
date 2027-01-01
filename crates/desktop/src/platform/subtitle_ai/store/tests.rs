@@ -142,6 +142,7 @@ fn sai_r3_after_a_restart_nothing_is_hashed_again() {
     let first = cached_hash(&file, &store.cache, &cancelled).unwrap();
     store.save_place().unwrap();
     let (restored, _) = stalled_store(dir.path());
+    restored.load_place();
     cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
     assert_eq!(
         cached_hash(&file, &restored.cache, &cancelled).unwrap(),
@@ -159,6 +160,7 @@ fn sai_r3_after_a_restart_the_folder_and_the_picked_file_are_known() {
     store.picked.lock().unwrap().push(picked.clone());
     store.save_place().unwrap();
     let (restored, _) = stalled_store(dir.path());
+    restored.load_place();
     assert_eq!(*restored.folder.lock().unwrap(), folder);
     assert_eq!(*restored.picked.lock().unwrap(), vec![picked]);
 }
@@ -414,4 +416,66 @@ async fn sai_r4_a_broken_list_of_parts_does_not_block() {
     std::fs::write(root.join("parts.json"), b"broken again").unwrap();
     store.delete_downloaded().await.unwrap();
     assert!(!root.join("parts.json").exists());
+}
+
+#[test]
+fn sai_r9_building_the_store_reads_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = stalled_store(dir.path());
+    let folder = dir.path().join("chosen");
+    std::fs::create_dir_all(dir.path().join("subtitle_ai")).unwrap();
+    std::fs::write(
+        &store.place_path,
+        serde_json::to_vec(&Place {
+            folder: folder.clone(),
+            ..Place::default()
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(store.place_loaded.get().is_none());
+    store.load_place();
+    assert_eq!(*store.folder.lock().unwrap(), folder);
+}
+
+#[tokio::test]
+async fn sai_r4_the_remembered_folder_counts_at_the_first_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = dir.path().join("chosen");
+    std::fs::create_dir_all(dir.path().join("subtitle_ai")).unwrap();
+    std::fs::write(
+        dir.path().join("subtitle_ai/place.json"),
+        serde_json::to_vec(&Place {
+            folder: chosen.clone(),
+            ..Place::default()
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    let (store, _) = stalled_store(dir.path());
+    store.detect().await.unwrap();
+    assert_eq!(*store.folder.lock().unwrap(), chosen);
+}
+
+#[tokio::test]
+async fn sai_r4_concurrent_first_uses_keep_the_first_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = dir.path().join("chosen");
+    std::fs::create_dir_all(dir.path().join("subtitle_ai")).unwrap();
+    let (store, _) = stalled_store(dir.path());
+    std::fs::write(
+        &store.place_path,
+        serde_json::to_vec(&Place {
+            folder: chosen.clone(),
+            ..Place::default()
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    let (first, second) = tokio::join!(store.load_place_async(), store.load_place_async());
+    first.unwrap();
+    second.unwrap();
+    std::fs::remove_file(&store.place_path).unwrap();
+    store.load_place_async().await.unwrap();
+    assert_eq!(*store.folder.lock().unwrap(), chosen);
 }

@@ -241,6 +241,8 @@ pub(crate) const SAI_FETCH_RETRY: RetryPolicy = RetryPolicy {
 pub(crate) const SAI_FETCH_REDIRECT_MAX: u32 = 5;
 /// SAI-R4: at most four progress values per second.
 pub(crate) const SAI_FETCH_PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
+pub(crate) const SAI_FETCH_CONNECT_TIMEOUT_MS: u64 = 20_000;
+pub(crate) const SAI_FETCH_HEAD_TIMEOUT: Duration = Duration::from_secs(60);
 pub(crate) const SAI_FETCH_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Largest total size of an unpacked engine.
 pub(crate) const SAI_UNPACK_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
