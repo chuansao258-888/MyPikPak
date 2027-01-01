@@ -421,7 +421,10 @@ impl SearchService {
             .contains(account)
     }
 
-    pub(super) fn status_snapshot(
+    /// Read-only snapshot of the stored index state; never starts a build or
+    /// touches rebuild timestamps (CLI-R16).
+    // reuse-ignore: stored index snapshot without starting a build; status may start one
+    pub fn status_snapshot(
         &self,
         expected_session_id: &str,
     ) -> Result<SearchIndexState, DomainError> {

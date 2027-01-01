@@ -5,6 +5,7 @@ mod history;
 pub(super) mod labels;
 mod patches;
 mod query;
+pub use browse::entries_named_sql;
 pub(super) use query::selected_generation;
 mod rows;
 mod siblings;

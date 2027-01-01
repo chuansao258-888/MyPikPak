@@ -109,6 +109,7 @@ pub struct Store {
 }
 
 impl Store {
+    // reuse-ignore: builds the store and reads the chosen folder; scan looks for parts in it
     pub fn new(
         folder: PathBuf,
         grants: Arc<dyn PartGrants>,

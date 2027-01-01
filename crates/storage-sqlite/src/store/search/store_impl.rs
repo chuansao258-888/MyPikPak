@@ -13,6 +13,16 @@ use mypikpak_domain::{
 use crate::store::SqliteTransferStore;
 
 impl SearchIndexStore for SqliteTransferStore {
+    // reuse-ignore: store impl of SearchIndexStore::entries_named
+    fn entries_named(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.store_entries_named(account, parent_id, name)
+    }
+
     fn status(&self, account: &str) -> Result<IndexStatusRecord, DomainError> {
         self.store_status(account)
     }

@@ -25,6 +25,7 @@ use windows_sys::Win32::{
 use super::{Host, Target, launch, wide};
 
 /// What the token of this process says, in a buffer aligned for its structure.
+// reuse-ignore: standalone CLI crate cannot depend on mypikpak-desktop's control_pipe::access
 fn token_information(class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>> {
     let mut token = null_mut();
     // SAFETY: the pseudo handle of this process and an out pointer.
@@ -50,6 +51,7 @@ fn token_information(class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>> {
     (read != 0 && !buffer.is_empty()).then_some(buffer)
 }
 
+// reuse-ignore: standalone CLI crate cannot depend on mypikpak-desktop's control_pipe::access
 pub(crate) fn user_sid() -> Option<String> {
     let buffer = token_information(TokenUser)?;
     let mut text = null_mut();
@@ -86,6 +88,7 @@ fn in_a_user_session() -> bool {
 pub(crate) struct System;
 
 impl Host for System {
+    // reuse-ignore: the client reads the switch itself; it may not depend on the desktop crate (CLI-R1)
     fn switched_on(&self) -> bool {
         let (mut value, mut length) = (0_u32, size_of::<u32>() as u32);
         // SAFETY: both strings end with 0; `value` takes `length` bytes.

@@ -72,7 +72,8 @@ pub enum TransferSelection {
     deny_unknown_fields
 )]
 pub enum ControlRequest {
-    Status,
+    #[serde(rename = "status")]
+    AppStatus,
     Quota,
     Ls {
         /// The root when missing.
@@ -184,7 +185,7 @@ mod tests {
         use ControlRequest::*;
         let items = || vec!["/A/b.mkv".to_owned(), "id:42".to_owned()];
         vec![
-            ("status", Status),
+            ("status", AppStatus),
             ("quota", Quota),
             (
                 "ls",
@@ -344,6 +345,14 @@ mod tests {
             r#"{"frame":"hello","body":{"protocol":1,"clientVersion":"0.13.0"}}"#
         );
         assert_eq!(serde_json::from_str::<ClientFrame>(&json).unwrap(), hello);
+    }
+
+    #[test]
+    fn cli_r7_the_status_command_keeps_its_wire_name() {
+        let frame = ClientFrame::Request(ControlRequest::AppStatus);
+        let json = serde_json::to_string(&frame).unwrap();
+        assert_eq!(json, r#"{"frame":"request","body":{"command":"status"}}"#);
+        assert_eq!(serde_json::from_str::<ClientFrame>(&json).unwrap(), frame);
     }
 
     #[test]

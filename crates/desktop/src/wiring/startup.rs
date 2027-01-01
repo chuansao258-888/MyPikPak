@@ -149,6 +149,7 @@ pub fn present_main_window<R: Runtime>(app: &AppHandle<R>, label: &str) {
     }
     let _ = window.show();
     let _ = window.set_focus();
+    super::captcha_challenge::clear_human_check_needs_window();
     if label == "workspace" {
         super::log_startup_stage("workspace_window_shown");
     }

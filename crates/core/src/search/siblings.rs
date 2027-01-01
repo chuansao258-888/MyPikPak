@@ -10,6 +10,55 @@ use super::{
 pub const SIBLING_NAMES_MAX_IDS: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize;
 
 impl SearchService {
+    /// Exact matches in the local index for path resolution.
+    // reuse-ignore: exact-name index lookup returning rows; names_taken answers whether names are taken
+    pub fn entries_named(
+        &self,
+        expected_session_id: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Vec<super::ports::IndexedRow>, DomainError> {
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        self.store_ref()?.entries_named(&account, parent_id, name)
+    }
+
+    /// Walks all `segments` in the local index inside one blocking call (BE-R5,
+    /// CLI-R9). Returns `Some((ancestor_ids, leaf_entry_id))` only when every
+    /// segment has a single exact match; any missing, unbuilt, or failing index
+    /// returns `None` so callers fall back to live reads.
+    // reuse-ignore: walks every path segment in one blocking index read; PathResolver::resolve also falls back to live listings
+    pub async fn resolve_index_path(
+        &self,
+        expected_session_id: &str,
+        segments: &[String],
+    ) -> Option<(Vec<String>, String)> {
+        let account = self
+            .with_account(expected_session_id, |_, account| Ok(account.clone()))
+            .ok()?;
+        let store = self.store_ref().ok()?.clone();
+        let segments = segments.to_vec();
+        crate::tasks::spawn_blocking(move || {
+            let mut parent: Option<String> = None;
+            let mut ancestors = Vec::new();
+            for segment in &segments {
+                let rows = store
+                    .entries_named(&account, parent.as_deref(), segment)
+                    .ok()?;
+                if rows.len() != 1 {
+                    return None;
+                }
+                if let Some(id) = parent {
+                    ancestors.push(id);
+                }
+                parent = Some(rows[0].entry_id.clone());
+            }
+            parent.map(|id| (ancestors, id))
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
     /// Read-only sibling lookup over the local index for batch rename conflict
     /// checks (BRN-05). Reads use the store's WAL read pool; no provider call.
     pub fn sibling_names(

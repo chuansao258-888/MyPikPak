@@ -167,6 +167,7 @@ pub fn activate<R: Runtime>(app: &tauri::AppHandle<R>) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        crate::wiring::captcha_challenge::clear_human_check_needs_window();
     }
 }
 
