@@ -49,6 +49,30 @@ fn row_present(h: &Harness, account: &str, id: &str) -> bool {
 }
 
 #[tokio::test]
+async fn cli_r9_a_live_listing_holds_no_row_of_the_index() {
+    let account = "acc-cli-live";
+    let h = indexed_folder(account, true).await;
+    let inner = Arc::new(Recorded::default());
+    inner.queue_reconcile(DrivePage {
+        items: vec![doc("doc-1", "notes.txt"), folder("sub", "Nested")],
+        next_cursor: None,
+    });
+    let page = remote(&inner, &h.service)
+        .list_directory_reconcile(
+            &account.to_owned(),
+            &drive_query("dir", FilterCategory::All, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        sorted_ids(&page.items),
+        ["doc-1", "sub"],
+        "each once, no ghost"
+    );
+    assert!(page.next_cursor.is_none());
+}
+
+#[tokio::test]
 async fn brw_b03a_filtered_reconcile_zero_matches_preserves_folder_and_descendants() {
     let account = "acc-b03a-zero";
     let h = indexed_folder(account, false).await;

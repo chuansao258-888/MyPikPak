@@ -79,6 +79,14 @@ async fn sai_r5_no_round_begins_within_a_word() {
 async fn sai_r5_a_spoken_title_does_not_decide_the_language() {
     let bench = Bench::new().await;
     bench.world.english_until.store(60_000, Ordering::Relaxed);
+    let ja = LanguageCode::parse("ja").unwrap();
+    let en = LanguageCode::parse("en").unwrap();
+    {
+        let mut queue = lock(&bench.world.votes_queue);
+        queue.push_back(vec![(en.clone(), 0.9)]);
+        queue.push_back(vec![(ja.clone(), 2.0)]);
+        queue.push_back(vec![(ja.clone(), 2.0)]);
+    }
     let run = bench
         .start(StartRequest {
             duration_ms: 1_500_000,
@@ -86,15 +94,20 @@ async fn sai_r5_a_spoken_title_does_not_decide_the_language() {
         })
         .await;
     bench.until_state(&run.request_id, RunState::Done).await;
-    // 6 lines after the first round, 24 after the second one.
+    let asked = lock(&bench.world.asked).clone();
+    // The second round outvotes the first one, which is then heard again: once to
+    // look, once in ja; after that the language is sure.
+    let ja = Some("ja".to_owned());
     assert_eq!(
-        *lock(&bench.world.asked),
+        asked,
         [
             None,
             None,
-            Some("ja".into()),
-            Some("ja".into()),
-            Some("ja".into())
+            None,
+            ja.clone(),
+            ja.clone(),
+            ja.clone(),
+            ja.clone()
         ]
     );
     assert_eq!(
@@ -114,6 +127,80 @@ async fn sai_r5_a_spoken_title_does_not_decide_the_language() {
     bench.until_state(&run.request_id, RunState::Done).await;
     let asked = lock(&bench.world.asked).clone();
     assert!(asked.iter().all(|code| code.as_deref() == Some("ko")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r5_lines_in_a_wrong_language_are_heard_again() {
+    let bench = Bench::new().await;
+    bench.world.english_until.store(60_000, Ordering::Relaxed);
+    let ja = LanguageCode::parse("ja").unwrap();
+    let en = LanguageCode::parse("en").unwrap();
+    {
+        let mut queue = lock(&bench.world.votes_queue);
+        // Round 1 (0..60 s): heard as en.
+        queue.push_back(vec![(en, 1.0)]);
+        // Round 2 (60..240 s): clearly ja, flips leader and forgets round 1.
+        queue.push_back(vec![(ja, 4.0)]);
+    }
+    let run = bench.start(request("a")).await;
+    bench.until_state(&run.request_id, RunState::Done).await;
+    assert_eq!(
+        bench.world.log(&["sound a 0"]).len(),
+        2,
+        "first piece was read twice"
+    );
+    let stored = bench.world.only_run();
+    assert_eq!(stored.source.unwrap().as_str(), "ja");
+    let starts: Vec<u64> = stored.lines.iter().map(|line| line.start_ms).collect();
+    let expected: Vec<u64> = (0..FILM_LINES as u64)
+        .map(|index| index * LINE_EVERY_MS)
+        .collect();
+    assert_eq!(starts, expected, "every line of the film stands once");
+    assert_eq!(
+        lock(&bench.world.asked).last().unwrap().as_deref(),
+        Some("ja")
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r5_a_sure_language_is_not_looked_for_again() {
+    let bench = Bench::new().await;
+    let ja = LanguageCode::parse("ja").unwrap();
+    lock(&bench.world.votes_queue).push_back(vec![(ja, 3.5)]);
+    let run = bench
+        .start(StartRequest {
+            duration_ms: 1_500_000,
+            ..request("a")
+        })
+        .await;
+    bench.until_state(&run.request_id, RunState::Done).await;
+    let asked = lock(&bench.world.asked).clone();
+    assert_eq!(asked[0], None);
+    assert!(asked[1..].iter().all(|code| code.as_deref() == Some("ja")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r5_a_film_in_two_languages_is_never_sure_and_ends() {
+    let bench = Bench::new().await;
+    let ja = LanguageCode::parse("ja").unwrap();
+    let en = LanguageCode::parse("en").unwrap();
+    {
+        let mut queue = lock(&bench.world.votes_queue);
+        for _ in 0..10 {
+            queue.push_back(vec![(en.clone(), 1.5), (ja.clone(), 1.0)]);
+            queue.push_back(vec![(en.clone(), 1.0), (ja.clone(), 1.5)]);
+        }
+    }
+    let run = bench
+        .start(StartRequest {
+            duration_ms: 1_500_000,
+            ..request("a")
+        })
+        .await;
+    let done = bench.until_state(&run.request_id, RunState::Done).await;
+    assert_eq!(done.progress.done, 1_500_000);
+    let stored = bench.world.only_run();
+    assert_eq!(stored.lines.len(), 150);
 }
 
 #[tokio::test(start_paused = true)]
@@ -182,6 +269,36 @@ async fn sai_r6_a_stopped_run_goes_on_where_it_was() {
         bench.world.log(&["sound"])[..3],
         ["sound a 0", "sound a 60000", "sound a 60000"]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r6_a_run_that_goes_on_keeps_its_lines_when_a_song_comes() {
+    let bench = Bench::new().await;
+    let long = || StartRequest {
+        duration_ms: 1_500_000,
+        ..request("a")
+    };
+    // Four minutes are done, in ja.
+    bench.world.hold("sound a 240000");
+    let run = bench.start(long()).await;
+    bench.until_event("sound a 240000").await;
+    bench.service.stop(&run.request_id);
+    bench.world.let_go();
+    let stopped = bench.service.snapshot(&run.request_id).unwrap();
+    assert_eq!(stopped.line_count, 24);
+
+    let en = LanguageCode::parse("en").unwrap();
+    lock(&bench.world.votes_queue).push_back(vec![(en, 2.5)]);
+    bench.start(long()).await;
+    bench.until_state(&run.request_id, RunState::Done).await;
+    assert_eq!(
+        bench.world.log(&["sound a 0"]).len(),
+        1,
+        "the finished part is not heard again"
+    );
+    let stored = bench.world.only_run();
+    assert_eq!(stored.source.unwrap().as_str(), "ja");
+    assert_eq!(stored.lines.len(), 150);
 }
 
 #[tokio::test(start_paused = true)]

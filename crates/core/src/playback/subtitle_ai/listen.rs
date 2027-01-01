@@ -53,4 +53,7 @@ pub struct Heard {
     /// Where the voice detector found a voice. The second pass and the end of a
     /// line need it.
     pub voices: Vec<Piece>,
+    /// Sum of detection probabilities per language; empty when the language was
+    /// given or no search ran.
+    pub votes: Vec<(LanguageCode, f32)>,
 }

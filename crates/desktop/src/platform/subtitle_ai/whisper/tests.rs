@@ -205,6 +205,12 @@ async fn sai_r8_files_of_listening_are_gone_after_an_error_too() {
         if index == 0 {
             return Ok(ok_output(b"Speech segment 0: start = 0, end = 10\n", b""));
         }
+        if index == 1 {
+            return Ok(ok_output(
+                b"",
+                b"whisper_full_with_state: auto-detected language: ja (p = 0.90)\n",
+            ));
+        }
         let stem = arg_after(spec, "-of").unwrap();
         std::fs::write(format!("{stem}.json"), sample_ojf("hi")).unwrap();
         Ok(Output {
@@ -267,6 +273,15 @@ fn sai_r8_the_log_of_listening_holds_numbers_only() {
                 marker.as_bytes(),
             ));
         }
+        if index == 1 {
+            return Ok(ok_output(
+                marker.as_bytes(),
+                format!(
+                    "whisper_full_with_state: auto-detected language: ja (p = 0.90)\n{marker}\n"
+                )
+                .as_bytes(),
+            ));
+        }
         let stem = arg_after(spec, "-of").unwrap();
         std::fs::write(format!("{stem}.json"), sample_ojf(marker)).unwrap();
         Ok(ok_output(marker.as_bytes(), marker.as_bytes()))
@@ -276,8 +291,14 @@ fn sai_r8_the_log_of_listening_holds_numbers_only() {
     let (result, events) = capture_events(|| runtime.block_on(engine.listen(&sound, None, &[])));
     let heard = result.unwrap();
     assert_eq!(heard.lines.len(), 1);
-    assert_eq!(events.len(), 1);
-    let (_, target, line) = &events[0];
+    assert_eq!(events.len(), 2);
+    let (_, lang_target, lang_line) = &events[0];
+    assert_eq!(lang_target, "subtitle_ai");
+    assert!(lang_line.contains("op=whisper_language"), "{lang_line}");
+    assert!(lang_line.contains("code=ok"), "{lang_line}");
+    assert!(lang_line.contains("count=1"), "{lang_line}");
+    assert!(!lang_line.contains(marker), "{lang_line}");
+    let (_, target, line) = &events[1];
     assert_eq!(target, "subtitle_ai");
     assert!(line.contains("op=whisper_listen"), "{line}");
     assert!(line.contains("code=ok"), "{line}");
@@ -376,6 +397,12 @@ async fn sai_r3_a_found_or_picked_model_is_used_where_it_is() {
         if index == 0 {
             return Ok(ok_output(b"Speech segment 0: start = 0, end = 50\n", b""));
         }
+        if index == 1 {
+            return Ok(ok_output(
+                b"",
+                b"whisper_full_with_state: auto-detected language: ja (p = 0.90)\n",
+            ));
+        }
         let stem = arg_after(spec, "-of").unwrap();
         std::fs::write(format!("{stem}.json"), sample_ojf("ok")).unwrap();
         Ok(ok_output(b"", b""))
@@ -384,11 +411,16 @@ async fn sai_r3_a_found_or_picked_model_is_used_where_it_is() {
     engine.listen(&sound, None, &[]).await.unwrap();
 
     let calls = runner.calls();
-    assert_eq!(calls.len(), 2);
+    assert_eq!(calls.len(), 3);
     assert!(calls[0].program.ends_with(VAD_EXE));
     assert!(calls[1].program.ends_with(CLI_EXE));
+    assert!(calls[2].program.ends_with(CLI_EXE));
     assert_eq!(
         arg_after(&calls[1], "-m").as_deref(),
+        Some(picked_model.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        arg_after(&calls[2], "-m").as_deref(),
         Some(picked_model.to_string_lossy().as_ref())
     );
     assert!(picked_model.exists());
@@ -540,6 +572,70 @@ async fn sai_r10_one_failed_batch_keeps_no_files() {
     let err = engine.listen(&sound, None, &pieces).await.unwrap_err();
     assert_eq!(err, DomainError::FileFailed);
     assert_eq!(runner.calls().len(), 2);
+    assert!(remaining_part_files(dir.path()).is_empty());
+    assert!(sound.path.exists());
+}
+
+#[tokio::test]
+async fn sai_r5_the_language_is_found_at_several_places() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine_dir = make_engine_dir(dir.path());
+    let model = dir.path().join("whisper.bin");
+    let vad = dir.path().join("silero.bin");
+    std::fs::write(&model, b"m").unwrap();
+    std::fs::write(&vad, b"v").unwrap();
+    let sound = make_sound_file(dir.path(), 0, 600_000);
+
+    let paths = Arc::new(MapPaths::new(vec![
+        (PartId::WhisperCpu, engine_dir),
+        (PartId::WhisperLargeV3, model),
+        (PartId::SileroVad, vad),
+    ]));
+    let runner = Arc::new(ScriptedRunner::new(|index, spec| {
+        if index == 0 {
+            let mut out = String::new();
+            for i in 0..40u64 {
+                let start = i * 1_500;
+                let end = start + 800;
+                out.push_str(&format!(
+                    "Speech segment {i}: start = {start}, end = {end}\n"
+                ));
+            }
+            return Ok(ok_output(out.as_bytes(), b""));
+        }
+        if index == 1 {
+            let stderr = "\
+whisper_full_with_state: auto-detected language: en (p = 0.90)
+whisper_full_with_state: auto-detected language: ja (p = 0.60)
+whisper_full_with_state: auto-detected language: ja (p = 0.60)
+whisper_full_with_state: auto-detected language: ja (p = 0.60)
+";
+            return Ok(ok_output(b"", stderr.as_bytes()));
+        }
+        let stem = arg_after(spec, "-of").unwrap();
+        std::fs::write(format!("{stem}.json"), sample_ojf("ok")).unwrap();
+        Ok(ok_output(b"", b""))
+    }));
+    let engine = WhisperEngine::with_runner(paths, runner.clone());
+
+    let heard = engine.listen(&sound, None, &[]).await.unwrap();
+    let calls = runner.calls();
+    assert_eq!(calls.len(), 3);
+
+    let lang_call = &calls[1];
+    assert!(lang_call.program.ends_with(CLI_EXE));
+    assert!(lang_call.args.iter().any(|arg| arg == "-dl"));
+    assert_eq!(arg_after(lang_call, "-l").as_deref(), Some("auto"));
+    assert!(!lang_call.args.iter().any(|arg| arg == "-np"));
+    assert!(args_after(lang_call, "-f").len() >= 4);
+
+    let first_pass = &calls[2];
+    assert_eq!(arg_after(first_pass, "-l").as_deref(), Some("ja"));
+    assert_eq!(heard.votes.len(), 2);
+    assert_eq!(heard.votes[0].0.as_str(), "en");
+    assert!((heard.votes[0].1 - 0.9).abs() < 1e-4);
+    assert_eq!(heard.votes[1].0.as_str(), "ja");
+    assert!((heard.votes[1].1 - 1.8).abs() < 1e-4);
     assert!(remaining_part_files(dir.path()).is_empty());
     assert!(sound.path.exists());
 }

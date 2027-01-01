@@ -5,6 +5,7 @@
 pub mod answer;
 pub mod args;
 pub mod cut;
+pub mod language;
 pub mod voices;
 
 use crate::{
@@ -21,7 +22,7 @@ use crate::{
 use mypikpak_core::playback::{
     PinFuture,
     subtitle_ai::{
-        Heard, HeardLine, LanguageCode, PartId, Piece,
+        Heard, HeardLine, LanguageCode, PartId, Piece, language as language_votes,
         ports::{SoundFile, SpeechEngine},
     },
 };
@@ -124,6 +125,22 @@ impl WhisperEngine {
             return fail_log(started, "bad_output", Some(0));
         };
 
+        let (detected_language, votes) = if language.is_none() && !voices.is_empty() {
+            self.detect_language(
+                &engine_dir,
+                is_cuda,
+                &cli_exe,
+                &model,
+                sound,
+                &voices,
+                started,
+            )
+            .await?
+        } else {
+            (None, Vec::new())
+        };
+        let chosen_language = language.or(detected_language.as_ref());
+
         let out_stem = output_stem_for(&sound.path);
         let json_path = json_path_for(&out_stem);
         let mut cleanup = RemoveOnDrop::default();
@@ -132,7 +149,7 @@ impl WhisperEngine {
         let cli_spec = EngineSpec {
             program: cli_exe,
             inside: engine_dir,
-            args: args::first_pass(&model, &sound.path, language, &out_stem, &vad_model),
+            args: args::first_pass(&model, &sound.path, chosen_language, &out_stem, &vad_model),
             env: Vec::new(),
         };
         let cli_out = match self.runner.run(&cli_spec, timeout).await {
@@ -161,7 +178,67 @@ impl WhisperEngine {
             language: parsed.language,
             lines: parsed.lines,
             voices,
+            votes,
         })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    // reuse-ignore: Runs whisper-cli -l auto -dl across cut voice places; second_pass_batches only splits CLI batches.
+    async fn detect_language(
+        &self,
+        engine_dir: &Path,
+        is_cuda: bool,
+        cli_exe: &Path,
+        model: &Path,
+        sound: &SoundFile,
+        voices: &[Piece],
+        started: Instant,
+    ) -> Result<(Option<LanguageCode>, Vec<(LanguageCode, f32)>), DomainError> {
+        let rel_places = language::places(voices, sound.piece);
+        if rel_places.is_empty() {
+            return Ok((None, Vec::new()));
+        }
+        let lang_started = clock::monotonic_now();
+        let cut_pieces = match cut::cut_pieces(&sound.path, &rel_places) {
+            Ok(cut) => cut,
+            Err(_) => return fail_log(started, "bad_output", None),
+        };
+        let mut cleanup = RemoveOnDrop::default();
+        for piece in &cut_pieces {
+            cleanup.push(piece.path.clone());
+        }
+        let wav_refs: Vec<&Path> = cut_pieces
+            .iter()
+            .map(|piece| piece.path.as_path())
+            .collect();
+        let places_ms = rel_places
+            .iter()
+            .map(|piece| piece.length_ms)
+            .fold(0u64, u64::saturating_add);
+        let spec = EngineSpec {
+            program: cli_exe.to_path_buf(),
+            inside: engine_dir.to_path_buf(),
+            args: language::args(model, &wav_refs),
+            env: Vec::new(),
+        };
+        let out = match self.runner.run(&spec, listen_timeout(places_ms)).await {
+            Ok(out) => out,
+            Err(_) => return fail_log(started, "engine_error", None),
+        };
+        check_exit(&out, is_cuda, started)?;
+        drop(cleanup);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let mut votes = Vec::new();
+        language_votes::add_votes(&mut votes, &language::parse(&stderr));
+        let chosen = language_votes::leader(&votes);
+        log_step(
+            "whisper_language",
+            "ok",
+            Some(elapsed_ms(lang_started)),
+            Some(rel_places.len() as u64),
+            Some(0),
+        );
+        Ok((chosen, votes))
     }
 
     // reuse-ignore: Orchestrates second-pass whisper-cli across cut pieces; calls cut::cut_pieces.
@@ -275,6 +352,7 @@ impl WhisperEngine {
             language,
             lines,
             voices: Vec::new(),
+            votes: Vec::new(),
         })
     }
 }

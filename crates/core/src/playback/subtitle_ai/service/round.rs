@@ -19,12 +19,20 @@ impl SubtitleAiService {
         is_first_round: bool,
     ) -> Result<(), DomainError> {
         let sound = self.read_sound(run, piece).await?;
+        let mut heard = self.hear(run, &sound, run.sure_source()).await?;
+        if !heard.votes.is_empty()
+            && let Some(leader) = run.record_votes(&heard.votes)
+            && leader != heard.language
+        {
+            heard = self.hear(run, &sound, Some(leader)).await?;
+        }
+        self.deps.sound.clear().await;
         let Heard {
             language,
             lines,
             voices,
-        } = self.hear(run, &sound).await?;
-        self.deps.sound.clear().await;
+            votes: _,
+        } = heard;
         if !lines.is_empty() {
             run.set_source(language.clone());
         }
@@ -82,15 +90,18 @@ impl SubtitleAiService {
     }
 
     // reuse-ignore: runs both passes through the port `listen` and the pure rules
-    async fn hear(&self, run: &ActiveRun, sound: &SoundFile) -> Result<Heard, DomainError> {
+    async fn hear(
+        &self,
+        run: &ActiveRun,
+        sound: &SoundFile,
+        asked_language: Option<LanguageCode>,
+    ) -> Result<Heard, DomainError> {
         self.checkpoint(run, RunState::Listening).await?;
         if !self.deps.computer.engines_fit_together() {
             self.deps.translator.release().await;
         }
         let speech = &self.deps.speech;
-        let first = speech
-            .listen(sound, run.sure_source().as_ref(), &[])
-            .await?;
+        let first = speech.listen(sound, asked_language.as_ref(), &[]).await?;
         let places = second_pass::places(&first.voices, &first.lines);
         let second = if places.is_empty() {
             Vec::new()

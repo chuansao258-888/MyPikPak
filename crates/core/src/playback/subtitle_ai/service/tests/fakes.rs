@@ -11,7 +11,7 @@ use crate::{
 };
 use mypikpak_domain::{drive::EntryId, error::DomainError};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{
         Mutex,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -37,6 +37,9 @@ pub struct World {
     pub english_until: AtomicU64,
     /// The language each listening asked for.
     pub asked: Mutex<Vec<Option<String>>>,
+    /// Optional per-round votes returned when no language is asked; otherwise
+    /// defaults to `[(found, 1.0)]` (empty when silent).
+    pub votes_queue: Mutex<VecDeque<Vec<(LanguageCode, f32)>>>,
     /// Each line is spoken for 6 s, not for 2 s.
     pub talkative: AtomicBool,
     pub engines_fit: AtomicBool,
@@ -61,6 +64,7 @@ impl World {
             silent: AtomicBool::new(false),
             english_until: AtomicU64::new(0),
             asked: Mutex::default(),
+            votes_queue: Mutex::default(),
             talkative: AtomicBool::new(false),
             engines_fit: AtomicBool::new(true),
             answer_lost: AtomicBool::new(false),
@@ -195,12 +199,19 @@ impl SpeechEngine for World {
                     Piece::between(line.start_ms, end)
                 })
                 .collect();
+            let detected = LanguageCode::parse(found).unwrap();
+            let votes = if language.is_some() || is_silent {
+                Vec::new()
+            } else if let Some(queued) = lock(&self.votes_queue).pop_front() {
+                queued
+            } else {
+                vec![(detected.clone(), 1.0)]
+            };
             Ok(Heard {
-                language: language
-                    .cloned()
-                    .unwrap_or_else(|| LanguageCode::parse(found).unwrap()),
+                language: language.cloned().unwrap_or(detected),
                 lines,
                 voices,
+                votes,
             })
         })
     }

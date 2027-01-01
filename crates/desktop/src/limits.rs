@@ -364,6 +364,10 @@ pub const SAI_WHISPER_MAX_TIMEOUT: Duration = Duration::from_secs(3_600);
 pub const SAI_WHISPER_MAX_CMD_UTF16: usize = 30_000;
 /// Voice detector probability threshold (SAI-R10 a).
 pub const SAI_VAD_THRESHOLD: f32 = 0.35;
+/// Maximum number of voice places sampled to detect a round's language.
+pub const SAI_LANGUAGE_PLACES: usize = 5;
+/// Length of each voice place sampled to detect a round's language.
+pub const SAI_LANGUAGE_PLACE_MS: u64 = 30_000;
 /// RIFF/WAVE header size for 16 kHz mono 16-bit PCM pieces.
 pub(crate) const SAI_WAV_HEADER_BYTES: usize = 44;
 /// Buffer size for copying PCM slices into cut WAV pieces.

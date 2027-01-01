@@ -219,6 +219,15 @@ impl DriveRemote for ObservedDriveRemote {
         self.inner.list_directory_live(account, query)
     }
 
+    /// Without this the default would answer with the local rows first.
+    fn list_directory_reconcile<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        query: &'a DriveListQuery,
+    ) -> DriveFuture<'a, DrivePage> {
+        self.inner.list_directory_reconcile(account, query)
+    }
+
     fn list_directory<'a>(
         &'a self,
         account: &'a AccountScope,

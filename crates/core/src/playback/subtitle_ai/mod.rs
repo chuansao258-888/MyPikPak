@@ -4,6 +4,7 @@
 //! guard `sai_r8_logs_only_through_the_named_function` holds this folder.
 
 pub mod detect;
+pub mod language;
 mod lines;
 mod listen;
 mod merge;

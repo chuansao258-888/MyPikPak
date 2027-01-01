@@ -183,12 +183,14 @@ pub struct PartStatus {
 }
 
 /// Whether a subtitle can start. The list names both listening models, and one
-/// of them is enough (SAI-R3): each job needs one part that is ready.
+/// of them is enough (SAI-R3): each job needs one part that is ready. An empty
+/// list means that nobody has looked yet (SAI-R4).
 pub fn parts_are_ready(parts: &[PartStatus]) -> bool {
     let is_ready = |part: &PartStatus| matches!(part.state, PartState::Ready(_));
-    parts
-        .iter()
-        .all(|part| is_ready(part) || parts.iter().any(|o| o.id.same_job(part.id) && is_ready(o)))
+    let is_covered = |part: &PartStatus| {
+        is_ready(part) || parts.iter().any(|o| o.id.same_job(part.id) && is_ready(o))
+    };
+    !parts.is_empty() && parts.iter().all(is_covered)
 }
 
 #[cfg(test)]
