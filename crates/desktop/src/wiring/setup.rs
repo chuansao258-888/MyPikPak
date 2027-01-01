@@ -74,22 +74,78 @@ pub struct HostServices {
     pub data_dir: Option<PathBuf>,
     pub mpv_proxy_option:
         Option<Arc<std::sync::RwLock<crate::platform::mpv::proxy_option::MpvProxyOption>>>,
+    /// Same SQLite file as `transfer_store`, as the AI-subtitle run table.
+    pub run_store: Option<Arc<dyn mypikpak_core::playback::subtitle_ai::ports::RunStore>>,
+    pub proxy_rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule,
 }
 
-pub(super) type PersistedStores = (
-    Arc<dyn TransferStore>,
-    Arc<dyn SubmissionLedgerStore>,
-    Arc<dyn SearchIndexStore>,
-    Arc<dyn PreferenceStore>,
-    Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
-    Arc<dyn mypikpak_core::drive::LocalPinStore>,
-    Arc<dyn mypikpak_core::collections::CollectionStore>,
-    Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
-    Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
-    Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>,
-    Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>,
-    Arc<dyn mypikpak_core::library::LibraryStore>,
-);
+pub(super) struct PersistedStores {
+    pub transfer: Arc<dyn TransferStore>,
+    pub ledger: Arc<dyn SubmissionLedgerStore>,
+    pub search: Arc<dyn SearchIndexStore>,
+    pub prefs: Arc<dyn PreferenceStore>,
+    pub display: Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
+    pub pins: Arc<dyn mypikpak_core::drive::LocalPinStore>,
+    pub collections: Arc<dyn mypikpak_core::collections::CollectionStore>,
+    pub snapshots: Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
+    pub duplicates: Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
+    pub choices: Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>,
+    pub links: Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>,
+    pub library: Arc<dyn mypikpak_core::library::LibraryStore>,
+    pub runs: Arc<dyn mypikpak_core::playback::subtitle_ai::ports::RunStore>,
+}
+
+/// Cloned host stores, or empty when the database did not open.
+pub(super) struct UnpackedHostStores {
+    pub prefs: Arc<dyn PreferenceStore>,
+    pub choices: Option<Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>>,
+    pub links: Option<Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>>,
+    pub display: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
+    pub pins: Option<Arc<dyn mypikpak_core::drive::LocalPinStore>>,
+    pub collections: Option<Arc<dyn mypikpak_core::collections::CollectionStore>>,
+    pub library: Option<Arc<dyn mypikpak_core::library::LibraryStore>>,
+    pub snapshots: Option<Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>>,
+    pub transfer: Option<Arc<dyn TransferStore>>,
+    pub ledger: Option<Arc<dyn SubmissionLedgerStore>>,
+    pub search: Option<Arc<dyn SearchIndexStore>>,
+    pub duplicates: Option<Arc<dyn mypikpak_core::duplicates::DuplicatesStore>>,
+    pub runs: Option<Arc<dyn mypikpak_core::playback::subtitle_ai::ports::RunStore>>,
+}
+
+pub(super) fn unpack_host_stores(stored: Option<&PersistedStores>) -> UnpackedHostStores {
+    match stored {
+        Some(stores) => UnpackedHostStores {
+            prefs: stores.prefs.clone(),
+            choices: Some(stores.choices.clone()),
+            links: Some(stores.links.clone()),
+            display: Some(stores.display.clone()),
+            pins: Some(stores.pins.clone()),
+            collections: Some(stores.collections.clone()),
+            library: Some(stores.library.clone()),
+            snapshots: Some(stores.snapshots.clone()),
+            transfer: Some(stores.transfer.clone()),
+            ledger: Some(stores.ledger.clone()),
+            search: Some(stores.search.clone()),
+            duplicates: Some(stores.duplicates.clone()),
+            runs: Some(stores.runs.clone()),
+        },
+        None => UnpackedHostStores {
+            prefs: Arc::new(UnavailablePreferenceStore),
+            choices: None,
+            links: None,
+            display: None,
+            pins: None,
+            collections: None,
+            library: None,
+            snapshots: None,
+            transfer: None,
+            ledger: None,
+            search: None,
+            duplicates: None,
+            runs: None,
+        },
+    }
+}
 
 pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
     Ok(app.path().data_dir()?.join(APP_IDENTIFIER))
@@ -139,34 +195,19 @@ pub fn production_host_services<R: Runtime>(
             data_dir.to_path_buf(),
         ));
         let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
-        let stored = open_transfer_store(data_dir);
+        let stored = unpack_host_stores(open_transfer_store(data_dir).as_ref());
         let wallpaper_store = Arc::new(WindowsWallpaperStore::new(
             data_dir.to_path_buf(),
             make_windows_wallpaper_picker(handle.clone()),
         ));
-        let pref_store = stored
-            .as_ref()
-            .map(|(_, _, _, prefs, _, _, _, _, _, _, _, _)| prefs.clone())
-            .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
-        let subtitle_choice_store = stored
-            .as_ref()
-            .map(|(_, _, _, _, _, _, _, _, _, store, _, _)| store.clone());
-        let thumbnail_link_store = stored
-            .as_ref()
-            .map(|(_, _, _, _, _, _, _, _, _, _, links, _)| links.clone());
-        let display_store = stored
-            .as_ref()
-            .map(|(_, _, _, _, display, _, _, _, _, _, _, _)| display.clone());
-        let pin_store = stored
-            .as_ref()
-            .map(|(_, _, _, _, _, pins, _, _, _, _, _, _)| pins.clone());
-        let collection_store = stored
-            .as_ref()
-            .map(|(_, _, _, _, _, _, collections, _, _, _, _, _)| collections.clone());
-        let library_store = stored.as_ref().map(|stores| stores.11.clone());
-        let page_snapshots = stored
-            .as_ref()
-            .map(|(_, _, _, _, _, _, _, snapshots, _, _, _, _)| snapshots.clone());
+        let pref_store = stored.prefs;
+        let subtitle_choice_store = stored.choices;
+        let thumbnail_link_store = stored.links;
+        let display_store = stored.display;
+        let pin_store = stored.pins;
+        let collection_store = stored.collections;
+        let library_store = stored.library;
+        let page_snapshots = stored.snapshots;
         let upload_handle = handle.clone();
         let upload_picker: UploadPicker = Arc::new(move |folder| {
             let handle = upload_handle.clone();
@@ -182,24 +223,16 @@ pub fn production_host_services<R: Runtime>(
         HostServices {
             credentials,
             clock,
-            transfer_store: stored
-                .as_ref()
-                .map(|(store, _, _, _, _, _, _, _, _, _, _, _)| store.clone()),
-            ledger: stored
-                .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _, _, _, _, _)| ledger.clone()),
+            transfer_store: stored.transfer,
+            ledger: stored.ledger,
             transfer_fs: Arc::new(WindowsTransferFs::new(
                 data_dir.join(STAGING_DIR),
                 Arc::new(ShellRevealer),
             )),
             picker: Arc::new(WindowsDirectoryPicker::new(handle.clone())),
             upload_picker: Some(upload_picker),
-            search_store: stored
-                .as_ref()
-                .map(|(_, _, search, _, _, _, _, _, _, _, _, _)| search.clone()),
-            duplicates_store: stored
-                .as_ref()
-                .map(|(_, _, _, _, _, _, _, _, duplicates, _, _, _)| duplicates.clone()),
+            search_store: stored.search,
+            duplicates_store: stored.duplicates,
             page_snapshots,
             display_store,
             pin_store,
@@ -226,6 +259,8 @@ pub fn production_host_services<R: Runtime>(
             subtitle_picker: Some(subtitle_picker),
             data_dir: Some(data_dir.to_path_buf()),
             mpv_proxy_option: None,
+            run_store: stored.runs,
+            proxy_rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule::System,
         }
     }
     #[cfg(not(windows))]
@@ -272,6 +307,8 @@ pub fn production_host_services<R: Runtime>(
             subtitle_picker: None,
             data_dir: Some(data_dir.to_path_buf()),
             mpv_proxy_option: None,
+            run_store: None,
+            proxy_rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule::System,
         }
     }
 }
@@ -285,6 +322,7 @@ pub fn production_state<R: Runtime>(
     let mut host = production_host_services(data_dir, handle);
     if let Some(release) = ports {
         host.mpv_proxy_option = Some(release.mpv_proxy_option.clone());
+        host.proxy_rule = release.rule.clone();
         let scrape = super::proxy::scrape_client(&release.rule).map_err(|_| CatalogError)?;
         super::proxy::install(
             &mut host.settings,
@@ -341,6 +379,7 @@ pub fn production_state<R: Runtime>(
                 thumbnail_remote: None,
                 thumbnail_link_store: None,
                 thumbnail_data_dir: host.data_dir,
+                subtitle_ai: None,
             },
         )
     }
@@ -691,20 +730,23 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
                     },
                 );
             }
-            Some((
-                store.clone() as Arc<dyn TransferStore>,
-                store.clone() as Arc<dyn SubmissionLedgerStore>,
-                store.clone() as Arc<dyn SearchIndexStore>,
-                store.clone() as Arc<dyn PreferenceStore>,
-                store.clone() as Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
-                store.clone() as Arc<dyn mypikpak_core::drive::LocalPinStore>,
-                store.clone() as Arc<dyn mypikpak_core::collections::CollectionStore>,
-                store.clone() as Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
-                store.clone() as Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
-                store.clone() as Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>,
-                store.clone() as Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>,
-                store as Arc<dyn mypikpak_core::library::LibraryStore>,
-            ))
+            Some(PersistedStores {
+                transfer: store.clone() as Arc<dyn TransferStore>,
+                ledger: store.clone() as Arc<dyn SubmissionLedgerStore>,
+                search: store.clone() as Arc<dyn SearchIndexStore>,
+                prefs: store.clone() as Arc<dyn PreferenceStore>,
+                display: store.clone() as Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
+                pins: store.clone() as Arc<dyn mypikpak_core::drive::LocalPinStore>,
+                collections: store.clone() as Arc<dyn mypikpak_core::collections::CollectionStore>,
+                snapshots: store.clone()
+                    as Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
+                duplicates: store.clone() as Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
+                choices: store.clone()
+                    as Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>,
+                links: store.clone() as Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>,
+                library: store.clone() as Arc<dyn mypikpak_core::library::LibraryStore>,
+                runs: store as Arc<dyn mypikpak_core::playback::subtitle_ai::ports::RunStore>,
+            })
         }
         Err(error) => {
             let code = match error {

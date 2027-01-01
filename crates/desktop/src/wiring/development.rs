@@ -33,8 +33,8 @@ use tauri::{Manager, Runtime};
 
 use super::{
     assemblies::{DesktopUploads, SearchAssembly, SearchClockAdapter, TransferAssembly},
-    settings::{SettingsAssembly, UnavailablePreferenceStore},
-    setup::{STAGING_DIR, open_transfer_store},
+    settings::SettingsAssembly,
+    setup::{STAGING_DIR, open_transfer_store, unpack_host_stores},
     state::AppState,
 };
 use crate::platform::{
@@ -66,6 +66,7 @@ pub(super) fn development_state<R: Runtime>(
             .map_err(|_| CatalogError)?;
         let mut host = super::setup::production_host_services(data_dir, handle);
         host.mpv_proxy_option = Some(real.mpv_proxy_option.clone());
+        host.proxy_rule = real.rule.clone();
         let scrape = super::proxy::scrape_client(&real.rule).map_err(|_| CatalogError)?;
         super::proxy::install(
             &mut host.settings,
@@ -218,7 +219,7 @@ pub(super) fn development_state<R: Runtime>(
     } else {
         FakeSearchSource::new(search_scenario, Some(search_clock.clone()))
     };
-    let stored = open_transfer_store(data_dir);
+    let stored = unpack_host_stores(open_transfer_store(data_dir).as_ref());
     let wallpaper_store = Arc::new(WindowsWallpaperStore::new(
         data_dir.to_path_buf(),
         make_windows_wallpaper_picker(handle.clone()),
@@ -252,23 +253,12 @@ pub(super) fn development_state<R: Runtime>(
     } else if scenario == "account-partial" {
         account_remote.set_scenario("acc-a", FakeAccountScenario::PartlyMissing);
     }
-    let pref_store = stored
-        .as_ref()
-        .map(|(_, _, _, prefs, _, _, _, _, _, _, _, _)| prefs.clone())
-        .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
-    let display_store = stored
-        .as_ref()
-        .map(|(_, _, _, _, display, _, _, _, _, _, _, _)| display.clone());
-    let pin_store = stored
-        .as_ref()
-        .map(|(_, _, _, _, _, pins, _, _, _, _, _, _)| pins.clone());
-    let collection_store = stored
-        .as_ref()
-        .map(|(_, _, _, _, _, _, collections, _, _, _, _, _)| collections.clone());
-    let library_store = stored.as_ref().map(|stores| stores.11.clone());
-    let subtitle_choice_store = stored
-        .as_ref()
-        .map(|(_, _, _, _, _, _, _, _, _, choices, _, _)| choices.clone());
+    let pref_store = stored.prefs;
+    let display_store = stored.display;
+    let pin_store = stored.pins;
+    let collection_store = stored.collections;
+    let library_store = stored.library;
+    let subtitle_choice_store = stored.choices;
     let viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows> = Arc::new(
         crate::windows::viewer::TauriViewerWindows::new(handle.clone()),
     );
@@ -358,9 +348,7 @@ pub(super) fn development_state<R: Runtime>(
         super::playback::PlaybackAssembly::disabled(Some(viewer_windows))
     };
     let fake_drive = Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario));
-    let page_snapshots = stored
-        .as_ref()
-        .map(|(_, _, _, _, _, _, _, snapshots, _, _, _, _)| snapshots.clone());
+    let page_snapshots = stored.snapshots;
     let mut state = AppState::with_all_services(
         instance,
         Some(auth),
@@ -369,12 +357,8 @@ pub(super) fn development_state<R: Runtime>(
         Some(fake_drive.clone()),
         TransferAssembly {
             remote: Some(fake),
-            store: stored
-                .as_ref()
-                .map(|(store, _, _, _, _, _, _, _, _, _, _, _)| store.clone()),
-            ledger: stored
-                .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _, _, _, _, _)| ledger.clone()),
+            store: stored.transfer,
+            ledger: stored.ledger,
             fs,
             clock,
             picker,
@@ -390,12 +374,8 @@ pub(super) fn development_state<R: Runtime>(
             archive: Some(Arc::new(FakeArchive::new(archive_scenario))),
             search: SearchAssembly {
                 source: Some(Arc::new(search_source)),
-                store: stored
-                    .as_ref()
-                    .map(|(_, _, search, _, _, _, _, _, _, _, _, _)| search.clone()),
-                duplicates_store: stored
-                    .as_ref()
-                    .map(|(_, _, _, _, _, _, _, _, duplicates, _, _, _)| duplicates.clone()),
+                store: stored.search,
+                duplicates_store: stored.duplicates,
                 // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
                 // 装配也不注入 remote，普通搜索始终走本地已激活代。
                 remote: None,
@@ -425,6 +405,7 @@ pub(super) fn development_state<R: Runtime>(
             // THL wiring (TL-PR-5): the fake assembly keeps links in memory.
             thumbnail_link_store: None,
             thumbnail_data_dir: Some(data_dir.to_path_buf()),
+            subtitle_ai: None,
         },
     )?;
     let door = Arc::new(mypikpak_scrape::javdb::door::JavDbDoor::new(Arc::new(

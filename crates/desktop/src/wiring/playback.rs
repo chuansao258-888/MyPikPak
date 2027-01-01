@@ -333,13 +333,14 @@ pub fn build_playback_services(
     foreground_gate: Arc<mypikpak_core::drive::ForegroundActivityGate>,
     preference_store: Arc<dyn mypikpak_core::settings::PreferenceStore>,
     settings_clock: Arc<dyn SettingsClock>,
+    feedback_hub: Arc<WorkspaceFeedbackHub>,
+    observer: Arc<dyn mypikpak_core::playback::PlaybackObserver>,
 ) -> (
     Arc<PlaybackService>,
     Arc<HistoryService>,
     Arc<WorkspaceFeedbackHub>,
     Option<Arc<crate::platform::mpv::MpvController>>,
 ) {
-    let feedback_hub = Arc::new(WorkspaceFeedbackHub::default());
     let clock: Arc<dyn PlaybackClock> = Arc::new(WallPlaybackClock);
     let history = Arc::new(
         HistoryService::new(clock, token_source, session.clone())
@@ -441,6 +442,7 @@ pub fn build_playback_services(
     if let Some(local_index) = local_index {
         service = service.with_local_film_source(Arc::new(SearchIndexLocalFilmSource(local_index)));
     }
+    service = service.with_observer(observer);
     let service = Arc::new(service);
     if let Some(rx) = mpv_rx
         && let Ok(handle) = tokio::runtime::Handle::try_current()
@@ -504,6 +506,13 @@ impl mypikpak_core::playback::ports::LocalFilmSource for SearchIndexLocalFilmSou
     }
 }
 
+/// In-memory settings for playback test constructors; notifications stay off.
+fn playback_test_settings() -> super::settings::SettingsAssembly {
+    let mut settings = super::settings::SettingsAssembly::in_memory();
+    settings.notifications = None;
+    settings
+}
+
 impl super::state::AppState {
     /// Single cleanup entry point for logout and login-session changes (M8-R40).
     pub async fn sync_playback_login_session(&self, active_login_session: Option<&str>) {
@@ -521,6 +530,12 @@ impl super::state::AppState {
             self.viewer_windows.destroy_all();
         }
         self.feedback_hub.retain_login_session(active_login_session);
+        let account = active_login_session
+            .and_then(|session_id| self.session.committed_account(session_id).ok());
+        self.subtitle_ai
+            .service
+            .retain_account(account.as_deref())
+            .await;
     }
 
     pub fn with_playback_services(
@@ -537,39 +552,19 @@ impl super::state::AppState {
             true,
             drive,
             super::assemblies::TransferAssembly::disabled(),
-            super::assembly::ServiceAssemblies {
-                adapter_kind: mypikpak_core::capability::AdapterKind::Fake,
-                trash: None,
-                token_source: None,
-                share: None,
-                uploads: None,
-                cloud: None,
-                archive: None,
-                search: super::assemblies::SearchAssembly::disabled(),
-                page_snapshots: None,
-                settings: super::settings::SettingsAssembly {
-                    store: Arc::new(super::settings::InMemoryPreferenceStore::default()),
-                    secrets: None,
-                    login_item: None,
-                    magnet_protocol: None,
-                    cli_switch: None,
-                    notifications: None,
-                    wallpaper: None,
-                    proxy_tester: None,
-                    proxy_consumer: None,
-                    update_feed: None,
-                },
-                wallpaper_store: None,
-                account_remote: None,
+            super::assembly::ServiceAssemblies::fake_without_media(
+                super::assemblies::SearchAssembly::disabled(),
+                playback_test_settings(),
+                None,
+                None,
                 playback,
-                display_store: None,
-                pin_store: None,
-                collection_store: None,
-                library_store: None,
-                thumbnail_remote: None,
-                thumbnail_link_store: None,
-                thumbnail_data_dir: None,
-            },
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ),
         )
     }
 
@@ -591,39 +586,19 @@ impl super::state::AppState {
             true,
             drive,
             super::assemblies::TransferAssembly::disabled(),
-            super::assembly::ServiceAssemblies {
-                adapter_kind: mypikpak_core::capability::AdapterKind::Fake,
-                trash: None,
-                token_source: None,
-                share: None,
-                uploads: None,
-                cloud: None,
-                archive: None,
+            super::assembly::ServiceAssemblies::fake_without_media(
                 search,
-                page_snapshots: None,
-                settings: super::settings::SettingsAssembly {
-                    store: Arc::new(super::settings::InMemoryPreferenceStore::default()),
-                    secrets: None,
-                    login_item: None,
-                    magnet_protocol: None,
-                    cli_switch: None,
-                    notifications: None,
-                    wallpaper: None,
-                    proxy_tester: None,
-                    proxy_consumer: None,
-                    update_feed: None,
-                },
-                wallpaper_store: None,
-                account_remote: None,
+                playback_test_settings(),
+                None,
+                None,
                 playback,
-                display_store: None,
-                pin_store: None,
-                collection_store: None,
-                library_store: None,
-                thumbnail_remote: None,
-                thumbnail_link_store: None,
-                thumbnail_data_dir: None,
-            },
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ),
         )
     }
 
@@ -643,39 +618,19 @@ impl super::state::AppState {
             true,
             drive,
             super::assemblies::TransferAssembly::disabled(),
-            super::assembly::ServiceAssemblies {
-                adapter_kind: mypikpak_core::capability::AdapterKind::Fake,
-                trash,
-                token_source: None,
-                share,
-                uploads: None,
-                cloud: None,
-                archive: None,
-                search: super::assemblies::SearchAssembly::disabled(),
-                page_snapshots: None,
-                settings: super::settings::SettingsAssembly {
-                    store: Arc::new(super::settings::InMemoryPreferenceStore::default()),
-                    secrets: None,
-                    login_item: None,
-                    magnet_protocol: None,
-                    cli_switch: None,
-                    notifications: None,
-                    wallpaper: None,
-                    proxy_tester: None,
-                    proxy_consumer: None,
-                    update_feed: None,
-                },
-                wallpaper_store: None,
-                account_remote: None,
+            super::assembly::ServiceAssemblies::fake_without_media(
+                super::assemblies::SearchAssembly::disabled(),
+                playback_test_settings(),
+                None,
+                None,
                 playback,
-                display_store: None,
-                pin_store: None,
-                collection_store: None,
-                library_store: None,
-                thumbnail_remote: None,
-                thumbnail_link_store: None,
-                thumbnail_data_dir: None,
-            },
+                trash,
+                None,
+                share,
+                None,
+                None,
+                None,
+            ),
         )
     }
 }

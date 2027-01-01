@@ -105,7 +105,7 @@ fn host() -> HostServices {
         page_snapshots: Some(db.clone() as Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>),
         display_store: Some(db.clone()),
         pin_store: Some(db.clone()),
-        collection_store: Some(db),
+        collection_store: Some(db.clone()),
         library_store: None,
         settings: SettingsAssembly {
             store: Arc::new(UnavailablePreferenceStore),
@@ -126,6 +126,8 @@ fn host() -> HostServices {
         subtitle_picker: None,
         data_dir: None,
         mpv_proxy_option: None,
+        run_store: Some(db),
+        proxy_rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule::Direct,
     }
 }
 

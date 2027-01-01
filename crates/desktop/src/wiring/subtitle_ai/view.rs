@@ -106,6 +106,12 @@ impl PlayerSubtitleView {
         lock(&self.shown).remove(playback_id);
     }
 
+    /// Whether this player session still holds a claimed AI subtitle.
+    #[cfg(test)]
+    pub fn holds_session(&self, playback_id: &PlaybackId) -> bool {
+        lock(&self.shown).contains_key(playback_id)
+    }
+
     fn playback(&self) -> Option<Arc<PlaybackService>> {
         self.playback.get().and_then(Weak::upgrade)
     }
@@ -198,39 +204,21 @@ impl SubtitleView for PlayerSubtitleView {
     }
 }
 
+/// Playback ports used by the view tests and the assembly tests.
 #[cfg(any(debug_assertions, feature = "dev-fake"))]
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(crate) mod playback_doubles {
     use super::*;
-    use crate::platform::credentials::FakeCredentialStore;
-    use mypikpak_core::{
-        capability::{AdapterKind, CapabilityService},
-        playback::{
-            DefaultAppOpener, FilmSource, HistoryService, HostActionSink, MediaDescriptor,
-            MediaSessionController, MediaStart, PlaybackClock, PlaybackRemote, SiblingsPage,
-            SoundLink, subtitle_ai::LanguageCode,
-        },
-        session::SessionService,
+    use mypikpak_core::playback::{
+        DefaultAppOpener, FilmSource, HostActionSink, MediaDescriptor, MediaSessionController,
+        MediaStart, PlaybackRemote, SiblingsPage, SoundLink,
     };
     use mypikpak_domain::playback::{
-        EntryId, MediaCategory, MediaEntryRef, MediaTrack, MediaVariant, PlaybackEvent,
-        PlaybackEventKind, PlaybackPhase, PlaybackRate, PlaybackState, StreamGrant, TrackKind,
-        VariantLabel, ViewerHostAction,
+        EntryId, MediaCategory, MediaVariant, PlaybackRate, StreamGrant, TrackKind, VariantLabel,
+        ViewerHostAction,
     };
-    #[cfg(any(debug_assertions, feature = "dev-fake"))]
-    use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
 
-    const TEST_ACCOUNT: &str = "synthetic-a";
-
-    struct StubClock;
-    impl PlaybackClock for StubClock {
-        fn now_ms(&self) -> i64 {
-            1_700_000_000_000
-        }
-    }
-
-    struct StubRemote;
+    pub(crate) struct StubRemote;
     impl PlaybackRemote for StubRemote {
         fn sound_link<'a>(
             &'a self,
@@ -265,7 +253,7 @@ mod tests {
         }
     }
 
-    struct StubFilms;
+    pub(crate) struct StubFilms;
     impl FilmSource for StubFilms {
         fn entry<'a>(
             &'a self,
@@ -303,9 +291,9 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct StubController {
-        loaded: Mutex<Vec<SubtitleSource>>,
-        updated: Mutex<Vec<(String, String)>>,
+    pub(crate) struct StubController {
+        pub(crate) loaded: Mutex<Vec<SubtitleSource>>,
+        pub(crate) updated: Mutex<Vec<(String, String)>>,
     }
     impl MediaSessionController for StubController {
         fn start<'a>(
@@ -376,14 +364,14 @@ mod tests {
         }
     }
 
-    struct StubOpener;
+    pub(crate) struct StubOpener;
     impl DefaultAppOpener for StubOpener {
         fn open<'a>(&'a self, _: &'a EntryId) -> PinFuture<'a, Result<(), DomainError>> {
             Box::pin(async { Ok(()) })
         }
     }
 
-    struct StubHost;
+    pub(crate) struct StubHost;
     impl HostActionSink for StubHost {
         fn request<'a>(
             &'a self,
@@ -392,6 +380,35 @@ mod tests {
             _: &'a SessionKey,
         ) -> PinFuture<'a, Result<bool, DomainError>> {
             Box::pin(async { Ok(true) })
+        }
+    }
+}
+
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::playback_doubles::{StubController, StubFilms, StubHost, StubOpener, StubRemote};
+    use super::*;
+    use crate::platform::credentials::FakeCredentialStore;
+    use mypikpak_core::{
+        capability::{AdapterKind, CapabilityService},
+        playback::{HistoryService, PlaybackClock, subtitle_ai::LanguageCode},
+        session::SessionService,
+    };
+    use mypikpak_domain::playback::{
+        EntryId, MediaTrack, PlaybackEvent, PlaybackEventKind, PlaybackPhase, PlaybackState,
+        TrackKind,
+    };
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
+    use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
+
+    const TEST_ACCOUNT: &str = "synthetic-a";
+
+    struct StubClock;
+    impl PlaybackClock for StubClock {
+        fn now_ms(&self) -> i64 {
+            1_700_000_000_000
         }
     }
 

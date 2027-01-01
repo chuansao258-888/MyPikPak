@@ -7,4 +7,4 @@ mod services;
 
 pub(in crate::wiring) use capabilities::{GatedAssembly, gate_services};
 pub(in crate::wiring) use constants::CATALOG;
-pub(in crate::wiring) use inputs::ServiceAssemblies;
+pub(in crate::wiring) use inputs::{ServiceAssemblies, SubtitleAiAssembly};

@@ -96,6 +96,12 @@ impl SubtitleAiService {
         lock(&self.state).snapshot(run_id)
     }
 
+    /// SAI-R12: whether this player session is still open to the run service.
+    // reuse-ignore: SAI-R12 assembly test reads whether the service recorded the player
+    pub fn player_is_open(&self, playback_id: &mypikpak_domain::playback::PlaybackId) -> bool {
+        lock(&self.state).players.contains_key(playback_id)
+    }
+
     fn publish(&self, state: &State) {
         self.snapshots.send_replace(state.snapshots());
     }

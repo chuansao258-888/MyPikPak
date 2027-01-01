@@ -7,7 +7,7 @@ use super::super::{
     settings::SettingsAssembly,
 };
 use mypikpak_core::{
-    capability::{AdapterKind, CatalogError},
+    capability::CatalogError,
     cloud::ports::{ArchiveRemote, CloudRemote},
     drive::DriveRemote,
     session::{AuthRemote, CredentialStore},
@@ -38,28 +38,19 @@ impl AppState {
             login_enabled,
             drive,
             transfers,
-            ServiceAssemblies {
-                adapter_kind: AdapterKind::Fake,
+            ServiceAssemblies::fake_without_media(
+                search,
+                SettingsAssembly::in_memory(),
+                None,
+                None,
+                super::super::playback::PlaybackAssembly::disabled(None),
                 trash,
                 token_source,
                 share,
                 uploads,
                 cloud,
                 archive,
-                search,
-                page_snapshots: None,
-                settings: SettingsAssembly::in_memory(),
-                wallpaper_store: None,
-                account_remote: None,
-                playback: super::super::playback::PlaybackAssembly::disabled(None),
-                display_store: None,
-                pin_store: None,
-                collection_store: None,
-                library_store: None,
-                thumbnail_remote: None,
-                thumbnail_link_store: None,
-                thumbnail_data_dir: None,
-            },
+            ),
         )
     }
 

@@ -324,6 +324,8 @@ pub fn build_state(http: Arc<ScriptedHttp>) -> (Arc<AppState>, tempfile::TempDir
         subtitle_picker: None,
         data_dir: None,
         mpv_proxy_option: None,
+        run_store: Some(db.clone()),
+        proxy_rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule::Direct,
     };
     let state = Arc::new(
         build_pikpak_state_with_catalog("opt-startup".into(), host, ports, CATALOG).unwrap(),

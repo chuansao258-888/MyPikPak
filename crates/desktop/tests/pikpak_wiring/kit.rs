@@ -364,6 +364,8 @@ pub fn build_real_state(
         subtitle_picker: None,
         data_dir: None,
         mpv_proxy_option: None,
+        run_store: Some(db.clone()),
+        proxy_rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule::Direct,
     };
     let api = Arc::new(CountingApi::with_responses("SENTINEL", api_responses));
     let (ports, auth, content, objects) = make_ports(api.clone(), "SENTINEL");

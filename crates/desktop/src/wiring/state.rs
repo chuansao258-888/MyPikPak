@@ -150,6 +150,7 @@ pub struct AppState {
     pub(super) upload_picker: Option<UploadPicker>,
     pub(super) close_guard: Mutex<mypikpak_core::desktop_policy::CloseGuard>,
     pub playback: Arc<PlaybackService>,
+    pub(crate) subtitle_ai: Arc<super::subtitle_ai::SubtitleAiRuntime>,
     pub play_history: Arc<HistoryService>,
     pub media_handles: Arc<MediaHandleRegistry>,
     pub thumbnails: Arc<ThumbnailService>,
