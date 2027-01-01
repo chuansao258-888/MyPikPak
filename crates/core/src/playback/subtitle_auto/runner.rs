@@ -34,18 +34,15 @@ impl PlaybackService {
                 .values()
                 .filter_map(|slot| {
                     let record = &slot.record;
-                    if record.is_released() || record.account != account {
-                        return None;
-                    }
-                    let core = crate::shared::sync::lock(&record.core);
-                    let entry = core.film.items.get(core.film.index as usize)?;
-                    if entry.category != MediaCategory::Video
-                        || entry.entry_id.is_shared()
-                        || !parents.contains(&entry.parent_id)
-                    {
-                        return None;
-                    }
-                    Some((Arc::clone(record), record.key_with(core.generation)))
+                    record.with_open_entry(account, |key, entry| {
+                        if entry.category != MediaCategory::Video
+                            || entry.entry_id.is_shared()
+                            || !parents.contains(&entry.parent_id)
+                        {
+                            return None;
+                        }
+                        Some((Arc::clone(record), key))
+                    })
                 })
                 .collect()
         };

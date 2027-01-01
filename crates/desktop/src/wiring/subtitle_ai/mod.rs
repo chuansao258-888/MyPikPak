@@ -3,3 +3,4 @@
 
 pub mod sound;
 pub mod upload;
+pub mod view;
