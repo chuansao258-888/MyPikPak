@@ -4,6 +4,7 @@
 //! guard `sai_r8_logs_only_through_the_named_function` holds this folder.
 
 mod detect;
+mod lines;
 mod listen;
 mod merge;
 mod parts;
@@ -23,8 +24,12 @@ pub use crate::limits::{
     SAI_SECOND_PASS_MIN_CONFIDENCE, SAI_SECOND_PASS_PIECE_MS, SAI_SECOND_ROUND_MS,
     SAI_SEEK_MOVES_START_MS,
 };
-pub use listen::{Heard, HeardLine};
+pub use listen::{Heard, HeardLine, SignTime};
 pub use parts::{Card, PARTS, Part, PartId, PartKind, PartPlace, PartState, PartStatus};
 pub use rounds::Piece;
-pub use run::{LanguageCode, Progress, RunKey, RunSnapshot, RunState, StoredRun};
-pub use translate::{TranslateBlock, TranslatedLine};
+pub use run::{
+    LanguageCode, Progress, RunKey, RunSnapshot, RunState, StoredRun, lines_from_json,
+    lines_to_json, pieces_from_json, pieces_to_json,
+};
+pub use service::{StartOutcome, StartRequest, SubtitleAiDeps, SubtitleAiService};
+pub use translate::{TranslateBlock, TranslatedLine, prompt as translate_prompt};

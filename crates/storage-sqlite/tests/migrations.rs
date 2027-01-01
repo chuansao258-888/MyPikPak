@@ -83,6 +83,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (36, migrations::checksum(migrations::MIGRATIONS[35].sql)),
             (37, migrations::checksum(migrations::MIGRATIONS[36].sql)),
             (38, migrations::checksum(migrations::MIGRATIONS[37].sql)),
+            (39, migrations::checksum(migrations::MIGRATIONS[38].sql)),
         ]
     );
 }
@@ -110,7 +111,7 @@ fn lup_merge_0031_inserts_before_applied_0032() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(versions.last(), Some(&38));
+    assert_eq!(versions.last(), Some(&39));
     assert!(versions.contains(&32));
     assert!(versions.contains(&31));
     migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
