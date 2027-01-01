@@ -41,6 +41,11 @@ pub(super) const TRANSFER_STATE: Flag = valued(
     "waiting, running, paused, failed, completed or open",
 );
 pub(super) const TO_LANG: Flag = valued("--to-lang", "lang", "Language of the subtitle (zh)");
+pub(super) const FROM_LANG: Flag = valued(
+    "--from-lang",
+    "lang",
+    "Language that is spoken; found by itself when left out",
+);
 pub(super) const NAME: Flag = valued(
     "--name",
     "text",

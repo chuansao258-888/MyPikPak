@@ -25,7 +25,7 @@ pub use crate::limits::{
     SAI_SECOND_PASS_MIN_CONFIDENCE, SAI_SECOND_PASS_PIECE_MS, SAI_SECOND_ROUND_MS,
     SAI_SEEK_MOVES_START_MS,
 };
-pub use listen::{Heard, HeardLine, SignTime};
+pub use listen::{Heard, HeardLine, SignTime, can_listen_to};
 pub use parts::{
     Card, PARTS, Part, PartId, PartKind, PartPlace, PartState, PartStatus, parts_are_ready,
 };

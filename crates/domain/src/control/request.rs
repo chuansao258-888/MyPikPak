@@ -399,6 +399,8 @@ pub enum ControlRequest {
         write: ControlWrite,
         video: String,
         to_lang: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_lang: Option<String>,
         wait: ControlWait,
     },
 }
@@ -860,6 +862,7 @@ mod tests {
                     write: write(),
                     video: "/A/b.mkv".to_owned(),
                     to_lang: "zh".to_owned(),
+                    from_lang: Some("ja".to_owned()),
                     wait: ControlWait::Done,
                 },
             ),

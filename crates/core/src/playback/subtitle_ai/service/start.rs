@@ -2,7 +2,8 @@
 //! source language or sound track starts it anew.
 
 use super::super::{
-    LanguageCode, RunKey, RunSnapshot, RunState, StoredRun, parts_are_ready, translate,
+    LanguageCode, RunKey, RunSnapshot, RunState, StoredRun, can_listen_to, parts_are_ready,
+    translate,
 };
 use super::{
     SubtitleAiService,
@@ -66,7 +67,11 @@ impl SubtitleAiService {
         request: StartRequest,
     ) -> Result<StartOutcome, DomainError> {
         let account = self.deps.session.committed_account(expected_session_id)?;
-        if !translate::can_translate_into(request.target.as_str()) {
+        let can_listen = request
+            .source
+            .as_ref()
+            .is_none_or(|source| can_listen_to(source.as_str()));
+        if !can_listen || !translate::can_translate_into(request.target.as_str()) {
             return Err(DomainError::InvalidInput);
         }
         let key = RunKey {

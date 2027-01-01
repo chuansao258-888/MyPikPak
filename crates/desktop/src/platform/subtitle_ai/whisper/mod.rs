@@ -22,7 +22,7 @@ use crate::{
 use mypikpak_core::playback::{
     PinFuture,
     subtitle_ai::{
-        Heard, HeardLine, LanguageCode, PartId, Piece, language as language_votes,
+        Heard, HeardLine, LanguageCode, PartId, Piece,
         ports::{SoundFile, SpeechEngine},
     },
 };
@@ -66,6 +66,17 @@ pub fn listen_timeout(sound_length_ms: u64) -> Duration {
 }
 
 impl SpeechEngine for WhisperEngine {
+    // reuse-ignore: Implements the SpeechEngine::find_language port method.
+    fn find_language<'a>(
+        &'a self,
+        sound: &'a SoundFile,
+    ) -> PinFuture<'a, Result<Vec<(LanguageCode, f32)>, DomainError>> {
+        Box::pin(async move {
+            let started = clock::monotonic_now();
+            self.detect_language(sound, started).await
+        })
+    }
+
     // reuse-ignore: Implements the SpeechEngine::listen port method.
     fn listen<'a>(
         &'a self,
@@ -125,22 +136,6 @@ impl WhisperEngine {
             return fail_log(started, "bad_output", Some(0));
         };
 
-        let (detected_language, votes) = if language.is_none() && !voices.is_empty() {
-            self.detect_language(
-                &engine_dir,
-                is_cuda,
-                &cli_exe,
-                &model,
-                sound,
-                &voices,
-                started,
-            )
-            .await?
-        } else {
-            (None, Vec::new())
-        };
-        let chosen_language = language.or(detected_language.as_ref());
-
         let out_stem = output_stem_for(&sound.path);
         let json_path = json_path_for(&out_stem);
         let mut cleanup = RemoveOnDrop::default();
@@ -149,7 +144,7 @@ impl WhisperEngine {
         let cli_spec = EngineSpec {
             program: cli_exe,
             inside: engine_dir,
-            args: args::first_pass(&model, &sound.path, chosen_language, &out_stem, &vad_model),
+            args: args::first_pass(&model, &sound.path, language, &out_stem, &vad_model),
             env: Vec::new(),
         };
         let cli_out = match self.runner.run(&cli_spec, timeout).await {
@@ -178,25 +173,51 @@ impl WhisperEngine {
             language: parsed.language,
             lines: parsed.lines,
             voices,
-            votes,
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
-    // reuse-ignore: Runs whisper-cli -l auto -dl across cut voice places; second_pass_batches only splits CLI batches.
+    // reuse-ignore: Runs VAD and whisper-cli -l auto -dl across cut voice places; returns raw per-place entries.
     async fn detect_language(
         &self,
-        engine_dir: &Path,
-        is_cuda: bool,
-        cli_exe: &Path,
-        model: &Path,
         sound: &SoundFile,
-        voices: &[Piece],
         started: Instant,
-    ) -> Result<(Option<LanguageCode>, Vec<(LanguageCode, f32)>), DomainError> {
-        let rel_places = language::places(voices, sound.piece);
+    ) -> Result<Vec<(LanguageCode, f32)>, DomainError> {
+        let Some((engine_dir, is_cuda)) = resolve_engine(self.paths.as_ref()) else {
+            return fail_log(started, "missing_part", None);
+        };
+        let Some(model) = resolve_model(self.paths.as_ref()) else {
+            return fail_log(started, "missing_part", None);
+        };
+        let Some(vad_model) = self.paths.ready_path(PartId::SileroVad) else {
+            return fail_log(started, "missing_part", None);
+        };
+        let Some(vad_exe) = find_exe(&engine_dir, VAD_EXE) else {
+            return fail_log(started, "missing_part", None);
+        };
+        let Some(cli_exe) = find_exe(&engine_dir, CLI_EXE) else {
+            return fail_log(started, "missing_part", None);
+        };
+
+        let timeout = listen_timeout(sound.piece.length_ms);
+        let vad_spec = EngineSpec {
+            program: vad_exe,
+            inside: engine_dir.clone(),
+            args: voices::args(&sound.path, &vad_model, SAI_VAD_THRESHOLD),
+            env: Vec::new(),
+        };
+        let vad_out = match self.runner.run(&vad_spec, timeout).await {
+            Ok(out) => out,
+            Err(_) => return fail_log(started, "engine_error", None),
+        };
+        check_exit(&vad_out, is_cuda, started)?;
+        let vad_stdout = String::from_utf8_lossy(&vad_out.stdout);
+        let Ok(voices) = voices::parse(&vad_stdout, sound.piece.start_ms) else {
+            return fail_log(started, "bad_output", Some(0));
+        };
+
+        let rel_places = language::places(&voices, sound.piece);
         if rel_places.is_empty() {
-            return Ok((None, Vec::new()));
+            return Ok(Vec::new());
         }
         let lang_started = clock::monotonic_now();
         let cut_pieces = match cut::cut_pieces(&sound.path, &rel_places) {
@@ -216,9 +237,9 @@ impl WhisperEngine {
             .map(|piece| piece.length_ms)
             .fold(0u64, u64::saturating_add);
         let spec = EngineSpec {
-            program: cli_exe.to_path_buf(),
-            inside: engine_dir.to_path_buf(),
-            args: language::args(model, &wav_refs),
+            program: cli_exe,
+            inside: engine_dir,
+            args: language::args(&model, &wav_refs),
             env: Vec::new(),
         };
         let out = match self.runner.run(&spec, listen_timeout(places_ms)).await {
@@ -228,9 +249,7 @@ impl WhisperEngine {
         check_exit(&out, is_cuda, started)?;
         drop(cleanup);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        let mut votes = Vec::new();
-        language_votes::add_votes(&mut votes, &language::parse(&stderr));
-        let chosen = language_votes::leader(&votes);
+        let found = language::parse(&stderr);
         log_step(
             "whisper_language",
             "ok",
@@ -238,7 +257,7 @@ impl WhisperEngine {
             Some(rel_places.len() as u64),
             Some(0),
         );
-        Ok((chosen, votes))
+        Ok(found)
     }
 
     // reuse-ignore: Orchestrates second-pass whisper-cli across cut pieces; calls cut::cut_pieces.
@@ -352,7 +371,6 @@ impl WhisperEngine {
             language,
             lines,
             voices: Vec::new(),
-            votes: Vec::new(),
         })
     }
 }

@@ -116,6 +116,7 @@ pub(super) fn request(
             write: given.write(),
             video: given.item(first)?,
             to_lang: given.value("--to-lang").unwrap_or("zh").to_owned(),
+            from_lang: given.value("--from-lang").map(str::to_owned),
             wait: given.wait(),
         },
         _ => {

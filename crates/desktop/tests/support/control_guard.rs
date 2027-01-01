@@ -90,7 +90,7 @@ const FIXED_LIST: &[&str] = &[
     "ControlRequest::ShareCreate{write, items, days, until, password, confirmed}",
     "ControlRequest::ShareView{link, passcode, folder, limit}",
     "ControlRequest::ShareSave{write, link, passcode, ids, folder}",
-    "ControlRequest::Subtitle{write, video, to_lang, wait}",
+    "ControlRequest::Subtitle{write, video, to_lang, from_lang, wait}",
 ];
 
 fn fields(fields: &syn::Fields) -> String {

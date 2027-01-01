@@ -463,7 +463,8 @@ async fn tail_log(
             } else {
                 Vec::new()
             };
-            let new_changed = if sink_alive && state.reply.is_none() {
+            // Also beside the reply: the last change often comes together with it.
+            let new_changed = if sink_alive {
                 state
                     .changed
                     .values()
@@ -822,6 +823,34 @@ mod tests {
             .await;
         assert_eq!(reply, written_reply(Some("acc-a"), 7));
         assert_eq!(runs.load(Ordering::Acquire), 1);
+    }
+
+    #[tokio::test]
+    async fn cli_r10_the_last_change_is_sent_beside_the_reply() {
+        let store = AnswerStore::with_limits(Duration::from_secs(600), 16);
+        let registry = TaskRegistry::new();
+        let gauge = ControlGauge::new();
+        let mut sink = CollectingSink::default();
+        // No await between the change and the end: both are there at one look.
+        let reply = store
+            .execute_write(
+                Some("acc-a".into()),
+                "req-last".into(),
+                mkdir_request("req-last", "/Last"),
+                &registry,
+                TaskScope::named("test.answers.last"),
+                &gauge,
+                &mut sink,
+                |mut write_sink| async move {
+                    write_sink.send_rows(vec![entry_row("r1")]).await;
+                    write_sink.send_changed(entry_row("r1")).await;
+                    written_reply(Some("acc-a"), 1)
+                },
+            )
+            .await;
+        assert_eq!(reply, written_reply(Some("acc-a"), 1));
+        assert_eq!(sink.rows, vec![entry_row("r1")]);
+        assert_eq!(sink.changed, vec![entry_row("r1")]);
     }
 
     #[tokio::test]

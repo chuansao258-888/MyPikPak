@@ -19,22 +19,18 @@ impl SubtitleAiService {
         is_first_round: bool,
     ) -> Result<(), DomainError> {
         let sound = self.read_sound(run, piece).await?;
-        let mut heard = self.hear(run, &sound, run.sure_source()).await?;
-        if !heard.votes.is_empty()
-            && let Some(leader) = run.record_votes(&heard.votes)
-            && leader != heard.language
-        {
-            heard = self.hear(run, &sound, Some(leader)).await?;
-        }
+        let outcome = self.listen_round(run, &sound).await;
         self.deps.sound.clear().await;
+        let (heard, found) = outcome?;
         let Heard {
             language,
             lines,
             voices,
-            votes: _,
         } = heard;
-        if !lines.is_empty() {
-            run.set_source(language.clone());
+        if let Some(found) = found
+            && !run.finish_language_round(&found, &language, lines.len(), piece.length_ms)
+        {
+            return self.save(run).await;
         }
         let piece = if run.goes_on_after(piece) {
             end_in_a_silence(piece, &voices, &lines)
@@ -53,6 +49,27 @@ impl SubtitleAiService {
         run.finish_piece(piece);
         self.unseen.add(run);
         self.save(run).await
+    }
+
+    async fn listen_round(
+        &self,
+        run: &ActiveRun,
+        sound: &SoundFile,
+    ) -> Result<(Heard, Option<Vec<(LanguageCode, f32)>>), DomainError> {
+        self.checkpoint(run, RunState::Listening).await?;
+        if !self.deps.computer.engines_fit_together() {
+            self.deps.translator.release().await;
+        }
+        let (asked_language, found) = match run.sure_source() {
+            Some(sure) => (Some(sure), None),
+            None => {
+                let found = self.deps.speech.find_language(sound).await?;
+                let picked = run.pick_language(&found);
+                (picked, Some(found))
+            }
+        };
+        let heard = self.hear(run, sound, asked_language).await?;
+        Ok((heard, found))
     }
 
     /// Waits while a player buffers (SAI-R9) and compares the account; after it
@@ -96,10 +113,6 @@ impl SubtitleAiService {
         sound: &SoundFile,
         asked_language: Option<LanguageCode>,
     ) -> Result<Heard, DomainError> {
-        self.checkpoint(run, RunState::Listening).await?;
-        if !self.deps.computer.engines_fit_together() {
-            self.deps.translator.release().await;
-        }
         let speech = &self.deps.speech;
         let first = speech.listen(sound, asked_language.as_ref(), &[]).await?;
         let places = second_pass::places(&first.voices, &first.lines);

@@ -96,7 +96,7 @@ pub(super) const SUBTITLE: Spec = spec!(
     "subtitle",
     "<video>",
     One,
-    &[TO_LANG, WAIT, FOLLOW, DRY_RUN],
+    &[TO_LANG, FROM_LANG, WAIT, FOLLOW, DRY_RUN],
     "Make an AI subtitle beside a video",
     "mypikpak subtitle /Movies/a.mkv --wait",
     true,
