@@ -142,6 +142,17 @@ async fn search_over_building_generation_and_l2_without_active_generation() {
     );
 }
 
+/// The read runs on a thread of its own: waits until `wanted` calls were made, at
+/// most 5 s, and then gives one too many the time to show.
+async fn settled_calls(source: &ProgrammableSource, wanted: usize) -> usize {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while source.changes_calls.load(Relaxed) < wanted && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    source.changes_calls.load(Relaxed)
+}
+
 #[tokio::test]
 async fn focus_trigger_uses_shared_one_second_throttle_with_injected_clock() {
     let source = Arc::new(ProgrammableSource::default());
@@ -167,17 +178,13 @@ async fn focus_trigger_uses_shared_one_second_throttle_with_injected_clock() {
     // wait for the next session commit and needed an ambient Tokio reactor).
     h.clock.advance(10 * 60 * 1000);
     h.service.on_app_focused().await;
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls + 1);
+    let calls = settled_calls(&source, baseline_calls + 1).await;
+    assert_eq!(calls, baseline_calls + 1);
 
     // Another focus is delayed by the shared one-second throttle.
     h.service.on_app_focused_for_session(&sid);
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls + 2);
+    let calls = settled_calls(&source, baseline_calls + 2).await;
+    assert_eq!(calls, baseline_calls + 2);
     assert!(
         h.clock
             .sleeps
@@ -189,10 +196,8 @@ async fn focus_trigger_uses_shared_one_second_throttle_with_injected_clock() {
     // Once one second elapsed, a new focus can run once more.
     h.clock.advance(FOCUS_L3_THROTTLE_MS);
     h.service.on_app_focused_for_session(&sid);
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(source.changes_calls.load(Relaxed), baseline_calls + 3);
+    let calls = settled_calls(&source, baseline_calls + 3).await;
+    assert_eq!(calls, baseline_calls + 3);
 
     // Unused AtomicUsize warning guard if needed.
     let _ = AtomicUsize::new(0);
