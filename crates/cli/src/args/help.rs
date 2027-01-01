@@ -86,6 +86,7 @@ fn flags_tree(flags: &[Flag]) -> Value {
         .collect()
 }
 
+// reuse-ignore: the help as JSON, from the table of commands; fixed_message holds the texts of the errors
 pub(crate) fn help_tree(command: Option<&str>) -> Value {
     let commands: Value = COMMANDS
         .iter()

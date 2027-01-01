@@ -61,6 +61,7 @@ pub enum StartOutcome {
 }
 
 impl SubtitleAiService {
+    // reuse-ignore: begins or joins a run; stored_of_entry only reads the newest stored one
     pub async fn start(
         self: &Arc<Self>,
         expected_session_id: &str,

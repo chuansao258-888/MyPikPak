@@ -9,6 +9,7 @@ use crate::limits::{
 /// The votes a run begins with. A film name hint adds `SAI_LANGUAGE_HINT_VOTE`,
 /// and a run that goes on adds one vote per ten finished minutes for its last
 /// language (at most `SAI_LANGUAGE_SURE_SUM`). Both add up.
+// reuse-ignore: adds up the votes a run begins with; SAI_LANGUAGE_HINT_VOTE is one of its weights
 pub(super) fn first_votes(stored: &StoredRun) -> Vec<(LanguageCode, f32)> {
     let mut votes = Vec::new();
     if let Some(hinted) = hint(&stored.video_name) {

@@ -242,6 +242,7 @@ fn fill_secret(call: &mut Call, input: &mut Input<'_>) -> Result<(), ControlErro
 }
 
 /// What CLI-R8 asks about, when the command needs a yes.
+// reuse-ignore: the question before a command that needs a yes; command_op gives the name for the log
 fn question(request: &ControlRequest) -> Option<String> {
     let count = |count: usize, one: &str| match count {
         1 => format!("1 {one}"),

@@ -248,6 +248,7 @@ impl PartStore for Store {
             Ok(())
         })
     }
+    // reuse-ignore: the PartStore port: free and needed bytes at the place of the parts
     fn space<'a>(
         &'a self,
         folder: Option<&'a str>,

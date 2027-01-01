@@ -12332,15 +12332,15 @@
       "kind": "rust-fn",
       "name": "first_votes",
       "path": "crates/core/src/playback/subtitle_ai/language.rs",
-      "line": 12,
+      "line": 13,
       "signature": "pub(super) fn first_votes(stored: &StoredRun) -> Vec<(LanguageCode, f32)>",
-      "doc": "The votes a run begins with. A film name hint adds `SAI_LANGUAGE_HINT_VOTE`,"
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "hint",
       "path": "crates/core/src/playback/subtitle_ai/language.rs",
-      "line": 27,
+      "line": 28,
       "signature": "pub fn hint(video_name: &str) -> Option<LanguageCode>",
       "doc": "Hints at the spoken language from the film name: kana means Japanese, Hangul"
     },
@@ -12348,7 +12348,7 @@
       "kind": "rust-fn",
       "name": "votes_of",
       "path": "crates/core/src/playback/subtitle_ai/language.rs",
-      "line": 65,
+      "line": 66,
       "signature": "pub fn votes_of( found: &[(LanguageCode, f32)], kept_lines: usize, piece_ms: u64, ) -> Vec<(LanguageCode, f32)>",
       "doc": ""
     },
@@ -12356,7 +12356,7 @@
       "kind": "rust-fn",
       "name": "squared_votes",
       "path": "crates/core/src/playback/subtitle_ai/language.rs",
-      "line": 81,
+      "line": 82,
       "signature": "pub(super) fn squared_votes(found: &[(LanguageCode, f32)]) -> Vec<(LanguageCode, f32)>",
       "doc": ""
     },
@@ -12364,7 +12364,7 @@
       "kind": "rust-fn",
       "name": "add_votes",
       "path": "crates/core/src/playback/subtitle_ai/language.rs",
-      "line": 97,
+      "line": 98,
       "signature": "pub fn add_votes(total: &mut Vec<(LanguageCode, f32)>, more: &[(LanguageCode, f32)])",
       "doc": "Adds `more` votes into `total`, keeping one entry per language."
     },
@@ -12372,7 +12372,7 @@
       "kind": "rust-fn",
       "name": "leader",
       "path": "crates/core/src/playback/subtitle_ai/language.rs",
-      "line": 111,
+      "line": 112,
       "signature": "pub fn leader(votes: &[(LanguageCode, f32)]) -> Option<LanguageCode>",
       "doc": "The language with the highest sum of votes."
     },
@@ -12380,7 +12380,7 @@
       "kind": "rust-fn",
       "name": "sure",
       "path": "crates/core/src/playback/subtitle_ai/language.rs",
-      "line": 125,
+      "line": 126,
       "signature": "pub fn sure(votes: &[(LanguageCode, f32)]) -> Option<LanguageCode>",
       "doc": ""
     },
@@ -13756,7 +13756,7 @@
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 64,
+      "line": 65,
       "signature": "pub async fn start( self: &Arc<Self>, expected_session_id: &str, request: StartRequest, ) -> Result<StartOutcome, DomainError>",
       "doc": ""
     },
@@ -13764,7 +13764,7 @@
       "kind": "rust-fn",
       "name": "stop",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 117,
+      "line": 118,
       "signature": "pub fn stop(&self, run_id: &str)",
       "doc": "「停止」. The lines stay, a later start goes on from them. A finished film"
     },
@@ -13772,7 +13772,7 @@
       "kind": "rust-fn",
       "name": "refusal",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 129,
+      "line": 130,
       "signature": "fn refusal(&self, request: &StartRequest) -> Option<StartOutcome>",
       "doc": ""
     },
@@ -13780,7 +13780,7 @@
       "kind": "rust-fn",
       "name": "join_active",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 142,
+      "line": 143,
       "signature": "fn join_active(&self, key: &RunKey, request: &StartRequest) -> Option<RunSnapshot>",
       "doc": "A second start of a run that is there already only changes its place."
     },
@@ -13788,7 +13788,7 @@
       "kind": "rust-fn",
       "name": "admit",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 155,
+      "line": 156,
       "signature": "async fn admit( self: &Arc<Self>, run: Arc<ActiveRun>, first: bool, ) -> Result<RunSnapshot, DomainError>",
       "doc": ""
     },
@@ -13796,7 +13796,7 @@
       "kind": "rust-fn",
       "name": "ensure_worker",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 183,
+      "line": 184,
       "signature": "fn ensure_worker( self: &Arc<Self>, state: &mut State, account: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -13900,7 +13900,7 @@
       "kind": "rust-fn",
       "name": "next_step",
       "path": "crates/core/src/playback/subtitle_ai/service/worker.rs",
-      "line": 84,
+      "line": 85,
       "signature": "async fn next_step(self: &Arc<Self>, run: &Arc<ActiveRun>) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -13908,7 +13908,7 @@
       "kind": "rust-fn",
       "name": "end_run",
       "path": "crates/core/src/playback/subtitle_ai/service/worker.rs",
-      "line": 112,
+      "line": 113,
       "signature": "pub(super) async fn end_run(&self, run: &ActiveRun, last: RunState)",
       "doc": "Writes the last state of a run and tells it once. The run of an account"
     },
@@ -13916,7 +13916,7 @@
       "kind": "rust-fn",
       "name": "tell",
       "path": "crates/core/src/playback/subtitle_ai/service/worker.rs",
-      "line": 140,
+      "line": 141,
       "signature": "pub(super) fn tell(&self, run: &ActiveRun, notice: RunNotice)",
       "doc": ""
     },
@@ -26708,15 +26708,15 @@
       "kind": "rust-fn",
       "name": "decode",
       "path": "crates/desktop/src/platform/mpv/decode.rs",
-      "line": 81,
+      "line": 82,
       "signature": "pub async fn decode(request: DecodeRequest) -> Result<(), DecodeError>",
-      "doc": "Decode one piece; dropping this future requests termination of its worker."
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "length",
       "path": "crates/desktop/src/platform/mpv/decode.rs",
-      "line": 112,
+      "line": 113,
       "signature": "pub async fn length(request: LengthRequest) -> Result<u64, DecodeError>",
       "doc": "Read a film's length in milliseconds without creating any sound file."
     },
@@ -26724,7 +26724,7 @@
       "kind": "rust-fn",
       "name": "is_speech_format",
       "path": "crates/desktop/src/platform/mpv/decode.rs",
-      "line": 353,
+      "line": 354,
       "signature": "pub fn is_speech_format(fmt: &[u8; 16]) -> bool",
       "doc": "Mono, 16 kHz, 16 bit PCM. libmpv writes the extensible tag 0xFFFE, the cut"
     },
@@ -26732,7 +26732,7 @@
       "kind": "rust-fn",
       "name": "validate_wav",
       "path": "crates/desktop/src/platform/mpv/decode.rs",
-      "line": 362,
+      "line": 363,
       "signature": "pub fn validate_wav(path: &Path) -> Result<(), DecodeError>",
       "doc": ""
     },
@@ -29564,7 +29564,7 @@
       "kind": "rust-fn",
       "name": "space",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 251,
+      "line": 252,
       "signature": "fn space<'a>( &'a self, folder: Option<&'a str>, ) -> PinFuture<'a, Result<PartSpace, DomainError>>",
       "doc": ""
     },
@@ -29572,7 +29572,7 @@
       "kind": "rust-fn",
       "name": "download",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 287,
+      "line": 288,
       "signature": "fn download<'a>(&'a self, folder: Option<&'a str>) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -29580,7 +29580,7 @@
       "kind": "rust-fn",
       "name": "use_picked",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 371,
+      "line": 372,
       "signature": "fn use_picked<'a>( &'a self, part: PartId, file: &'a str, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -29588,7 +29588,7 @@
       "kind": "rust-fn",
       "name": "delete_downloaded",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 408,
+      "line": 409,
       "signature": "fn delete_downloaded(&self) -> PinFuture<'_, Result<(), DomainError>>",
       "doc": ""
     },
@@ -29596,7 +29596,7 @@
       "kind": "rust-fn",
       "name": "folder_path",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 454,
+      "line": 455,
       "signature": "fn folder_path(&self) -> String",
       "doc": ""
     },
@@ -29604,7 +29604,7 @@
       "kind": "rust-fn",
       "name": "card",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 460,
+      "line": 461,
       "signature": "fn card(&self) -> mypikpak_core::playback::subtitle_ai::Card",
       "doc": ""
     },
@@ -29612,7 +29612,7 @@
       "kind": "rust-fn",
       "name": "installed_bytes",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 466,
+      "line": 467,
       "signature": "fn installed_bytes(&self) -> u64",
       "doc": ""
     },
@@ -29620,7 +29620,7 @@
       "kind": "rust-fn",
       "name": "identify_picked",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 474,
+      "line": 475,
       "signature": "fn identify_picked<'a>( &'a self, file: &'a str, ) -> PinFuture<'a, Result<Option<PartId>, DomainError>>",
       "doc": ""
     },
@@ -34484,7 +34484,7 @@
       "kind": "rust-fn",
       "name": "task_to_row",
       "path": "crates/desktop/src/wiring/control/write/transfers/mod.rs",
-      "line": 842,
+      "line": 843,
       "signature": "pub(super) fn task_to_row(task: &TransferTaskView) -> TransferRow",
       "doc": ""
     },
@@ -34492,7 +34492,7 @@
       "kind": "rust-fn",
       "name": "job_to_row",
       "path": "crates/desktop/src/wiring/control/write/transfers/mod.rs",
-      "line": 867,
+      "line": 868,
       "signature": "pub(super) fn job_to_row(job: &UploadFolderJobView) -> TransferRow",
       "doc": ""
     },
@@ -34500,7 +34500,7 @@
       "kind": "rust-fn",
       "name": "wait_ended",
       "path": "crates/desktop/src/wiring/control/write/transfers/mod.rs",
-      "line": 901,
+      "line": 902,
       "signature": "pub(super) fn wait_ended(state: TransferState) -> bool",
       "doc": ""
     },

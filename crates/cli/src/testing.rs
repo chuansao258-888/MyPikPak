@@ -67,6 +67,7 @@ impl Host for FakeHost {
         "test-request".into()
     }
 }
+// reuse-ignore: a pipe for the tests of the client, which does not depend on the app
 pub(crate) fn make_pipe(name: &str) -> OwnedHandle {
     let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
     // The user owns it, as in the app; an elevated process would make the group of administrators the owner.

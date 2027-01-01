@@ -78,6 +78,7 @@ struct LengthJob<'a> {
 }
 
 /// Decode one piece; dropping this future requests termination of its worker.
+// reuse-ignore: writes one piece of sound with libmpv; the port `piece` calls it
 pub async fn decode(request: DecodeRequest) -> Result<(), DecodeError> {
     let DecodeRequest {
         api,

@@ -81,6 +81,7 @@ impl SubtitleAiService {
         }
     }
 
+    // reuse-ignore: chooses between another round and the end; read_sound reads the sound of one round
     async fn next_step(self: &Arc<Self>, run: &Arc<ActiveRun>) -> Result<(), DomainError> {
         if run.duration_ms() == 0 {
             let audio_track = run.audio_track();

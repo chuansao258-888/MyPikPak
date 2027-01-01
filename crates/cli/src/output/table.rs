@@ -126,6 +126,7 @@ fn entry_cells(entry: &EntryRow) -> Vec<String> {
     ]
 }
 
+// reuse-ignore: turns a ControlRow into the cells of its table line
 fn cells(row: &ControlRow) -> Vec<String> {
     match row {
         ControlRow::Entry(entry) => entry_cells(entry),
@@ -276,6 +277,7 @@ fn share_cells(row: &ShareRow) -> Vec<String> {
     ]
 }
 
+// reuse-ignore: the column names that belong to the kind of a ControlRow
 fn header(row: &ControlRow) -> Vec<String> {
     let names: &[&str] = match row {
         ControlRow::Entry(entry) if entry.purge_at.is_some() => {

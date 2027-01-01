@@ -809,6 +809,7 @@ fn matches_transfer_state(filter: Option<&str>, state: TransferState) -> bool {
     }
 }
 
+// reuse-ignore: lists the queue once; for_transfers waits for the end of chosen transfers
 async fn queue_rows(
     ctx: &dyn TransfersContext,
     session_id: &str,
