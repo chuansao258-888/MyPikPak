@@ -76,6 +76,47 @@ async fn sai_r5_no_round_begins_within_a_word() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn sai_r5_a_spoken_title_does_not_decide_the_language() {
+    let bench = Bench::new().await;
+    bench.world.english_until.store(60_000, Ordering::Relaxed);
+    let run = bench
+        .start(StartRequest {
+            duration_ms: 1_500_000,
+            ..request("a")
+        })
+        .await;
+    bench.until_state(&run.request_id, RunState::Done).await;
+    // 6 lines after the first round, 24 after the second one.
+    assert_eq!(
+        *lock(&bench.world.asked),
+        [
+            None,
+            None,
+            Some("ja".into()),
+            Some("ja".into()),
+            Some("ja".into())
+        ]
+    );
+    assert_eq!(
+        bench.world.only_run().source.unwrap().as_str(),
+        "ja",
+        "the later rounds count"
+    );
+
+    let bench = Bench::new().await;
+    bench.world.english_until.store(60_000, Ordering::Relaxed);
+    let run = bench
+        .start(StartRequest {
+            source: Some(LanguageCode::parse("ko").unwrap()),
+            ..request("a")
+        })
+        .await;
+    bench.until_state(&run.request_id, RunState::Done).await;
+    let asked = lock(&bench.world.asked).clone();
+    assert!(asked.iter().all(|code| code.as_deref() == Some("ko")));
+}
+
+#[tokio::test(start_paused = true)]
 async fn sai_r5_another_source_language_starts_anew() {
     let bench = Bench::new().await;
     let first = bench.start(request("a")).await;

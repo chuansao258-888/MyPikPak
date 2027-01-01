@@ -88,7 +88,9 @@ impl SubtitleAiService {
             self.deps.translator.release().await;
         }
         let speech = &self.deps.speech;
-        let first = speech.listen(sound, run.source().as_ref(), &[]).await?;
+        let first = speech
+            .listen(sound, run.sure_source().as_ref(), &[])
+            .await?;
         let places = second_pass::places(&first.voices, &first.lines);
         let second = if places.is_empty() {
             Vec::new()

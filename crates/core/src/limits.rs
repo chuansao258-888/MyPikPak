@@ -112,6 +112,9 @@ pub const SAI_ROUND_MIN_MS: u64 = 1_000;
 /// A round ends in a silence of at least this length: whisper.cpp leaves the
 /// marks out of all lines when the sound begins in the middle of a word.
 pub const SAI_ROUND_END_SILENCE_MS: u64 = 300;
+/// The language is looked for in every round until a run has this many lines: a
+/// song or a spoken title at the beginning does not decide for the whole film.
+pub const SAI_SOURCE_SURE_LINES: usize = 20;
 /// SAI-R5: a seek further than this outside the finished part moves the start.
 pub const SAI_SEEK_MOVES_START_MS: u64 = 60_000;
 /// Lines of one block for the translator, and the lines before it as background.

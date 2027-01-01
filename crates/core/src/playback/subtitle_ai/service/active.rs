@@ -5,7 +5,10 @@ use super::super::{
     rounds::{Cursor, add_done, goes_on_after},
     srt,
 };
-use crate::{limits::SAI_BACKGROUND_LINES, shared::sync::lock};
+use crate::{
+    limits::{SAI_BACKGROUND_LINES, SAI_SOURCE_SURE_LINES},
+    shared::sync::lock,
+};
 use mypikpak_domain::drive::EntryId;
 use std::{
     future::pending,
@@ -147,12 +150,19 @@ impl ActiveRun {
         lock(&self.work).stored.audio_track.clone()
     }
 
-    pub(super) fn source(&self) -> Option<LanguageCode> {
-        lock(&self.work).stored.source.clone()
+    /// The language to listen for; `None` while the engine has to find it.
+    pub(super) fn sure_source(&self) -> Option<LanguageCode> {
+        let work = lock(&self.work);
+        is_source_sure(&work.stored)
+            .then(|| work.stored.source.clone())
+            .flatten()
     }
 
     pub(super) fn set_source(&self, language: LanguageCode) {
-        lock(&self.work).stored.source.get_or_insert(language);
+        let stored = &mut lock(&self.work).stored;
+        if !is_source_sure(stored) {
+            stored.source = Some(language);
+        }
     }
 
     /// A piece that is done again loses the lines of the try before.
@@ -203,4 +213,9 @@ impl ActiveRun {
     pub(super) fn srt_text(&self) -> Option<String> {
         srt::write(&lock(&self.work).stored.lines)
     }
+}
+
+fn is_source_sure(stored: &StoredRun) -> bool {
+    stored.asked_source.is_some()
+        || stored.source.is_some() && stored.lines.len() >= SAI_SOURCE_SURE_LINES
 }

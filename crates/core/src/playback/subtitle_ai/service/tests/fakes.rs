@@ -14,7 +14,7 @@ use std::{
     collections::HashMap,
     sync::{
         Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
 };
 use tokio::sync::watch;
@@ -33,6 +33,10 @@ pub struct World {
     pub files: Mutex<HashMap<String, EntryId>>,
     pub taken: Mutex<Vec<String>>,
     pub silent: AtomicBool,
+    /// The language of everything before this place is English, not Japanese.
+    pub english_until: AtomicU64,
+    /// The language each listening asked for.
+    pub asked: Mutex<Vec<Option<String>>>,
     /// Each line is spoken for 6 s, not for 2 s.
     pub talkative: AtomicBool,
     pub engines_fit: AtomicBool,
@@ -55,6 +59,8 @@ impl World {
             files: Mutex::default(),
             taken: Mutex::default(),
             silent: AtomicBool::new(false),
+            english_until: AtomicU64::new(0),
+            asked: Mutex::default(),
             talkative: AtomicBool::new(false),
             engines_fit: AtomicBool::new(true),
             answer_lost: AtomicBool::new(false),
@@ -158,6 +164,12 @@ impl SpeechEngine for World {
         Box::pin(async move {
             self.pass(format!("listen {}", sound.piece.start_ms))
                 .await?;
+            lock(&self.asked).push(language.map(|code| code.as_str().to_owned()));
+            let found = if sound.piece.start_ms < self.english_until.load(Ordering::Relaxed) {
+                "en"
+            } else {
+                "ja"
+            };
             let is_silent = self.silent.load(Ordering::Relaxed);
             let speaks_ms = if self.talkative.load(Ordering::Relaxed) {
                 6_000
@@ -186,7 +198,7 @@ impl SpeechEngine for World {
             Ok(Heard {
                 language: language
                     .cloned()
-                    .unwrap_or_else(|| LanguageCode::parse("ja").unwrap()),
+                    .unwrap_or_else(|| LanguageCode::parse(found).unwrap()),
                 lines,
                 voices,
             })
