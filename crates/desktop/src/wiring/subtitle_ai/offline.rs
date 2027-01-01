@@ -119,6 +119,19 @@ impl RunStore for MemoryRuns {
     }
 
     // reuse-ignore: RunStore port method
+    fn load_runs_of_entry(
+        &self,
+        account: &str,
+        entry: &EntryId,
+    ) -> Result<Vec<StoredRun>, DomainError> {
+        Ok(lock(&self.rows)
+            .values()
+            .filter(|run| run.key.account == account && run.key.entry == *entry)
+            .cloned()
+            .collect())
+    }
+
+    // reuse-ignore: RunStore port method
     fn save_run(&self, run: &StoredRun) -> Result<(), DomainError> {
         lock(&self.rows).insert(run.key.clone(), run.clone());
         Ok(())

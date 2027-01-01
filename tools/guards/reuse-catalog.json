@@ -36178,9 +36178,17 @@
     },
     {
       "kind": "rust-fn",
-      "name": "save_run",
+      "name": "load_runs_of_entry",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
       "line": 122,
+      "signature": "fn load_runs_of_entry( &self, account: &str, entry: &EntryId, ) -> Result<Vec<StoredRun>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "save_run",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 135,
       "signature": "fn save_run(&self, run: &StoredRun) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -36188,7 +36196,7 @@
       "kind": "rust-fn",
       "name": "list_open_uploads",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 128,
+      "line": 141,
       "signature": "fn list_open_uploads(&self, account: &str) -> Result<Vec<StoredRun>, DomainError>",
       "doc": ""
     },
@@ -36196,7 +36204,7 @@
       "kind": "rust-fn",
       "name": "delete_runs_before",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 140,
+      "line": 153,
       "signature": "fn delete_runs_before(&self, _updated_at_ms: i64) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -36204,7 +36212,7 @@
       "kind": "rust-fn",
       "name": "piece",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 149,
+      "line": 162,
       "signature": "fn piece<'a>( &'a self, _account: &'a str, _entry: &'a EntryId, _audio_track: Option<&'a str>, _piece: Piece, ) -> PinFuture<'a, Result<SoundFile, DomainError>>",
       "doc": ""
     },
@@ -36212,7 +36220,7 @@
       "kind": "rust-fn",
       "name": "clear",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 160,
+      "line": 173,
       "signature": "fn clear(&self) -> PinFuture<'_, ()>",
       "doc": ""
     },
@@ -36220,7 +36228,7 @@
       "kind": "rust-fn",
       "name": "listen",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 169,
+      "line": 182,
       "signature": "fn listen<'a>( &'a self, _sound: &'a SoundFile, _language: Option<&'a LanguageCode>, _pieces: &'a [Piece], ) -> PinFuture<'a, Result<Heard, DomainError>>",
       "doc": ""
     },
@@ -36228,7 +36236,7 @@
       "kind": "rust-fn",
       "name": "translate",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 183,
+      "line": 196,
       "signature": "fn translate<'a>( &'a self, _block: &'a TranslateBlock, ) -> PinFuture<'a, Result<String, DomainError>>",
       "doc": ""
     },
@@ -36236,7 +36244,7 @@
       "kind": "rust-fn",
       "name": "release",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 191,
+      "line": 204,
       "signature": "fn release(&self) -> PinFuture<'_, ()>",
       "doc": ""
     },
@@ -36244,7 +36252,7 @@
       "kind": "rust-fn",
       "name": "taken_names",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 200,
+      "line": 213,
       "signature": "fn taken_names<'a>( &'a self, _account: &'a str, _parent: Option<&'a EntryId>, _names: &'a [String], ) -> PinFuture<'a, Result<Vec<String>, DomainError>>",
       "doc": ""
     },
@@ -36252,7 +36260,7 @@
       "kind": "rust-fn",
       "name": "put",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 210,
+      "line": 223,
       "signature": "fn put<'a>( &'a self, _account: &'a str, _parent: Option<&'a EntryId>, _name: &'a str, _bytes: Vec<u8>, _request_id: &'a str, ) -> PinFuture<'a, Result<EntryId, DomainError>>",
       "doc": ""
     },
@@ -36260,7 +36268,7 @@
       "kind": "rust-fn",
       "name": "outcome",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 222,
+      "line": 235,
       "signature": "fn outcome<'a>( &'a self, _account: &'a str, _request_id: &'a str, ) -> PinFuture<'a, Result<Option<EntryId>, DomainError>>",
       "doc": ""
     },
@@ -36268,7 +36276,7 @@
       "kind": "rust-fn",
       "name": "engines_fit_together",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 235,
+      "line": 248,
       "signature": "fn engines_fit_together(&self) -> bool",
       "doc": ""
     },
@@ -36276,7 +36284,7 @@
       "kind": "rust-fn",
       "name": "battery_percent",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 240,
+      "line": 253,
       "signature": "fn battery_percent(&self) -> Option<u8>",
       "doc": ""
     },
@@ -36284,7 +36292,7 @@
       "kind": "rust-fn",
       "name": "now_ms",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 249,
+      "line": 262,
       "signature": "fn now_ms(&self) -> i64",
       "doc": ""
     },
@@ -36292,7 +36300,7 @@
       "kind": "rust-fn",
       "name": "missing_sound",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 255,
+      "line": 268,
       "signature": "pub fn missing_sound() -> Arc<dyn SoundSource>",
       "doc": "Sound source that never reads a link or writes a file."
     },
@@ -36300,7 +36308,7 @@
       "kind": "rust-fn",
       "name": "memory_runs",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 260,
+      "line": 273,
       "signature": "pub fn memory_runs() -> Arc<dyn RunStore>",
       "doc": "Run table kept in memory when the SQLite store is not wired."
     },
@@ -36308,7 +36316,7 @@
       "kind": "rust-fn",
       "name": "runtime",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 266,
+      "line": 279,
       "signature": "pub fn runtime( session: Arc<SessionService>, hub: Arc<WorkspaceFeedbackHub>, tasks: TaskRegistry, ) -> SubtitleAiRuntime",
       "doc": ""
     },
@@ -36316,7 +36324,7 @@
       "kind": "rust-fn",
       "name": "revoke",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 303,
+      "line": 316,
       "signature": "pub fn revoke(&self, _id: &str) {} // reuse-ignore: PartGrants port method pub fn folder(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError>",
       "doc": ""
     },
@@ -36324,7 +36332,7 @@
       "kind": "rust-fn",
       "name": "folder",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 306,
+      "line": 319,
       "signature": "pub fn folder(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError>",
       "doc": ""
     },
@@ -36332,7 +36340,7 @@
       "kind": "rust-fn",
       "name": "file",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 311,
+      "line": 324,
       "signature": "pub fn file(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError>",
       "doc": ""
     },
