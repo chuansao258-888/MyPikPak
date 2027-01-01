@@ -19,10 +19,34 @@ pub const MAX_PENDING_SAVE_ORDERS: usize = 32;
 
 /// Connections of the command line at once; one more is told `busy`.
 pub const CONTROL_MAX_CONNECTIONS: usize = 8;
+/// Extra pipe instances so the next one exists before a client is served (CLI-R3).
+pub const CONTROL_PIPE_INSTANCE_HEADROOM: usize = 2;
 /// CLI-R12: how long the answer to a `request_id` is kept.
 pub const CONTROL_ANSWER_KEEP: Duration = Duration::from_secs(600);
+/// CLI-R12: maximum kept answers per account before oldest finished entries are evicted.
+pub const CONTROL_ANSWER_MAX_ENTRIES: usize = 1_024;
 /// CLI-R5: an app that was never shown ends after this time without work.
 pub const HEADLESS_IDLE_END: Duration = Duration::from_secs(60);
+/// How long one control-pipe frame read waits.
+pub const CONTROL_FRAME_READ_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a `busy` reply may take to write before the extra client is dropped.
+pub const CONTROL_BUSY_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
+/// How long close waits for pipe instances to drop before aborting handlers.
+pub const CONTROL_CLOSE_GRACE: Duration = Duration::from_secs(2);
+/// CLI-R6: cold-start wait for session restoration before answering `not_logged_in`.
+pub const CONTROL_SESSION_WAIT: Duration = Duration::from_secs(15);
+/// Pipe and dispatch budget of `status` with a running app (`cli_perf_status_round_trip`).
+#[cfg(all(test, windows))]
+pub const CONTROL_STATUS_ROUND_TRIP_BUDGET: Duration = Duration::from_millis(20);
+/// Retry creating the next control-pipe instance after a transient open failure.
+pub const CONTROL_INSTANCE_RETRY_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: u32::MAX,
+    initial_delay_ms: 50,
+    max_delay_ms: 1_000,
+    multiplier_x10: 20,
+    jitter: false,
+    honor_retry_after: false,
+};
 
 // Diagnostics
 

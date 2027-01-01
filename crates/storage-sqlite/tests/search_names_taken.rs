@@ -431,3 +431,66 @@ fn names_taken_suggestion_skips_existing_candidates_and_stops_after_100() {
     );
     assert_eq!(result.items[3], free("新建(1)"));
 }
+
+#[test]
+fn cli_r9_entries_named_uses_the_name_index() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    mypikpak_storage_sqlite::migrations::apply(
+        &mut conn,
+        mypikpak_storage_sqlite::migrations::MIGRATIONS,
+    )
+    .unwrap();
+    let sql = format!(
+        "EXPLAIN QUERY PLAN {}",
+        mypikpak_storage_sqlite::entries_named_sql()
+    );
+    let mut statement = conn.prepare(&sql).unwrap();
+    let plan: Vec<String> = statement
+        .query_map(
+            params![ACCOUNT_A, 1_i64, "name", Option::<String>::None, "name"],
+            |row| row.get(3),
+        )
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let plan = plan.join("\n");
+    assert!(
+        plan.contains("USING INDEX search_index_entries_name"),
+        "{plan}"
+    );
+    assert!(plan.contains("folded_name=?"), "{plan}");
+}
+
+#[test]
+fn entries_named_filters_exact_name_parent_and_account_and_caps_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let mut entries: Vec<_> = (0..12)
+        .map(|i| entry(&format!("id-{i}"), Some("parent"), "Name", EntryKind::File))
+        .collect();
+    entries.push(entry("other-case", Some("parent"), "name", EntryKind::File));
+    entries.push(entry("other-parent", None, "Name", EntryKind::File));
+    build_account(&store, ACCOUNT_A, &entries);
+    build_account(
+        &store,
+        ACCOUNT_B,
+        &[entry(
+            "other-account",
+            Some("parent"),
+            "Name",
+            EntryKind::File,
+        )],
+    );
+    let matches = store
+        .entries_named(ACCOUNT_A, Some("parent"), "Name")
+        .unwrap();
+    assert_eq!(matches.len(), 11);
+    assert!(
+        matches
+            .iter()
+            .all(|row| row.entry_id.starts_with("id-") && row.display_name == "Name")
+    );
+    let root = store.entries_named(ACCOUNT_A, None, "Name").unwrap();
+    assert_eq!(root.len(), 1);
+    assert_eq!(root[0].entry_id, "other-parent");
+}

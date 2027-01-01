@@ -3,6 +3,7 @@ mod display;
 mod ledger;
 mod pins;
 mod ports;
+pub mod resolve;
 mod service;
 mod write;
 

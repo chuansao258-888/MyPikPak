@@ -178,6 +178,15 @@ pub trait SearchIndexStore: Send + Sync {
         Ok((rows, sort.is_sql_default()))
     }
 
+    /// Exact matches in the selected index generation, capped at eleven.
+    // reuse-ignore: port method behind SearchService::entries_named; names_taken is the sibling conflict check
+    fn entries_named(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Vec<IndexedRow>, DomainError>;
+
     fn children(
         &self,
         _account: &str,

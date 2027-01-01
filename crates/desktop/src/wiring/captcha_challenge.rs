@@ -26,10 +26,39 @@ fn is_redirect(url: &tauri::Url, redirect: &tauri::Url) -> bool {
 
 type Sender = Arc<StdMutex<Option<oneshot::Sender<ChallengeOutcome>>>>;
 
+/// CLI-R6: decision for `TauriChallengeSolver::solve` based on whether a user
+/// window is currently visible.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CaptchaAction {
+    OpenWindow,
+    RecordAndCancel,
+}
+
+pub(crate) fn decide_captcha_action(has_user_window: bool) -> CaptchaAction {
+    if has_user_window {
+        CaptchaAction::OpenWindow
+    } else {
+        CaptchaAction::RecordAndCancel
+    }
+}
+
+fn has_visible_user_window<R: Runtime>(handle: &AppHandle<R>) -> bool {
+    handle
+        .webview_windows()
+        .values()
+        .any(|window| window.is_visible().unwrap_or(false))
+}
+
 impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
     fn solve(&self, request: ChallengeRequest) -> PortFuture<'static, ChallengeOutcome> {
         let handle = self.handle.clone();
         Box::pin(async move {
+            if decide_captcha_action(has_visible_user_window(&handle))
+                == CaptchaAction::RecordAndCancel
+            {
+                super::control::record_captcha_required(true);
+                return ChallengeOutcome::Cancelled;
+            }
             let Ok(redirect) = tauri::Url::parse(&request.redirect_uri) else {
                 return ChallengeOutcome::Cancelled;
             };
@@ -103,5 +132,16 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
             }
             outcome
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_r6_a_check_without_a_window_is_told_as_captcha_required() {
+        assert_eq!(decide_captcha_action(false), CaptchaAction::RecordAndCancel);
+        assert_eq!(decide_captcha_action(true), CaptchaAction::OpenWindow);
     }
 }
