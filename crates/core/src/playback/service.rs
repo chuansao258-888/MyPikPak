@@ -77,6 +77,7 @@ pub struct PlaybackService {
     pub(super) preference_store: Option<Arc<dyn crate::settings::PreferenceStore>>,
     pub(super) settings_clock: Option<Arc<dyn crate::settings::SettingsClock>>,
     pub(super) subtitle_choice_store: Option<Arc<dyn SubtitleChoiceStore>>,
+    pub(super) ai_subtitles: Mutex<Option<Arc<dyn super::AiSubtitleSource>>>,
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
@@ -127,6 +128,7 @@ impl PlaybackService {
             preference_store: None,
             settings_clock: None,
             subtitle_choice_store: None,
+            ai_subtitles: Mutex::new(None),
             tasks: crate::shared::tasks::TaskRegistry::default(),
         }
     }
@@ -243,8 +245,18 @@ impl PlaybackService {
             let store = Arc::clone(store);
             let account = account.to_owned();
             let entry_id = entry_id.clone();
-            let _ =
-                crate::tasks::spawn_blocking(move || store.set(&account, &entry_id, &choice)).await;
+            let kind = choice.kind.clone();
+            let refused =
+                match crate::tasks::spawn_blocking(move || store.set(&account, &entry_id, &choice))
+                    .await
+                {
+                    Ok(Ok(())) => false,
+                    Ok(Err(_)) | Err(_) => true,
+                };
+            if refused {
+                // Fixed text with the kind only: never a name or an id.
+                self.diag.subtitle_choice_refused(&kind);
+            }
         }
     }
 

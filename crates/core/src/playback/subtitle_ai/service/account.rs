@@ -23,12 +23,44 @@ impl SubtitleAiService {
         for run in &foreign {
             self.unseen.forget(run);
         }
-        let Some(worker) = worker else {
-            return;
+        let should_clear = worker.is_some() || !foreign.is_empty() || account.is_none();
+        if let Some(worker) = worker {
+            // End the work that could start the engines again first.
+            worker.handle.abort();
+            let _ = worker.handle.await;
+        }
+        if should_clear {
+            self.deps.translator.release().await;
+            self.deps.sound.clear().await;
+        }
+    }
+
+    /// SAI-R13: ends every run and the engines before the parts are deleted.
+    pub async fn halt_for_delete(&self) {
+        let runs = {
+            let mut state = lock(&self.state);
+            let runs: Vec<_> = state
+                .snapshots()
+                .iter()
+                .filter_map(|snapshot| state.by_id(&snapshot.request_id))
+                .collect();
+            for run in &runs {
+                run.set_state(super::super::RunState::Stopped);
+                run.stop();
+                state.end(run);
+            }
+            self.publish(&state);
+            runs
         };
-        // The engines are ended after the work that could start them again.
-        worker.handle.abort();
-        let _ = worker.handle.await;
+        for run in &runs {
+            self.unseen.forget(run);
+        }
+        self.cancel_download();
+        let worker = lock(&self.state).worker.take();
+        if let Some(worker) = worker {
+            worker.handle.abort();
+            let _ = worker.handle.await;
+        }
         self.deps.translator.release().await;
         self.deps.sound.clear().await;
     }

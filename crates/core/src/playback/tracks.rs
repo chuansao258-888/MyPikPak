@@ -20,6 +20,77 @@ impl Drop for PickerGuard<'_> {
 }
 
 impl PlaybackService {
+    /// Allocate a grant for an AI subtitle in this playback service.
+    pub fn new_ai_subtitle_grant_id(&self) -> String {
+        let sequence = self.next_subtitle_grant_id.fetch_add(1, Ordering::Relaxed);
+        format!(
+            "ai-sub-{}",
+            crate::shared::ids::new_id(&sequence.to_le_bytes())
+        )
+    }
+
+    /// SAI-R7: claim the user's subtitle choice at the press, returning the
+    /// selection generation that must still hold when the first lines attach.
+    pub async fn claim_ai_subtitle(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+    ) -> Result<u64, DomainError> {
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owned_command(&record, key, &account).await?;
+        let generation = record.claim_subtitle_user_choice();
+        let entry = record.current_entry().entry_id;
+        self.remember_subtitle_choice(
+            &account,
+            &entry,
+            super::ports::RememberedSubtitleChoice {
+                kind: "ai".into(),
+                key: String::new(),
+            },
+        )
+        .await;
+        Ok(generation)
+    }
+
+    // reuse-ignore: AI attach checks a prior claim generation without claiming again.
+    /// SAI-R7: attach the first AI subtitle lines only while `generation`
+    /// still holds; claims nothing and returns `SubtitleUnavailable` otherwise.
+    pub async fn attach_ai_subtitle(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+        source: SubtitleSource,
+        generation: u64,
+    ) -> Result<(), DomainError> {
+        if source.grant_id.trim().is_empty() || source.text.len() > SUBTITLE_MAX_BYTES {
+            return Err(DomainError::InvalidInput);
+        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owned_command(&record, key, &account).await?;
+        if record.subtitle_auto_fence().0 != generation {
+            return Err(DomainError::SubtitleUnavailable);
+        }
+        self.controller.load_subtitle(key, source.clone()).await?;
+        self.still_owned(&record)
+            .map_err(DomainErrorKind::into_error)?;
+        if record.subtitle_auto_fence().0 != generation {
+            return Err(DomainError::SubtitleUnavailable);
+        }
+        record.register_subtitle_grant(source.clone());
+        let mut core = crate::shared::sync::lock(&record.core);
+        if core.subtitle_selection_gen != generation {
+            return Err(DomainError::SubtitleUnavailable);
+        }
+        let grant_id = source.grant_id.clone();
+        core.ai_subtitle_grant = Some(grant_id.clone());
+        core.ai_subtitle_text = Some(source.text.clone());
+        core.state.subtitle_track = Some(grant_id.clone());
+        drop(core);
+        record.set_subtitle_selected_candidate(Some(format!("local:{grant_id}")));
+        self.send_candidates_changed(&record, key);
+        Ok(())
+    }
+
     // reuse-ignore: AI start owns a grant and claims the user choice.
     /// Attach an AI subtitle as one explicit user choice.
     pub async fn start_ai_subtitle(
@@ -31,17 +102,9 @@ impl PlaybackService {
         if source.grant_id.trim().is_empty() || source.text.len() > SUBTITLE_MAX_BYTES {
             return Err(DomainError::InvalidInput);
         }
-        let (record, account, _) = self.command_target(key, expected_session_id)?;
-        let _command = self.lock_owned_command(&record, key, &account).await?;
-        record.claim_subtitle_user_choice();
-        self.controller.load_subtitle(key, source.clone()).await?;
-        self.still_owned(&record)
-            .map_err(DomainErrorKind::into_error)?;
-        record.register_subtitle_grant(source.clone());
-        let mut core = crate::shared::sync::lock(&record.core);
-        core.ai_subtitle_grant = Some(source.grant_id.clone());
-        core.state.subtitle_track = Some(source.grant_id);
-        Ok(())
+        let generation = self.claim_ai_subtitle(key, expected_session_id).await?;
+        self.attach_ai_subtitle(key, expected_session_id, source, generation)
+            .await
     }
 
     // reuse-ignore: AI updates keep text while fencing reload against user choices.
@@ -70,6 +133,7 @@ impl PlaybackService {
                 .find(|source| source.grant_id == grant)
                 .ok_or(DomainError::SubtitleUnavailable)?;
             source.text.clone_from(&text);
+            core.ai_subtitle_text = Some(text.clone());
             selected
         };
         if selected {
@@ -135,6 +199,12 @@ impl PlaybackService {
         match kind {
             TrackKind::Audio => record.set_audio_track(track_id),
             TrackKind::Subtitle => {
+                let ai_chosen = track_id.as_deref().is_some_and(|id| {
+                    crate::shared::sync::lock(&record.core)
+                        .ai_subtitle_grant
+                        .as_deref()
+                        == Some(id)
+                });
                 record.set_subtitle_track(track_id.clone());
                 let current = record.current_state();
                 let embedded_selected = track_id
@@ -160,7 +230,17 @@ impl PlaybackService {
                     }
                     _ => None,
                 };
-                if let Some((kind, key)) = choice {
+                if ai_chosen {
+                    self.remember_subtitle_choice(
+                        &account,
+                        &record.current_entry().entry_id,
+                        super::ports::RememberedSubtitleChoice {
+                            kind: "ai".into(),
+                            key: String::new(),
+                        },
+                    )
+                    .await;
+                } else if let Some((kind, key)) = choice {
                     self.remember_subtitle_choice(
                         &account,
                         &record.current_entry().entry_id,

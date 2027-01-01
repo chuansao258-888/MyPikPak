@@ -41,6 +41,16 @@ impl PlaybackService {
                 )
                 .await?;
             }
+            "local"
+                if crate::shared::sync::lock(&record.core)
+                    .ai_subtitle_grant
+                    .as_deref()
+                    == Some(id) =>
+            {
+                let grant_id = id.to_owned();
+                self.select_ai_subtitle(&record, key, expected_session_id, &account, &grant_id)
+                    .await?;
+            }
             "local" if id.starts_with("local-sub-") => {
                 let _command = self.lock_command(&record, key, &account).await?;
                 let grant = crate::shared::sync::lock(&record.core)

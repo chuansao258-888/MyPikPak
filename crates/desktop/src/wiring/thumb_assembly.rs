@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use mypikpak_core::{
-    capability::{AdapterKind, CatalogError},
+    capability::CatalogError,
     drive::{DriveRemote, ThumbnailContentRemote},
     session::{AuthRemote, CredentialStore},
 };
@@ -34,27 +34,24 @@ impl AppState {
             true,
             Some(drive),
             TransferAssembly::disabled(),
-            ServiceAssemblies {
-                adapter_kind: AdapterKind::Fake,
-                trash: None,
-                token_source: None,
-                share: None,
-                uploads: None,
-                cloud: None,
-                archive: None,
-                search: SearchAssembly::disabled(),
-                page_snapshots: None,
-                settings: SettingsAssembly::in_memory(),
-                wallpaper_store: None,
-                account_remote: None,
-                playback: PlaybackAssembly::disabled(None),
-                display_store: None,
-                pin_store: None,
-                collection_store: None,
-                library_store: None,
-                thumbnail_remote,
-                thumbnail_link_store,
-                thumbnail_data_dir,
+            {
+                let mut services = ServiceAssemblies::fake_without_media(
+                    SearchAssembly::disabled(),
+                    SettingsAssembly::in_memory(),
+                    None,
+                    None,
+                    PlaybackAssembly::disabled(None),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                );
+                services.thumbnail_remote = thumbnail_remote;
+                services.thumbnail_link_store = thumbnail_link_store;
+                services.thumbnail_data_dir = thumbnail_data_dir;
+                services
             },
         )
     }

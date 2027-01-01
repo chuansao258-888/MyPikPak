@@ -46,10 +46,16 @@ struct NvmlMemory {
     used: u64,
 }
 
+/// How often the card was asked. Tests of the page state read this.
+#[cfg(test)]
+pub static NVIDIA_PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// The memory of the first NVIDIA card, `None` without one. It talks to the
 /// driver: not for the thread of a window.
 // reuse-ignore: NVML queries video memory; the other loader loads mpv.
 pub fn nvidia_memory() -> Option<VideoMemory> {
+    #[cfg(test)]
+    NVIDIA_PROBES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let name: Vec<u16> = "nvml.dll\0".encode_utf16().collect();
     // SAFETY: a terminated name, searched in System32 only.
     let library = unsafe {

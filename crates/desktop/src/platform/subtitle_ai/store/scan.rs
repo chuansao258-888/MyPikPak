@@ -1,6 +1,7 @@
 //! Read-only discovery of parts.
 
 use super::*;
+use std::sync::atomic::AtomicBool;
 
 pub(super) fn cached_hash(
     path: &Path,
@@ -30,6 +31,7 @@ pub(super) fn scan(
     cache: &Mutex<HashCache>,
     picked: &[PathBuf],
     cancelled: &AtomicBool,
+    card: mypikpak_core::playback::subtitle_ai::Card,
 ) -> Result<(Vec<PartStatus>, HashMap<PartId, PathBuf>), DomainError> {
     let manifest = read_manifest(root)?;
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
@@ -42,7 +44,6 @@ pub(super) fn scan(
         hf.as_deref(),
         hub.as_deref(),
     );
-    let card = graphics::card_of(graphics::nvidia_memory());
     let mut result = Vec::new();
     let mut paths = HashMap::new();
     for part in PARTS {

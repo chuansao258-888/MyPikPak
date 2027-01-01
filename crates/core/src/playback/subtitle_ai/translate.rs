@@ -48,19 +48,11 @@ impl fmt::Debug for TranslatedLine {
 
 /// The name of a language in the prompt; `None`: nothing is translated into it.
 fn target_name(target: &LanguageCode) -> Option<&'static str> {
-    Some(match target.as_str() {
-        "zh" => "简体中文",
-        "zh-Hant" => "繁體中文",
-        "yue" => "粵語",
-        "en" => "English",
-        "ja" => "日本語",
-        "ko" => "한국어",
-        _ => return None,
-    })
+    mypikpak_domain::settings::subtitle_ai_target_name(target.as_str())
 }
 
-pub fn can_translate_into(target: &LanguageCode) -> bool {
-    target_name(target).is_some()
+pub fn can_translate_into(target: &str) -> bool {
+    LanguageCode::parse(target).is_ok_and(|code| target_name(&code).is_some())
 }
 
 /// The user prompt sent by the desktop adapter, without a system prompt.

@@ -178,3 +178,28 @@ async fn sai_r8_no_error_or_debug_text_holds_a_line() {
     );
     assert!(!text.contains("SENTINEL"), "{text}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn cli_r5_a_translation_keeps_the_hidden_app_alive() {
+    let bench = Bench::new().await;
+    assert!(!bench.service.busy());
+    bench.world.hold("download");
+    bench
+        .service
+        .download_then_start(&bench.login, None, None)
+        .unwrap();
+    bench.until_event("download").await;
+    assert!(bench.service.busy());
+    bench.service.cancel_download();
+    assert!(!bench.service.busy());
+    bench.world.hold("sound a 0");
+    let run = bench.start(request("a")).await;
+    bench.until_event("sound a 0").await;
+    assert!(bench.service.busy());
+    bench.world.hold("outcome");
+    bench.until_event("outcome").await;
+    assert!(bench.service.busy());
+    bench.world.let_go();
+    bench.until_state(&run.request_id, RunState::Done).await;
+    assert!(!bench.service.busy());
+}

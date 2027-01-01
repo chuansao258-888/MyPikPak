@@ -1,6 +1,7 @@
 //! Recovery and installation of downloaded parts.
 
 use super::*;
+use std::sync::atomic::AtomicBool;
 
 // reuse-ignore: Recovers one installation; delete_downloaded removes all owned parts.
 pub(super) fn prepare(

@@ -49,6 +49,8 @@ pub use server_subtitle::SERVER_SUBTITLE_MATCH_LIMIT;
 pub use service::{
     PlaybackService, STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION,
 };
+pub use subtitle_ai::AiSubtitleSource;
+pub use subtitle_auto::AI_SUBTITLE_LABEL;
 
 pub const HISTORY_LIST_OPERATION: &str = "playback.history.list";
 pub const HISTORY_REPORT_OPERATION: &str = "playback.history.report";

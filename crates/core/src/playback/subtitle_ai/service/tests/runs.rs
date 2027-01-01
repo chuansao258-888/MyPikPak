@@ -274,3 +274,30 @@ async fn sai_r12_the_video_opened_last_goes_first() {
         ]
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn sai_r12_the_notice_can_stop_its_run() {
+    let bench = Bench::new().await;
+    bench.world.hold("sound a 0");
+    let run = bench.start(request("a")).await;
+    bench.until_event("sound a 0").await;
+    bench.service.stop(&run.request_id);
+    assert_eq!(
+        bench.service.snapshot(&run.request_id).map(|run| run.state),
+        Some(RunState::Stopped)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r13_delete_ends_a_run_first() {
+    let bench = Bench::new().await;
+    bench.world.hold("sound a 0");
+    let run = bench.start(request("a")).await;
+    bench.until_event("sound a 0").await;
+    bench.service.halt_for_delete().await;
+    assert_eq!(
+        bench.service.snapshot(&run.request_id).map(|run| run.state),
+        Some(RunState::Stopped)
+    );
+    assert!(!bench.service.busy());
+}

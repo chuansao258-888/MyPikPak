@@ -12,7 +12,7 @@ use mypikpak_provider_pikpak::{
 
 use super::{
     assemblies::{DesktopUploads, SearchAssembly, SearchClockAdapter, TransferAssembly},
-    assembly::{CATALOG, ServiceAssemblies},
+    assembly::{CATALOG, ServiceAssemblies, SubtitleAiAssembly},
     playback::PlaybackAssembly,
     setup::HostServices,
     state::{AppState, PostLogoutHook},
@@ -88,6 +88,42 @@ impl<T: ApiTransport> crate::platform::mpv::GrantResolver for PikPakGrantResolve
     }
 }
 
+/// Real AI-subtitle pieces. Library upload is attached after `AppState` exists.
+// reuse-ignore: builds SubtitleAiAssembly for the real PikPak path
+fn real_subtitle_ai(
+    host: &HostServices,
+    remote: Arc<dyn mypikpak_core::playback::PlaybackRemote>,
+    proxy: Option<Arc<super::stream_proxy::StreamProxy>>,
+) -> SubtitleAiAssembly {
+    let data_folder = host.data_dir.clone().unwrap_or_else(std::env::temp_dir);
+    let late = Arc::new(super::subtitle_ai::LateUpload::new());
+    let runs = host
+        .run_store
+        .clone()
+        .unwrap_or_else(super::subtitle_ai::offline::memory_runs);
+    #[cfg(windows)]
+    let sound = match proxy {
+        Some(proxy) => super::subtitle_ai::lazy_desktop_sound(remote, proxy, data_folder.clone()),
+        None => {
+            let _ = remote;
+            super::subtitle_ai::offline::missing_sound()
+        }
+    };
+    #[cfg(not(windows))]
+    let sound = {
+        let _ = (remote, proxy);
+        super::subtitle_ai::offline::missing_sound()
+    };
+    SubtitleAiAssembly {
+        data_folder,
+        proxy: host.proxy_rule.clone(),
+        runs,
+        sound,
+        upload: late.clone(),
+        late_upload: Some(late),
+    }
+}
+
 struct PikPakLocalOffset;
 
 impl mypikpak_provider_pikpak::LocalOffset for PikPakLocalOffset {
@@ -135,7 +171,7 @@ pub fn build_pikpak_state_with_catalog(
         ports.objects,
         token_source.clone(),
     ));
-    let uploads = host.upload_picker.map(|picker| DesktopUploads {
+    let uploads = host.upload_picker.clone().map(|picker| DesktopUploads {
         remote: upload_remote.clone(),
         picker,
         source_change: false,
@@ -157,11 +193,17 @@ pub fn build_pikpak_state_with_catalog(
     // moves its own reference into the playback services.
     let subtitle_remote: Arc<dyn mypikpak_core::playback::PlaybackRemote> = playback.clone();
     let stream_proxy = super::stream_proxy::StreamProxy::start(ports.content.clone());
+    let sound_proxy = stream_proxy.clone();
     let media_content = Arc::new(
         PikPakMediaContent::new(api, ports.content)
             .with_grant_resolver(playback.clone())
             .with_shared_files(shared_files),
     );
+    let subtitle_ai = Some(real_subtitle_ai(
+        &host,
+        subtitle_remote.clone(),
+        sound_proxy,
+    ));
 
     let transfers = TransferAssembly {
         remote: Some(download),
@@ -220,6 +262,7 @@ pub fn build_pikpak_state_with_catalog(
         thumbnail_remote: Some(drive.clone()),
         thumbnail_link_store: host.thumbnail_link_store,
         thumbnail_data_dir: host.data_dir,
+        subtitle_ai,
     };
 
     let mut state = AppState::with_all_services_with_catalog(

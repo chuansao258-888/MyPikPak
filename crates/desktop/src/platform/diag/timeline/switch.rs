@@ -219,4 +219,9 @@ impl mypikpak_core::playback::PlaybackDiag for PlaybackSwitchDiag {
             "mypikpak-diag op=playback_controller_release outcome={outcome}"
         )]);
     }
+    // reuse-ignore: debug twin of PlaybackSwitchDiag; the release impl lives in timeline.rs
+    fn subtitle_choice_refused(&self, kind: &str) {
+        // Kind only: never a name or an id.
+        crate::platform::diag::record_detail("playback.subtitle_choice", "store_refused", kind);
+    }
 }

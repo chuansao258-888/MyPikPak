@@ -292,6 +292,40 @@ impl ScrapeRuntime {
     }
 }
 
+/// Staging and cloud write ports shared by scrape install and AI-subtitle upload.
+fn library_cloud(
+    drive: Arc<DriveService>,
+    trash: Arc<TrashService>,
+    transfer: Arc<TransferService>,
+    sources: Arc<crate::platform::upload_fs::NativeSources>,
+    dir: &Path,
+) -> (Arc<Cloud>, Arc<Staging>) {
+    let staging = Arc::new(Staging {
+        root: dir.join(super::setup::STAGING_DIR).join("library"),
+        sources,
+    });
+    let cloud = Arc::new(Cloud {
+        staging: staging.clone(),
+        drive,
+        trash,
+        transfer,
+    });
+    (cloud, staging)
+}
+
+/// Staging and cloud write ports for the AI-subtitle upload (SAI-R6).
+// reuse-ignore: builds library write ports before scrape HTTP exists
+pub(crate) fn subtitle_write_ports(
+    drive: Arc<DriveService>,
+    trash: Arc<TrashService>,
+    transfer: Arc<mypikpak_core::transfers::TransferService>,
+    sources: Arc<crate::platform::upload_fs::NativeSources>,
+    dir: &Path,
+) -> (Arc<dyn CloudWritePort>, Arc<dyn StagingPort>) {
+    let (cloud, staging) = library_cloud(drive, trash, transfer, sources, dir);
+    (cloud, staging)
+}
+
 /// SCRX R5: the server subtitle source. The presigned link stays inside this
 /// struct; only the downloaded bytes leave through `SubtitleSourcePort`.
 struct ServerSubtitle {
@@ -373,20 +407,16 @@ impl AppState {
         if let Some(service) = &self.library {
             service.attach_photo_jobs(Arc::new(PhotoJobs::new(photos)));
         }
-        let staging = Arc::new(Staging {
-            root: dir.join(super::setup::STAGING_DIR).join("library"),
-            sources: self.upload_sources.clone(),
-        });
-        self.scrape = Some(ScrapeRuntime {
-            queue,
-            cloud: Arc::new(Cloud {
-                staging,
-                drive: self.drive.clone(),
-                trash: self.trash.clone(),
-                transfer: self.transfer.clone(),
-            }),
-        });
+        let (cloud, _) = library_cloud(
+            self.drive.clone(),
+            self.trash.clone(),
+            self.transfer.clone(),
+            self.upload_sources.clone(),
+            dir,
+        );
+        self.scrape = Some(ScrapeRuntime { queue, cloud });
     }
+
     pub(crate) fn cancel_stale_preview(&self, active: Option<&str>) {
         let mut slot = lock(&self.preview_job);
         if slot

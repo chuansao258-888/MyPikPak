@@ -12,7 +12,6 @@ import type {
 } from "../features/settings";
 import { callIpc, hasCapability, ipcError } from "./client";
 import { commands } from "./commands";
-import { subtitleAiStorageCommands } from "./subtitleAiSeam";
 import { type CapabilitySnapshotDto, type LoginItemState, type NotificationPermission, type PreferenceKey as IpcPreferenceKey, type PreferenceValueDto_Serialize as IpcPreferenceValueDto, type PreferenceValueInputDto_Serialize as IpcPreferenceValueInputDto, type ProxyInputDto_Serialize as IpcProxyInputDto, type ProxyValueDto_Serialize as IpcProxyValueDto, type SettingsApplyStatus as IpcSettingsApplyStatus, type SettingsCategory as IpcSettingsCategory, type SettingsSnapshotDto_Serialize as IpcSettingsSnapshotDto, type UpdateCheckResult_Serialize as IpcUpdateCheckResult, type WallpaperSelection, type WallpaperSelectionDto } from "./generated/bindings";
 
 export interface SettingsAdapterOptions {
@@ -192,6 +191,7 @@ const HIDDEN_PREFERENCE_KEYS: readonly IpcPreferenceKey[] = [
   "history.view_mode",
   "history.filter",
   "player.volume",
+  "subtitleAiTarget",
 ];
 
 export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
@@ -383,11 +383,11 @@ export function createSettingsAdapter(
     },
   };
 
-  const subtitleAi = subtitleAiStorageCommands();
-  if (subtitleAi) {
-    settingsPort.getSubtitleAiStorage = ({ expectedSessionId }) => subtitleAi.read(expectedSessionId);
-    settingsPort.deleteSubtitleAiParts = ({ expectedSessionId }) => subtitleAi.remove(expectedSessionId);
-  }
+  settingsPort.getSubtitleAiStorage = ({ expectedSessionId }) =>
+    callIpc("subtitle_ai_parts", () => commands.subtitleAiParts({ expectedSessionId }));
+  settingsPort.deleteSubtitleAiParts = async ({ expectedSessionId }) => {
+    await callIpc("subtitle_ai_parts_delete", () => commands.subtitleAiPartsDelete({ expectedSessionId }));
+  };
 
   if (allowProxy) {
     settingsPort.testProxy = async ({ expectedSessionId, proxy }) => {

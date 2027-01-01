@@ -1,51 +1,41 @@
 /**
- * SAI seam of the player window: the generated bindings do not carry the AI
- * subtitle commands yet (`docs/plans/subtitle-translate.md`, 「Fields」). The port
- * exists only when every wrapper below does; until then 「AI 翻译」 stays hidden.
- * Once the bindings have them, call `commands` directly here and drop `offered`.
+ * SAI player-window port: generated `commands` of the AI subtitles
+ * (`docs/plans/subtitle-translate.md`, 「Fields」).
  */
 import { Channel } from "@tauri-apps/api/core";
-import type { SubtitleAiFolder, SubtitleAiPort, SubtitleAiState } from "../features/player";
+import type { SubtitleAiPort, SubtitleAiState } from "../features/player";
 import { callIpc } from "./client";
 import { commands } from "./commands";
+import type {
+  SubtitleAiDownloadInputDto_Deserialize,
+  SubtitleAiSessionInputDto_Deserialize,
+  SubtitleAiStartInputDto_Deserialize,
+  SubtitleAiStateDto_Deserialize,
+} from "./generated/bindings";
 
-type Command = (input: Record<string, unknown>, channel?: Channel<SubtitleAiState>) => Promise<unknown>;
-
-const WRAPPERS = [
-  "subtitleAiSubscribe",
-  "subtitleAiStart",
-  "subtitleAiStop",
-  "subtitleAiRetry",
-  "subtitleAiDownload",
-  "subtitleAiDownloadCancel",
-  "subtitleAiPickFile",
-  "subtitleAiPickFolder",
-] as const;
-type Wrapper = (typeof WRAPPERS)[number];
-
-function offered(name: Wrapper): Command | undefined {
-  const value = (commands as unknown as Record<string, unknown>)[name];
-  return typeof value === "function" ? (value as Command) : undefined;
+function sessionBody(input: Parameters<SubtitleAiPort["stop"]>[0]): SubtitleAiSessionInputDto_Deserialize {
+  const { key, expectedSessionId } = input;
+  return { ...key, expectedSessionId };
 }
 
-export function createSubtitleAiPort(setSessionId?: (expectedSessionId: string) => void): SubtitleAiPort | undefined {
-  if (WRAPPERS.some((name) => !offered(name))) return undefined;
-
-  const send = <T>(name: Wrapper, input: Parameters<SubtitleAiPort["stop"]>[0], channel?: Channel<SubtitleAiState>) => {
-    const { key, expectedSessionId, ...fields } = input;
-    const body = { ...key, expectedSessionId, ...fields };
-    const wrapper = offered(name)!;
-    setSessionId?.(expectedSessionId);
-    return (channel ? wrapper(body, channel) : wrapper(body)) as Promise<T>;
+/** A field that was left out is an empty one. */
+function pageState({ run, parts, ...state }: SubtitleAiStateDto_Deserialize): SubtitleAiState {
+  return {
+    ...state,
+    run: run ? { ...run, sourceLang: run.sourceLang ?? null, fileName: run.fileName ?? null, error: run.error ?? null } : null,
+    parts: { ...parts, error: parts.error ?? null },
   };
+}
 
+export function createSubtitleAiPort(setSessionId?: (expectedSessionId: string) => void): SubtitleAiPort {
   return {
     subscribe(input, onState, onError) {
       let live = true;
-      const channel = new Channel<SubtitleAiState>((state) => {
-        if (live) onState(state);
+      const channel = new Channel<SubtitleAiStateDto_Deserialize>((state) => {
+        if (live) onState(pageState(state));
       });
-      void callIpc("subtitle_ai_subscribe", () => send<unknown>("subtitleAiSubscribe", input, channel)).catch((error) => {
+      setSessionId?.(input.expectedSessionId);
+      void callIpc("subtitle_ai_subscribe", () => commands.subtitleAiSubscribe(sessionBody(input), channel)).catch((error) => {
         if (live) onError(error);
       });
       return () => {
@@ -53,15 +43,44 @@ export function createSubtitleAiPort(setSessionId?: (expectedSessionId: string) 
         channel.onmessage = () => {};
       };
     },
-    start: async (input) => { await callIpc("subtitle_ai_start", () => send<unknown>("subtitleAiStart", input)); },
-    stop: async (input) => { await callIpc("subtitle_ai_stop", () => send<unknown>("subtitleAiStop", input)); },
-    retry: async (input) => { await callIpc("subtitle_ai_retry", () => send<unknown>("subtitleAiRetry", input)); },
-    download: async (input) => { await callIpc("subtitle_ai_download", () => send<unknown>("subtitleAiDownload", input)); },
-    cancelDownload: async (input) => {
-      await callIpc("subtitle_ai_download_cancel", () => send<unknown>("subtitleAiDownloadCancel", input));
+    start: async (input) => {
+      setSessionId?.(input.expectedSessionId);
+      const body: SubtitleAiStartInputDto_Deserialize = {
+        ...sessionBody(input),
+        sourceLang: input.sourceLang,
+        targetLang: input.targetLang,
+        ignoreBattery: input.ignoreBattery,
+      };
+      await callIpc("subtitle_ai_start", () => commands.subtitleAiStart(body));
     },
-    pickFile: (input) => callIpc("subtitle_ai_pick_file", () => send<{ picked: boolean }>("subtitleAiPickFile", input)),
-    pickFolder: (input) =>
-      callIpc("subtitle_ai_pick_folder", () => send<SubtitleAiFolder | null>("subtitleAiPickFolder", input)),
+    stop: async (input) => {
+      setSessionId?.(input.expectedSessionId);
+      await callIpc("subtitle_ai_stop", () => commands.subtitleAiStop(sessionBody(input)));
+    },
+    retry: async (input) => {
+      setSessionId?.(input.expectedSessionId);
+      await callIpc("subtitle_ai_retry", () => commands.subtitleAiRetry(sessionBody(input)));
+    },
+    download: async (input) => {
+      setSessionId?.(input.expectedSessionId);
+      const body: SubtitleAiDownloadInputDto_Deserialize = {
+        ...sessionBody(input),
+        folderGrant: input.folderGrant,
+        thenStart: input.thenStart,
+      };
+      await callIpc("subtitle_ai_download", () => commands.subtitleAiDownload(body));
+    },
+    cancelDownload: async (input) => {
+      setSessionId?.(input.expectedSessionId);
+      await callIpc("subtitle_ai_download_cancel", () => commands.subtitleAiDownloadCancel(sessionBody(input)));
+    },
+    pickFile: (input) => {
+      setSessionId?.(input.expectedSessionId);
+      return callIpc("subtitle_ai_pick_file", () => commands.subtitleAiPickFile(sessionBody(input)));
+    },
+    pickFolder: (input) => {
+      setSessionId?.(input.expectedSessionId);
+      return callIpc("subtitle_ai_pick_folder", () => commands.subtitleAiPickFolder(sessionBody(input)));
+    },
   };
 }

@@ -64,7 +64,7 @@ impl SubtitleAiService {
         request: StartRequest,
     ) -> Result<StartOutcome, DomainError> {
         let account = self.deps.session.committed_account(expected_session_id)?;
-        if !translate::can_translate_into(&request.target) {
+        if !translate::can_translate_into(request.target.as_str()) {
             return Err(DomainError::InvalidInput);
         }
         let key = RunKey {
@@ -224,6 +224,7 @@ fn new_run(key: RunKey, request: &StartRequest, now_ms: i64) -> StoredRun {
         lines: Vec::new(),
         state: RunState::Waiting,
         uploaded: None,
+        uploaded_name: None,
         updated_at_ms: now_ms,
     }
 }

@@ -61,6 +61,8 @@ pub(super) struct SessionCore {
     pub(super) observer_buffering: bool,
     pub(super) subtitle_grants: VecDeque<SubtitleSource>,
     pub(super) ai_subtitle_grant: Option<String>,
+    /// Newest AI lines of this video, filled in the background (SAI-R7).
+    pub(super) ai_subtitle_text: Option<String>,
     /// Latest server match list of the current generation, by match id.
     pub(super) server_subtitles: Vec<(String, ServerSubtitleMatch)>,
     pub(super) subscriber: Option<mpsc::UnboundedSender<PlaybackEvent>>,
@@ -155,6 +157,21 @@ impl SessionRecord {
 
     pub(super) fn is_released(&self) -> bool {
         self.released.load(Ordering::Acquire)
+    }
+
+    /// Runs `f` with the current key and entry when this record is unreleased
+    /// and owned by `account`.
+    pub(super) fn with_open_entry<T>(
+        &self,
+        account: &str,
+        f: impl FnOnce(SessionKey, &MediaEntryRef) -> Option<T>,
+    ) -> Option<T> {
+        if self.is_released() || self.account != account {
+            return None;
+        }
+        let core = crate::shared::sync::lock(&self.core);
+        let entry = core.film.items.get(core.film.index as usize)?;
+        f(self.key_with(core.generation), entry)
     }
 
     pub(super) fn current_entry(&self) -> MediaEntryRef {
@@ -295,6 +312,7 @@ impl SessionRecord {
         let mut core = crate::shared::sync::lock(&self.core);
         core.subtitle_grants.clear();
         core.ai_subtitle_grant = None;
+        core.ai_subtitle_text = None;
         core.server_subtitles.clear();
     }
 
@@ -380,6 +398,7 @@ impl SessionRecord {
         core.observer_buffering = false;
         core.subtitle_grants.clear();
         core.ai_subtitle_grant = None;
+        core.ai_subtitle_text = None;
         core.server_subtitles.clear();
         core.state = PlaybackState {
             phase: PlaybackPhase::Playing,
@@ -483,6 +502,22 @@ impl PlaybackService {
             .items
             .get(core.film.index as usize)
             .map(|item| item.entry_id.0.clone())
+    }
+
+    /// SAI-R7: find the open, unreleased session currently playing `(account, entry)`.
+    /// Returns its current `SessionKey` and owning login session id.
+    pub fn open_session_for(
+        &self,
+        account: &str,
+        entry: &mypikpak_domain::playback::EntryId,
+    ) -> Option<(SessionKey, String)> {
+        let windows = crate::shared::sync::lock(&self.windows);
+        windows.values().find_map(|slot| {
+            let record = &slot.record;
+            record.with_open_entry(account, |key, current| {
+                (current.entry_id == *entry).then(|| (key, record.login_session.clone()))
+            })
+        })
     }
 
     pub(super) fn slot(&self, window: &str) -> Option<Arc<SessionRecord>> {

@@ -10,12 +10,14 @@ import type { PlaybackOpenInput } from "../../src/domain/playback";
 // M8-R98b-2 preview seam: the open-outcome feedback event, typed structurally
 // (preview must not import src/ipc — FE-AC-09 boundary).
 type PreviewOpenOutcomeEvent = {
-  kind: "player_window_opened";
-  viewerWindowId: string;
+  kind: "player_window_opened" | "subtitleAiContinues" | "subtitleAiDone" | "subtitleAiFailed";
+  viewerWindowId?: string;
   workspaceWindowId: string;
   expectedSessionId: string;
-  entryId: string;
-  outcomeCode: string;
+  entryId?: string;
+  outcomeCode?: string;
+  runId?: string;
+  name?: string;
 };
 
 export type PreviewViewerScenario =
@@ -279,14 +281,13 @@ export function createPreviewPlayback(
       if (subtitleNotice) {
         setTimeout(() => {
           if (!feedbackListeners.has(listener)) return;
-          // The kinds are not in the generated type yet (see ipc/subtitleAiSeam.ts).
           listener({
-            kind: { continues: "subtitleAiContinues", done: "subtitleAiDone", failed: "subtitleAiFailed" }[subtitleNotice.kind],
+            kind: ({ continues: "subtitleAiContinues", done: "subtitleAiDone", failed: "subtitleAiFailed" } as const)[subtitleNotice.kind],
             workspaceWindowId: "workspace",
             expectedSessionId,
             runId: "preview-run-1",
             name: "示例影片.mp4",
-          } as unknown as PreviewOpenOutcomeEvent);
+          });
         }, 400);
       }
       return () => {

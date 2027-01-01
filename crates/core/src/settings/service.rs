@@ -23,7 +23,10 @@ use super::{
         ProxyTester, RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock, SettingsPorts,
         StoredPreferenceValue, UpdateFeed, WallpaperSource, WallpaperStore,
     },
-    registry::{ApplyKind, apply_kind, categories, default_stored, scope_for, validate_input},
+    registry::{
+        ApplyKind, apply_kind, categories, default_stored, is_subtitle_ai_target, scope_for,
+        validate_input,
+    },
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -141,6 +144,44 @@ impl SettingsService {
         })
         .await
         .map_err(|_| DomainError::StorageFailed)?
+    }
+
+    /// The language of the last AI subtitle start. `zh` until the first start.
+    pub async fn subtitle_ai_target(
+        &self,
+        expected_session_id: &str,
+    ) -> Result<String, DomainError> {
+        self.fence(expected_session_id)?;
+        let loaded = self.load_preferences(PreferenceScope::Device).await?;
+        Ok(loaded
+            .entries
+            .get(&PreferenceKey::SubtitleAiTarget)
+            .and_then(|entry| match &entry.value {
+                StoredPreferenceValue::Text(text) if is_subtitle_ai_target(text) => {
+                    Some(text.clone())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| "zh".to_owned()))
+    }
+
+    /// Stores the language of this start. The settings page does not offer it.
+    pub async fn remember_subtitle_ai_target(
+        &self,
+        expected_session_id: &str,
+        target: &str,
+    ) -> Result<(), DomainError> {
+        self.fence(expected_session_id)?;
+        if !is_subtitle_ai_target(target) {
+            return Err(DomainError::InvalidInput);
+        }
+        self.put_preference(
+            PreferenceScope::Device,
+            PreferenceKey::SubtitleAiTarget,
+            StoredPreferenceValue::Text(target.to_owned()),
+            self.clock.now_ms(),
+        )
+        .await
     }
 
     pub(crate) async fn remove_preference(

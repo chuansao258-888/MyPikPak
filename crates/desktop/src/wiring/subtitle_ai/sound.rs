@@ -50,7 +50,7 @@ impl DesktopSoundSource {
             remote,
             proxy,
             api,
-            directory: app_data.join("subtitle-ai-sound"),
+            directory: sound_directory(&app_data),
             state: tokio::sync::Mutex::new(None),
             cleaned_once: AtomicBool::new(false),
         }
@@ -161,10 +161,21 @@ impl SoundSource for DesktopSoundSource {
     }
     fn clear(&self) -> PinFuture<'_, ()> {
         Box::pin(async move {
-            let directory = self.directory.clone();
-            let _ = mypikpak_core::tasks::spawn_blocking(move || clear_files(&directory)).await;
+            clear_directory(self.directory.clone()).await;
         })
     }
+}
+pub(super) fn sound_directory(app_data: &std::path::Path) -> PathBuf {
+    app_data.join("subtitle-ai-sound")
+}
+
+/// Removes stale sound files without loading the playback library.
+pub async fn clear_sound_files(app_data: PathBuf) {
+    clear_directory(sound_directory(&app_data)).await;
+}
+
+async fn clear_directory(directory: PathBuf) {
+    let _ = mypikpak_core::tasks::spawn_blocking(move || clear_files(&directory)).await;
 }
 fn is_sound_work_file(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("sound-") else {

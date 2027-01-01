@@ -102,6 +102,38 @@ fn viewer_commands_reject_workspace_and_lookalike_labels() {
             ),
             ("playback_close_window", json!({})),
             (
+                "subtitle_ai_subscribe",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id }, "onState": "__CHANNEL__:1" }),
+            ),
+            (
+                "subtitle_ai_start",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id, "sourceLang": null, "targetLang": "zh", "ignoreBattery": false } }),
+            ),
+            (
+                "subtitle_ai_stop",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
+            ),
+            (
+                "subtitle_ai_retry",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
+            ),
+            (
+                "subtitle_ai_download",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id, "folderGrant": null, "thenStart": null } }),
+            ),
+            (
+                "subtitle_ai_download_cancel",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
+            ),
+            (
+                "subtitle_ai_pick_file",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
+            ),
+            (
+                "subtitle_ai_pick_folder",
+                json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id } }),
+            ),
+            (
                 "playback_event",
                 json!({ "input": { "playbackId": "p-1", "windowId": "viewer-1", "generation": 1, "expectedSessionId": session_id }, "onEvent": "__CHANNEL__:1" }),
             ),
@@ -139,6 +171,18 @@ fn workspace_commands_reject_viewer() {
             (
                 "media_open_default_app",
                 json!({ "input": { "entryId": "demo-doc", "expectedSessionId": session_id } }),
+            ),
+            (
+                "subtitle_ai_run_stop",
+                json!({ "input": { "runId": "run-1", "expectedSessionId": session_id } }),
+            ),
+            (
+                "subtitle_ai_parts",
+                json!({ "input": { "expectedSessionId": session_id } }),
+            ),
+            (
+                "subtitle_ai_parts_delete",
+                json!({ "input": { "expectedSessionId": session_id } }),
             ),
             (
                 "play_history_list",
@@ -234,6 +278,14 @@ fn capabilities_files_match_the_command_list() {
         "allow-playback-load-server-subtitle",
         "allow-playback-subtitle-candidates",
         "allow-playback-select-subtitle-candidate",
+        "allow-subtitle-ai-subscribe",
+        "allow-subtitle-ai-start",
+        "allow-subtitle-ai-stop",
+        "allow-subtitle-ai-retry",
+        "allow-subtitle-ai-download",
+        "allow-subtitle-ai-download-cancel",
+        "allow-subtitle-ai-pick-file",
+        "allow-subtitle-ai-pick-folder",
         "allow-playback-refresh-stream",
         "allow-playback-list-external-players",
         "allow-playback-launch-external",
@@ -278,6 +330,9 @@ fn capabilities_files_match_the_command_list() {
         .collect();
     for required in [
         "allow-playback-open",
+        "allow-subtitle-ai-run-stop",
+        "allow-subtitle-ai-parts",
+        "allow-subtitle-ai-parts-delete",
         "allow-media-open-default-app",
         "allow-play-history-list",
         "allow-play-history-snapshot",

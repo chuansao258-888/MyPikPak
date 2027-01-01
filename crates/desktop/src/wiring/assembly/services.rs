@@ -77,7 +77,7 @@ impl AppState {
             thumbnail_remote,
             thumbnail_link_store,
             thumbnail_data_dir,
-            ..
+            subtitle_ai,
         } = services;
         let display_store: Arc<dyn FolderDisplayStore> =
             display_store.unwrap_or_else(|| Arc::new(InMemoryFolderDisplayStore::default()));
@@ -212,7 +212,7 @@ impl AppState {
             .clone()
             .unwrap_or_else(|| Arc::new(WindowsNotificationPort::new()));
         let notifications = Arc::new(NotificationBridge::new(notification_port));
-        let disk_cache = thumbnail_data_dir.map(|dir| {
+        let disk_cache = thumbnail_data_dir.clone().map(|dir| {
             Arc::new(crate::platform::thumbnail_cache::DiskThumbnailCache::new(
                 dir,
                 DEFAULT_THUMBNAIL_DISK_CAP_BYTES,
@@ -276,6 +276,35 @@ impl AppState {
             .media_content
             .clone()
             .map(|media| Arc::new(mypikpak_core::library::nfo_read::MediaNfoReader(media)));
+        let feedback_hub = Arc::new(super::super::playback::WorkspaceFeedbackHub::default());
+        let late_upload = subtitle_ai
+            .as_ref()
+            .and_then(|assembly| assembly.late_upload.clone());
+        let real_parts = subtitle_ai.map(|assembly| super::super::subtitle_ai::SubtitleAiParts {
+            session: session.clone(),
+            upload: assembly.upload,
+            runs: assembly.runs,
+            data_folder: assembly.data_folder,
+            proxy: assembly.proxy,
+            hub: feedback_hub.clone(),
+            tasks: tasks.clone(),
+            sound: assembly.sound,
+        });
+        let mut subtitle_runtime = super::super::subtitle_ai::runtime_for_state(
+            adapter_kind == AdapterKind::Real,
+            real_parts,
+            session.clone(),
+            feedback_hub.clone(),
+            tasks.clone(),
+        )
+        .map_err(|_| CatalogError)?;
+        subtitle_runtime.late_upload = late_upload;
+        let observer: Arc<dyn mypikpak_core::playback::PlaybackObserver> = Arc::new(
+            super::super::subtitle_ai::view::PlayerSubtitleObserver::new(
+                subtitle_runtime.view.clone(),
+                subtitle_runtime.service.clone(),
+            ),
+        );
         let (playback, play_history, feedback_hub, mpv_controller) =
             super::super::playback::build_playback_services(
                 capability.clone(),
@@ -289,7 +318,49 @@ impl AppState {
                 foreground_gate,
                 settings_assembly.store.clone(),
                 settings_clock.clone(),
+                feedback_hub,
+                observer,
             );
+        subtitle_runtime.view.attach_playback(&playback);
+        playback.set_ai_subtitles(subtitle_runtime.service.clone());
+        let organize_cloud: Arc<dyn mypikpak_core::library::organize::OrganizeCloud> =
+            Arc::new(crate::wiring::library::organize::CloudOrganize::new(
+                drive_service.clone(),
+                trash_service.clone(),
+                observed_drive.clone(),
+            ));
+        let library = library_store.map(|store| {
+            let service = Arc::new(mypikpak_core::library::LibraryService::new(
+                session.clone(),
+                store,
+            ));
+            if let Some(queue) = library_sync_queue.clone() {
+                service.attach_sync_queue(queue);
+            }
+            service.attach_organize_cloud(organize_cloud.clone());
+            service
+        });
+        if let (Some(late), Some(library), Some(dir)) = (
+            subtitle_runtime.late_upload.as_ref(),
+            library.as_ref(),
+            thumbnail_data_dir.as_ref(),
+        ) {
+            let (cloud, staging) = crate::wiring::library::subtitle_write_ports(
+                drive_service.clone(),
+                trash_service.clone(),
+                transfer.clone(),
+                upload_sources.clone(),
+                dir,
+            );
+            late.attach(super::super::subtitle_ai::library_upload(
+                session.clone(),
+                drive_service.clone(),
+                library.clone(),
+                staging,
+                cloud,
+            ));
+        }
+        let subtitle_ai = Arc::new(subtitle_runtime);
         let work_progress: Arc<dyn mypikpak_core::collections::works::WorkProgressSource> =
             Arc::new(mypikpak_core::collections::works::HistoryProgressSource(
                 play_history.clone(),
@@ -310,24 +381,8 @@ impl AppState {
             wallpaper_source,
             settings_clock,
         );
-        let organize_cloud: Arc<dyn mypikpak_core::library::organize::OrganizeCloud> =
-            Arc::new(crate::wiring::library::organize::CloudOrganize::new(
-                drive_service.clone(),
-                trash_service.clone(),
-                observed_drive.clone(),
-            ));
         Ok(Self {
-            library: library_store.map(|store| {
-                let service = Arc::new(mypikpak_core::library::LibraryService::new(
-                    session.clone(),
-                    store,
-                ));
-                if let Some(queue) = library_sync_queue {
-                    service.attach_sync_queue(queue);
-                }
-                service.attach_organize_cloud(organize_cloud.clone());
-                service
-            }),
+            library,
             library_sync_notifier,
             collections: collection_store.map(|store| {
                 Arc::new(mypikpak_core::collections::CollectionService::new(
@@ -395,6 +450,7 @@ impl AppState {
             upload_picker: uploads.map(|upload| upload.picker),
             close_guard: Mutex::new(mypikpak_core::desktop_policy::CloseGuard::default()),
             playback,
+            subtitle_ai,
             play_history,
             media_handles: Arc::new(super::super::media_handles::MediaHandleRegistry::default()),
             thumbnails,

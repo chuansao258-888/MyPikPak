@@ -31,8 +31,8 @@ impl SubtitleChoiceStore for SqliteTransferStore {
     ) -> Result<(), DomainError> {
         if account.trim().is_empty()
             || entry_id.0.trim().is_empty()
-            || !["embedded", "cloud", "server", "off"].contains(&choice.kind.as_str())
-            || (choice.kind == "off" && !choice.key.is_empty())
+            || !["embedded", "cloud", "server", "off", "ai"].contains(&choice.kind.as_str())
+            || ((choice.kind == "off" || choice.kind == "ai") && !choice.key.is_empty())
             || choice.key.len() > 512
         {
             return Err(DomainError::InvalidInput);

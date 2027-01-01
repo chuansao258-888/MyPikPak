@@ -224,6 +224,18 @@ impl RunStore for World {
         Ok(lock(&self.stored).get(key).cloned())
     }
 
+    fn load_runs_of_entry(
+        &self,
+        account: &str,
+        entry: &EntryId,
+    ) -> Result<Vec<StoredRun>, DomainError> {
+        Ok(lock(&self.stored)
+            .values()
+            .filter(|run| run.key.account == account && run.key.entry == *entry)
+            .cloned()
+            .collect())
+    }
+
     fn save_run(&self, run: &StoredRun) -> Result<(), DomainError> {
         lock(&self.stored).insert(run.key.clone(), run.clone());
         self.note(format!("save {}", run.lines.len()));

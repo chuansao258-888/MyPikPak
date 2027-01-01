@@ -183,6 +183,10 @@ impl ActiveRun {
         lock(&self.work).stored.uploaded = Some(file);
     }
 
+    pub(super) fn set_uploaded_name(&self, name: String) {
+        lock(&self.work).stored.uploaded_name = Some(name);
+    }
+
     pub(super) fn srt_text(&self) -> Option<String> {
         srt::write(&lock(&self.work).stored.lines)
     }

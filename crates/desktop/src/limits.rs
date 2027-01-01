@@ -222,6 +222,9 @@ pub(crate) const SETTINGS_DIRECTORY_USABLE_TIMEOUT: Duration = Duration::from_mi
 
 // AI subtitles (SAI)
 
+/// Shortest gap between two messages of `subtitle_ai_subscribe`.
+pub(crate) const SAI_STATE_GAP_MS: u64 = 250;
+
 /// Bytes of each output stream of an engine that are kept, the last ones.
 pub(crate) const SAI_ENGINE_OUTPUT_KEEP_BYTES: usize = 256 * 1024;
 /// Read buffer of an output pipe of an engine.
@@ -241,6 +244,8 @@ pub(crate) const SAI_FETCH_RETRY: RetryPolicy = RetryPolicy {
 pub(crate) const SAI_FETCH_REDIRECT_MAX: u32 = 5;
 /// SAI-R4: at most four progress values per second.
 pub(crate) const SAI_FETCH_PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
+pub(crate) const SAI_FETCH_CONNECT_TIMEOUT_MS: u64 = 20_000;
+pub(crate) const SAI_FETCH_HEAD_TIMEOUT: Duration = Duration::from_secs(60);
 pub(crate) const SAI_FETCH_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Largest total size of an unpacked engine.
 pub(crate) const SAI_UNPACK_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;

@@ -477,6 +477,11 @@ impl mypikpak_core::playback::PlaybackDiag for PlaybackSwitchDiag {
     fn switch_committed(&self, _window: &str) {}
     fn switch_old_released(&self, _window: &str) {}
     fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {}
+    // reuse-ignore: release twin of PlaybackSwitchDiag; the debug impl lives in timeline/switch.rs
+    fn subtitle_choice_refused(&self, kind: &str) {
+        // Kind only: never a name or an id.
+        crate::platform::diag::record_detail("playback.subtitle_choice", "store_refused", kind);
+    }
 }
 
 #[cfg(not(debug_assertions))]
