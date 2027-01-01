@@ -76,16 +76,9 @@ mod tests {
 
     #[test]
     fn sai_r5_every_spoken_language_of_the_panel_is_known() {
-        let list = include_str!("../../../../../ui/src/features/player/subtitleAi/languages.ts");
-        let list = list.split("SOURCE_LANGUAGES").nth(1).unwrap();
-        let codes: Vec<&str> = list
-            .split("];")
-            .next()
-            .unwrap()
-            .split('"')
-            .skip(1)
-            .step_by(2)
-            .collect();
+        // The unit test of the panel compares its list with the same file.
+        let list = include_str!("../../../../../specs/fixtures/playback/spoken-languages.tsv");
+        let codes: Vec<&str> = list.lines().collect();
         assert!(codes.len() > 90, "{codes:?}");
         for code in codes {
             assert!(can_listen_to(code), "{code}");
