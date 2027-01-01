@@ -55,7 +55,22 @@ pub(super) fn request(
                 .transpose()?,
             wait: given.wait(),
         },
-        Kind::TransfersList => ControlRequest::TransfersList,
+        Kind::TransfersList => ControlRequest::TransfersList {
+            state: given
+                .one_of(
+                    "--state",
+                    &[
+                        ("waiting", "waiting"),
+                        ("running", "running"),
+                        ("paused", "paused"),
+                        ("failed", "failed"),
+                        ("completed", "completed"),
+                        ("open", "open"),
+                    ],
+                )?
+                .map(str::to_owned),
+            limit: given.rows()?,
+        },
         Kind::TransfersPause => ControlRequest::TransfersPause {
             write: given.write(),
             transfers: transfers(given, operands)?,

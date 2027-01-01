@@ -7,7 +7,8 @@ use mypikpak_domain::{
 };
 
 use super::super::errors::to_control_error;
-use super::{EventSink, ReadContext, emit_rows_in_chunks, join_child_path};
+use super::super::paths::label_child_path;
+use super::{EventSink, ReadContext, emit_rows_in_chunks};
 
 // reuse-ignore: queries the search service and streams hits; ls::run lists one folder
 pub async fn run(
@@ -71,21 +72,16 @@ pub async fn run(
 
 // reuse-ignore: maps a search hit onto a control row; ls maps DriveEntry
 fn hit_to_row(hit: SearchHit) -> ControlRow {
-    let path = (!hit.location_label.is_empty()).then(|| {
-        let base = if hit.location_label.starts_with('/') {
-            hit.location_label.clone()
-        } else {
-            format!("/{}", hit.location_label)
-        };
-        join_child_path(&base, &hit.entry.name)
-    });
+    let path = (!hit.location_label.is_empty())
+        .then(|| label_child_path(&hit.location_label, &hit.entry.name));
     ControlRow::Entry(EntryRow {
-        id: hit.entry.id,
+        id: Some(hit.entry.id),
         name: hit.entry.name,
         category: hit.entry.category,
         path,
         size_bytes: hit.entry.size_bytes,
         modified_at: hit.entry.modified_at,
+        purge_at: None,
         old_path: None,
         starred: None,
     })

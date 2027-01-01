@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use super::DriveService;
 use crate::search::SearchService;
 use mypikpak_domain::{
-    drive::{DriveEntry, DriveListQuery, EntryId},
+    drive::{DriveEntry, EntryId},
     error::DomainError,
 };
 
@@ -172,18 +172,11 @@ impl PathResolver<'_> {
                 };
                 matches.extend(listed.into_iter().filter(|entry| entry.name == segment));
             } else {
-                let mut query = DriveListQuery {
-                    parent_id: parent,
-                    ..Default::default()
-                };
-                loop {
-                    let page = self.drive.list_directory(session, query.clone()).await?;
-                    matches.extend(page.items.into_iter().filter(|entry| entry.name == segment));
-                    query.cursor = page.next_cursor;
-                    if query.cursor.is_none() {
-                        break;
-                    }
-                }
+                let listed = self
+                    .drive
+                    .list_folder_live(session, parent.as_ref())
+                    .await?;
+                matches.extend(listed.into_iter().filter(|entry| entry.name == segment));
             }
             if matches.is_empty() {
                 return Err(ResolveError::NotFound {

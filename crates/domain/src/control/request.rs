@@ -162,7 +162,10 @@ pub enum ControlRequest {
         local_folder: Option<String>,
         wait: ControlWait,
     },
-    TransfersList,
+    TransfersList {
+        state: Option<String>,
+        limit: Option<u32>,
+    },
     TransfersPause {
         write: ControlWrite,
         transfers: TransferSelection,
@@ -806,7 +809,13 @@ mod tests {
                     wait: ControlWait::Queued,
                 },
             ),
-            ("transfersList", TransfersList),
+            (
+                "transfersList",
+                TransfersList {
+                    state: None,
+                    limit: None,
+                },
+            ),
             (
                 "transfersPause",
                 TransfersPause {

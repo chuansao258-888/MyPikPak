@@ -114,8 +114,8 @@ fn entry_cells(entry: &EntryRow) -> Vec<String> {
     vec![
         wire!(entry.category),
         size(entry.size_bytes),
-        shown(entry.modified_at.as_deref()),
-        safe(&entry.id),
+        shown(entry.purge_at.as_deref().or(entry.modified_at.as_deref())),
+        shown(entry.id.as_deref()),
         shown(entry.path.as_deref().or(Some(entry.name.as_str()))),
         shown(entry.old_path.as_deref()),
         match entry.starred {
@@ -218,7 +218,7 @@ fn history_cells(row: &HistoryRow) -> Vec<String> {
             .map(|value| value.to_string())
             .unwrap_or_else(|| "-".to_owned()),
         shown(row.entry.path.as_deref().or(Some(row.entry.name.as_str()))),
-        safe(&row.entry.id),
+        shown(row.entry.id.as_deref()),
     ]
 }
 
@@ -278,6 +278,9 @@ fn share_cells(row: &ShareRow) -> Vec<String> {
 
 fn header(row: &ControlRow) -> Vec<String> {
     let names: &[&str] = match row {
+        ControlRow::Entry(entry) if entry.purge_at.is_some() => {
+            &["TYPE", "SIZE", "REMOVED ON", "ID", "NAME", "OLD", "STAR"]
+        }
         ControlRow::Entry(_) => &["TYPE", "SIZE", "MODIFIED", "ID", "NAME", "OLD", "STAR"],
         ControlRow::Transfer(_) => &["ID", "KIND", "STATE", "DONE", "NAME", "ENTRY"],
         ControlRow::Task(_) => &["ID", "STATE", "DONE", "SIZE", "NAME", "ENTRY"],
@@ -298,14 +301,19 @@ fn header(row: &ControlRow) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
+fn row_group_key(row: &ControlRow) -> (std::mem::Discriminant<ControlRow>, bool) {
+    let is_trash = matches!(row, ControlRow::Entry(entry) if entry.purge_at.is_some());
+    (std::mem::discriminant(row), is_trash)
+}
+
 pub(super) fn rows_text(rows: &[ControlRow]) -> String {
     let mut result = String::new();
     let mut start = 0;
     while start < rows.len() {
-        let kind = std::mem::discriminant(&rows[start]);
+        let kind = row_group_key(&rows[start]);
         let end = rows[start..]
             .iter()
-            .position(|row| std::mem::discriminant(row) != kind)
+            .position(|row| row_group_key(row) != kind)
             .map_or(rows.len(), |offset| start + offset);
         let mut table = vec![header(&rows[start])];
         table.extend(rows[start..end].iter().map(cells));
@@ -389,13 +397,19 @@ pub(super) fn result_text(
         ControlData::Entry(entry) => pairs(vec![
             ("Name", safe(&entry.name)),
             ("Path", shown(entry.path.as_deref())),
-            ("Id", safe(&entry.id)),
+            ("Id", shown(entry.id.as_deref())),
             ("Type", wire!(entry.category)),
             ("Size", size(entry.size_bytes)),
             ("Modified", shown(entry.modified_at.as_deref())),
             ("Old", shown(entry.old_path.as_deref())),
         ]),
-        ControlData::Listed { .. } => rows_text(rows),
+        ControlData::Listed { .. } => {
+            if rows.is_empty() {
+                "Nothing found.\n".to_owned()
+            } else {
+                rows_text(rows)
+            }
+        }
         ControlData::Written {
             rows: count,
             dry_run,
@@ -463,12 +477,13 @@ mod tests {
 
     fn entry(name: &str) -> EntryRow {
         EntryRow {
-            id: "1".into(),
+            id: Some("1".into()),
             name: name.into(),
             category: EntryCategory::Video,
             path: None,
             size_bytes: Some(1_536),
             modified_at: None,
+            purge_at: None,
             old_path: None,
             starred: None,
         }
@@ -628,5 +643,35 @@ mod tests {
             assert!(text.lines().count() >= 2, "{text}");
             assert!(!header(&row).is_empty());
         }
+    }
+
+    #[test]
+    fn cli_trash_list_tells_when_an_item_is_removed() {
+        let mut row = entry("gone.mkv");
+        row.purge_at = Some("2027-02-01T00:00:00Z".into());
+        let text = rows_text(&[ControlRow::Entry(row)]);
+        let lines: Vec<_> = text.lines().collect();
+        assert!(lines[0].contains("REMOVED ON"), "{text}");
+        assert!(!lines[0].contains("MODIFIED"), "{text}");
+        assert!(lines[1].contains("2027-02-01T00:00:00Z"), "{text}");
+
+        // Normal entry keeps MODIFIED.
+        let normal = rows_text(&[ControlRow::Entry(entry("live.mkv"))]);
+        assert!(
+            normal.lines().next().unwrap().contains("MODIFIED"),
+            "{normal}"
+        );
+
+        // Empty list prints Nothing found.
+        let empty = result_text(
+            "v",
+            None,
+            &ControlData::Listed {
+                rows: 0,
+                more: false,
+            },
+            &[],
+        );
+        assert_eq!(empty, "Nothing found.\n");
     }
 }

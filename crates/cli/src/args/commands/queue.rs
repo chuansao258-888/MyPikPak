@@ -30,7 +30,7 @@ pub(super) const TRANSFERS_LIST: Spec = spec!(
     "transfers list",
     "",
     Nothing,
-    &[],
+    &[TRANSFER_STATE, LIMIT, ALL_ROWS],
     "List the transfer queue",
     "mypikpak transfers list",
     false,

@@ -20,7 +20,7 @@ use mypikpak_domain::{
     },
     drive::{DriveEntry, EntryId},
     error::DomainError,
-    limits::CONTROL_WRITE_MAX_ITEMS,
+    limits::{CONTROL_LIST_DEFAULT_ROWS, CONTROL_WRITE_MAX_ITEMS},
     transfers::{TransferId, TransferKind, TransferState},
 };
 use tokio::sync::mpsc;
@@ -294,7 +294,9 @@ pub async fn run(
     sink: &mut dyn EventSink,
 ) -> (ControlOutcome, u64) {
     match request {
-        ControlRequest::TransfersList => list(ctx, call, sink).await,
+        ControlRequest::TransfersList { state, limit } => {
+            list(ctx, call, state.as_deref(), *limit, sink).await
+        }
         ControlRequest::TransfersPause { write, transfers } => {
             control_selection(ctx, call, write, transfers, ControlAction::Pause, sink).await
         }
@@ -339,17 +341,22 @@ pub async fn run(
 async fn list(
     ctx: &dyn TransfersContext,
     call: &Call<'_>,
+    state: Option<&str>,
+    limit: Option<u32>,
     sink: &mut dyn EventSink,
 ) -> (ControlOutcome, u64) {
-    let rows = match queue_rows(ctx, call.session_id).await {
+    let mut rows = match queue_rows(ctx, call.session_id, state).await {
         Ok(rows) => rows,
         Err(error) => return (service_error(error), 0),
     };
+    let cap = limit.unwrap_or(CONTROL_LIST_DEFAULT_ROWS) as usize;
+    let more = rows.len() > cap;
+    rows.truncate(cap);
     let emitted = emit_rows(rows, sink).await;
     (
         ControlOutcome::Data(ControlData::Listed {
             rows: emitted,
-            more: false,
+            more,
         }),
         emitted,
     )
@@ -577,14 +584,15 @@ async fn download(
     if write.dry_run {
         let mut rows: Vec<ControlRow> = resolved
             .iter()
-            .map(|(_, entry)| {
+            .map(|(item, entry)| {
                 ControlRow::Entry(mypikpak_domain::control::EntryRow {
-                    id: entry.id.0.clone(),
+                    id: Some(entry.id.0.clone()),
                     name: entry.name.clone(),
                     category: entry.category,
-                    path: None,
+                    path: item.starts_with('/').then(|| item.clone()),
                     size_bytes: entry.size_bytes,
                     modified_at: entry.modified_at.clone(),
+                    purge_at: None,
                     old_path: None,
                     starred: Some(entry.starred),
                 })
@@ -788,24 +796,47 @@ async fn resolve_write_item(
     found.ok_or_else(|| fixed_error(ControlErrorCode::Usage))
 }
 
+fn matches_transfer_state(filter: Option<&str>, state: TransferState) -> bool {
+    match filter {
+        None => true,
+        Some("waiting") => state == TransferState::Queued,
+        Some("running") => state == TransferState::Running,
+        Some("paused") => state == TransferState::Paused,
+        Some("failed") => state == TransferState::Failed,
+        Some("completed") => state == TransferState::Completed,
+        Some("open") => state != TransferState::Completed,
+        Some(_) => false,
+    }
+}
+
 async fn queue_rows(
     ctx: &dyn TransfersContext,
     session_id: &str,
+    state_filter: Option<&str>,
 ) -> Result<Vec<ControlRow>, DomainError> {
     let snapshot = ctx.snapshot(session_id).await?;
     let folders = ctx.upload_folders(session_id).await?;
-    let mut rows: Vec<ControlRow> = snapshot
+    let mut keyed: Vec<(bool, u64, ControlRow)> = snapshot
         .tasks
         .iter()
-        .map(|task| ControlRow::Transfer(task_to_row(task)))
+        .map(|task| {
+            let row = task_to_row(task);
+            let done = row.state == TransferState::Completed;
+            let order = task.completed_at_ms.unwrap_or(u64::MAX);
+            (done, order, ControlRow::Transfer(row))
+        })
+        .chain(folders.jobs.iter().map(|job| {
+            let row = job_to_row(job);
+            let done = row.state == TransferState::Completed;
+            (done, u64::MAX, ControlRow::Transfer(row))
+        }))
+        .filter(|(_, _, row)| match row {
+            ControlRow::Transfer(transfer) => matches_transfer_state(state_filter, transfer.state),
+            _ => false,
+        })
         .collect();
-    rows.extend(
-        folders
-            .jobs
-            .iter()
-            .map(|job| ControlRow::Transfer(job_to_row(job))),
-    );
-    Ok(rows)
+    keyed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+    Ok(keyed.into_iter().map(|(_, _, row)| row).collect())
 }
 
 pub(super) fn task_to_row(task: &TransferTaskView) -> TransferRow {
@@ -818,7 +849,11 @@ pub(super) fn task_to_row(task: &TransferTaskView) -> TransferRow {
             TransferKind::Download
         },
         state: task.state,
-        done_bytes: task.transferred_bytes,
+        done_bytes: if task.state == TransferState::Completed {
+            task.total_bytes.unwrap_or(task.transferred_bytes)
+        } else {
+            task.transferred_bytes
+        },
         total_bytes: task.total_bytes,
         error_code: task.error_code.clone(),
         entry_id: if task.upload.is_none() {
@@ -830,16 +865,21 @@ pub(super) fn task_to_row(task: &TransferTaskView) -> TransferRow {
 }
 
 pub(super) fn job_to_row(job: &UploadFolderJobView) -> TransferRow {
+    let state = if job.state == UploadFolderJobViewState::Done && job.files_failed > 0 {
+        TransferState::Failed
+    } else {
+        job_state(job.state)
+    };
     TransferRow {
         id: job.job_id.clone(),
         name: job.name.clone(),
         kind: TransferKind::Upload,
-        state: if job.state == UploadFolderJobViewState::Done && job.files_failed > 0 {
-            TransferState::Failed
+        state,
+        done_bytes: if state == TransferState::Completed {
+            job.bytes_total.unwrap_or(job.bytes_done)
         } else {
-            job_state(job.state)
+            job.bytes_done
         },
-        done_bytes: job.bytes_done,
         total_bytes: job.bytes_total,
         error_code: job.reason.clone(),
         entry_id: None,

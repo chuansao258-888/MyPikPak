@@ -208,12 +208,7 @@ pub(super) async fn run_unpack(
                     Ok(detail) => detail,
                     Err(error) => return (ControlOutcome::Error(map_archive_error(error)), 0),
                 };
-                match detail
-                    .location_path
-                    .iter()
-                    .rev()
-                    .find_map(|ancestor| ancestor.id.as_ref())
-                {
+                match crate::wiring::control::paths::detail_parent_id(&detail) {
                     Some(parent_id) => Some(parent_id.0.clone()),
                     None => {
                         return (

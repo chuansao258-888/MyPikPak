@@ -22,7 +22,7 @@ pub struct DriveService {
     pub(super) capability: Arc<CapabilityService>,
     pub(super) session: Arc<SessionService>,
     pub(super) remote: Option<Arc<dyn DriveRemote>>,
-    pub(super) cursors: Mutex<CursorChains<(DriveListQuery, bool)>>,
+    pub(super) cursors: Mutex<CursorChains<(DriveListQuery, super::browse::PageSource)>>,
     pub(super) facet_cursors: Mutex<CursorChains<FacetChainKey>>,
     pub(super) ledger: Mutex<ledger::WriteLedger>,
     user_writes: AtomicU64,

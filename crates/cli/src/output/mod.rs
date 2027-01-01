@@ -20,6 +20,7 @@ pub(crate) struct Output<'a> {
     json: bool,
     /// The reader of the answer went away.
     closed: bool,
+    empty_message: &'static str,
 }
 
 impl<'a> Output<'a> {
@@ -34,7 +35,12 @@ impl<'a> Output<'a> {
             terminal,
             json: false,
             closed: false,
+            empty_message: "Nothing found.\n",
         }
+    }
+
+    pub(crate) fn set_empty_message(&mut self, message: &'static str) {
+        self.empty_message = message;
     }
 
     pub(crate) fn set_json(&mut self, json: bool) {
@@ -73,6 +79,10 @@ impl<'a> Output<'a> {
         if self.json {
             let data = json::result_data(app_version, data, rows);
             self.answer(&json::data_document(account, data));
+            return;
+        }
+        if matches!(data, ControlData::Listed { .. }) && rows.is_empty() {
+            self.answer(self.empty_message);
             return;
         }
         self.answer(&table::result_text(app_version, account, data, rows));

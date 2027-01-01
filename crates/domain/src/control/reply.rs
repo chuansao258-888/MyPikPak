@@ -62,13 +62,15 @@ pub enum ControlRow {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryRow {
-    pub id: String,
+    pub id: Option<String>,
     pub name: String,
     pub category: EntryCategory,
     /// Where it is, or was before it went to the trash, when the app knows it.
     pub path: Option<String>,
     pub size_bytes: Option<u64>,
     pub modified_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purge_at: Option<String>,
     pub old_path: Option<String>,
     pub starred: Option<bool>,
 }
@@ -284,12 +286,13 @@ mod tests {
 
     fn entry() -> EntryRow {
         EntryRow {
-            id: "42".into(),
+            id: Some("42".into()),
             name: "b.mkv".into(),
             category: EntryCategory::Video,
             path: Some("/A/b.mkv".into()),
             size_bytes: Some(7),
             modified_at: None,
+            purge_at: None,
             old_path: None,
             starred: None,
         }

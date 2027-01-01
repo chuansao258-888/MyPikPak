@@ -254,6 +254,25 @@ async fn live_resolution_checks_every_page() {
 }
 
 #[tokio::test]
+async fn cli_r9_a_removed_item_is_not_found_by_reading() {
+    let (h, sid, remote, drive) = setup().await;
+    // Index still has an item that has been removed on the live remote.
+    index(&h, "gone", "removed.mkv");
+    remote.list_pages.lock().unwrap().push_back(Ok(DrivePage {
+        items: Vec::new(),
+        next_cursor: None,
+    }));
+    let result = PathResolver {
+        drive: &drive,
+        search: &h.service,
+    }
+    .for_read(&sid, "/removed.mkv")
+    .await;
+    assert!(matches!(result, Err(ResolveError::NotFound { segment }) if segment == "removed.mkv"));
+    assert_eq!(remote.list_calls.load(Relaxed), 1);
+}
+
+#[tokio::test]
 async fn cli_r9_an_index_error_falls_back_to_the_live_list() {
     let (h, sid, remote, drive) = setup().await;
     h.store.fail_children.store(true, Relaxed);

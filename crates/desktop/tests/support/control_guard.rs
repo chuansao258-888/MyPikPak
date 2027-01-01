@@ -44,7 +44,7 @@ const FIXED_LIST: &[&str] = &[
     "ControlRequest::TrashRestore{write, ids}",
     "ControlRequest::Upload{write, local_paths, folder, on_conflict, wait}",
     "ControlRequest::Download{write, items, local_folder, wait}",
-    "ControlRequest::TransfersList",
+    "ControlRequest::TransfersList{state, limit}",
     "ControlRequest::TransfersPause{write, transfers}",
     "ControlRequest::TransfersResume{write, transfers}",
     "ControlRequest::TransfersCancel{write, transfers, confirmed}",

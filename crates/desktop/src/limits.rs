@@ -41,6 +41,8 @@ pub const CONTROL_BUSY_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 pub const CONTROL_CLOSE_GRACE: Duration = Duration::from_secs(2);
 /// CLI-R6: cold-start wait for session restoration before answering `not_logged_in`.
 pub const CONTROL_SESSION_WAIT: Duration = Duration::from_secs(15);
+/// L14: wait for the first AI subtitle component check (reads up to 7 GB).
+pub const CONTROL_SUBTITLE_PARTS_WAIT: Duration = Duration::from_secs(60);
 /// Pipe and dispatch budget of `status` with a running app (`cli_perf_status_round_trip`).
 #[cfg(all(test, windows))]
 pub const CONTROL_STATUS_ROUND_TRIP_BUDGET: Duration = Duration::from_millis(20);

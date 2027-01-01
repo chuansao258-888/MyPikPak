@@ -55,7 +55,8 @@ pub(crate) fn overview() -> String {
     format!(
         "Usage: mypikpak <command>\n\n\
          Controls MyPikPak from a terminal or a script.\n\
-         An item of the drive is /A/B or id:<id>.\n\n\
+         An item of the drive is /A/B or id:<id>.\n\
+         Git Bash changes a leading /: write //A/B or set MSYS_NO_PATHCONV=1.\n\n\
          Commands:\n{commands}\nOptions:\n{}\n\
          Help of one command: mypikpak <command> --help\n",
         flag_lines(GLOBAL_FLAGS)
@@ -106,6 +107,7 @@ pub(crate) fn help_tree(command: Option<&str>) -> Value {
     json!({
         "commands": commands,
         "options": flags_tree(GLOBAL_FLAGS),
+        "gitBashHint": "Git Bash changes a leading /: write //A/B or set MSYS_NO_PATHCONV=1.",
         "limits": {
             "writeItems": limits::CONTROL_WRITE_MAX_ITEMS,
             "listRows": limits::CONTROL_LIST_DEFAULT_ROWS,

@@ -642,7 +642,7 @@ async fn cli_r17_rename_many_frees_a_name_before_it_is_taken() {
         .rows
         .iter()
         .map(|row| match row {
-            ControlRow::Entry(entry) => entry.id.as_str(),
+            ControlRow::Entry(entry) => entry.id.as_deref().unwrap_or(""),
             other => panic!("expected entry row, got {other:?}"),
         })
         .collect();
@@ -708,4 +708,87 @@ async fn cli_r17_rename_many_refuses_a_ring() {
         ControlOutcome::Data(_) => panic!("expected name_conflict"),
     }
     assert_eq!(ctx.write_calls(), 0);
+}
+
+#[tokio::test]
+async fn cli_cp_answers_with_the_copy() {
+    let ctx = FakeDrive::default();
+    let src = make_entry("src-1", "a.txt", EntryKind::File);
+    let dst = make_entry("dst-1", "Dst", EntryKind::Folder);
+    ctx.resolved
+        .lock()
+        .unwrap()
+        .insert("/a.txt".into(), Ok(ResolvedPath::Entry(src.clone())));
+    ctx.resolved
+        .lock()
+        .unwrap()
+        .insert("/Dst".into(), Ok(ResolvedPath::Entry(dst.clone())));
+    ctx.details
+        .lock()
+        .unwrap()
+        .insert("src-1".into(), make_detail(src.clone(), vec![]));
+    ctx.details
+        .lock()
+        .unwrap()
+        .insert("dst-1".into(), make_detail(dst.clone(), vec![]));
+    ctx.folders
+        .lock()
+        .unwrap()
+        .insert(Some("dst-1".into()), Ok(vec![]));
+
+    // Dry run has no id.
+    let mut dry_sink = CollectingSink::default();
+    let (dry_outcome, _) = run(
+        &ctx,
+        &call(),
+        &ControlRequest::Cp {
+            write: write_req(true),
+            items: vec!["/a.txt".into()],
+            folder: "/Dst".into(),
+        },
+        &mut dry_sink,
+    )
+    .await;
+    assert!(matches!(
+        dry_outcome,
+        ControlOutcome::Data(ControlData::Written {
+            rows: 1,
+            dry_run: true
+        })
+    ));
+    match &dry_sink.rows[0] {
+        ControlRow::Entry(row) => {
+            assert_eq!(row.id, None);
+            assert_eq!(row.path.as_deref(), Some("/Dst/a.txt"));
+        }
+        other => panic!("expected entry row, got {other:?}"),
+    }
+
+    // Real copy where target folder does not list the copy yet -> empty id, never source id.
+    let mut sink = CollectingSink::default();
+    let (outcome, _) = run(
+        &ctx,
+        &call(),
+        &ControlRequest::Cp {
+            write: write_req(false),
+            items: vec!["/a.txt".into()],
+            folder: "/Dst".into(),
+        },
+        &mut sink,
+    )
+    .await;
+    assert!(matches!(
+        outcome,
+        ControlOutcome::Data(ControlData::Written {
+            rows: 1,
+            dry_run: false
+        })
+    ));
+    match &sink.rows[0] {
+        ControlRow::Entry(row) => {
+            assert_eq!(row.id, None);
+            assert_eq!(row.path.as_deref(), Some("/Dst/a.txt"));
+        }
+        other => panic!("expected entry row, got {other:?}"),
+    }
 }

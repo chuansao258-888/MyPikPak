@@ -54,6 +54,12 @@ pub trait SubtitleContext: Send + Sync {
     // reuse-ignore: SubtitleAiService::watch subscription for CLI Done/Follow waiting
     fn watch(&self) -> watch::Receiver<Vec<RunSnapshot>>;
 
+    /// Waits for the first component check (L14); returns `true` when known.
+    // reuse-ignore: CLI waits for the first look of parts before SubtitleAiService::start
+    fn wait_for_parts_look(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async { true })
+    }
+
     /// Starts (or joins) an AI subtitle run without claiming a player session.
     // reuse-ignore: SubtitleAiService::start adapter for the CLI subtitle area
     fn start<'a>(
@@ -100,6 +106,18 @@ impl SubtitleContext for AppSubtitle {
 
     fn watch(&self) -> watch::Receiver<Vec<RunSnapshot>> {
         self.service.watch()
+    }
+
+    fn wait_for_parts_look(&self) -> BoxFuture<'_, bool> {
+        let mut parts = self.service.parts_watch();
+        Box::pin(async move {
+            let waited = tokio::time::timeout(
+                crate::limits::CONTROL_SUBTITLE_PARTS_WAIT,
+                parts.wait_for(|list| !list.is_empty()),
+            )
+            .await;
+            waited.is_ok()
+        })
     }
 
     fn start<'a>(
@@ -198,10 +216,7 @@ pub async fn run(
     let snapshot = if let Some(active) = existing {
         active
     } else {
-        let parent = detail
-            .location_path
-            .last()
-            .and_then(|ancestor| ancestor.id.clone());
+        let parent = crate::wiring::control::paths::detail_parent_id(&detail);
         let shared = detail.entry.id.is_shared();
         let start_request = StartRequest {
             entry: detail.entry.id,
@@ -216,6 +231,16 @@ pub async fn run(
             from_player: false,
             ignore_battery: false,
         };
+        if !ctx.wait_for_parts_look().await {
+            return (
+                ControlOutcome::Error(ControlError::new(
+                    ControlErrorCode::Failed,
+                    "AI subtitle components are still being checked.",
+                    "Wait a moment and run the command again.",
+                )),
+                0,
+            );
+        }
         match ctx.start(call.session_id, start_request).await {
             Ok(StartOutcome::Started(snapshot)) => snapshot,
             Ok(StartOutcome::PartsMissing) => {
@@ -242,16 +267,19 @@ pub async fn run(
         }
     };
 
-    let initial_row = ControlRow::Item(snapshot_to_row(video, &snapshot));
-    let mut sent = emit_rows_in_chunks(vec![initial_row], sink).await;
-    if sent == 0 || *wait == ControlWait::Queued {
-        return (
-            ControlOutcome::Data(ControlData::Written {
-                rows: sent,
-                dry_run: false,
-            }),
-            sent,
-        );
+    let mut sent = 0u64;
+    if *wait != ControlWait::Done {
+        let initial_row = ControlRow::Item(snapshot_to_row(video, &snapshot));
+        sent = emit_rows_in_chunks(vec![initial_row], sink).await;
+        if sent == 0 || *wait == ControlWait::Queued {
+            return (
+                ControlOutcome::Data(ControlData::Written {
+                    rows: sent,
+                    dry_run: false,
+                }),
+                sent,
+            );
+        }
     }
 
     let request_id = snapshot.request_id.clone();
@@ -303,7 +331,7 @@ pub async fn run(
     }
 
     if *wait == ControlWait::Done {
-        sent +=
+        sent =
             emit_rows_in_chunks(vec![ControlRow::Item(snapshot_to_row(video, &last))], sink).await;
     }
 
@@ -727,5 +755,89 @@ mod tests {
                 message: Some("would start AI subtitles (zh)".into()),
             })]
         );
+    }
+
+    #[tokio::test]
+    async fn cli_subtitle_waits_for_the_first_look() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct DelayedPartsSubtitle {
+            inner: FakeSubtitle,
+            looked: AtomicBool,
+            notify: tokio::sync::Notify,
+        }
+        impl SubtitleContext for DelayedPartsSubtitle {
+            fn resolve_for_write<'a>(
+                &'a self,
+                session_id: &'a str,
+                address: &'a str,
+            ) -> BoxFuture<'a, Result<ResolvedPath, ResolveError>> {
+                self.inner.resolve_for_write(session_id, address)
+            }
+            fn get_entry<'a>(
+                &'a self,
+                session_id: &'a str,
+                id: &'a EntryId,
+            ) -> BoxFuture<'a, Result<DriveEntryDetail, DomainError>> {
+                self.inner.get_entry(session_id, id)
+            }
+            fn watch(&self) -> watch::Receiver<Vec<RunSnapshot>> {
+                self.inner.watch()
+            }
+            fn wait_for_parts_look(&self) -> BoxFuture<'_, bool> {
+                Box::pin(async {
+                    if !self.looked.load(Ordering::Acquire) {
+                        self.notify.notified().await;
+                    }
+                    true
+                })
+            }
+            fn start<'a>(
+                &'a self,
+                session_id: &'a str,
+                request: StartRequest,
+            ) -> BoxFuture<'a, Result<StartOutcome, DomainError>> {
+                assert!(
+                    self.looked.load(Ordering::Acquire),
+                    "start must wait until the first look completes"
+                );
+                self.inner.start(session_id, request)
+            }
+        }
+
+        let ctx = Arc::new(DelayedPartsSubtitle {
+            inner: FakeSubtitle::new(
+                video_entry("v1", "film.mp4"),
+                Some(EntryId("folder-1".into())),
+                Vec::new(),
+                StartOutcome::PartsMissing,
+            ),
+            looked: AtomicBool::new(false),
+            notify: tokio::sync::Notify::new(),
+        });
+        let ctx_bg = Arc::clone(&ctx);
+        let task = tokio::spawn(async move {
+            let mut sink = RecordingSink::default();
+            run(
+                ctx_bg.as_ref(),
+                &call(),
+                &subtitle_request(false, ControlWait::Queued),
+                &mut sink,
+            )
+            .await
+        });
+        tokio::task::yield_now().await;
+        assert!(
+            !task.is_finished(),
+            "must wait while parts are not looked yet"
+        );
+        ctx.looked.store(true, Ordering::Release);
+        ctx.notify.notify_one();
+        let (outcome, _) = task.await.unwrap();
+        assert!(matches!(
+            outcome,
+            ControlOutcome::Error(err)
+                if err.code == ControlErrorCode::Failed
+                    && err.message.contains("not downloaded yet")
+        ));
     }
 }

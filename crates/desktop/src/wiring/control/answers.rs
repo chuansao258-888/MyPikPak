@@ -424,13 +424,15 @@ fn remove_if_finished_at(
 // reuse-ignore: extracts a stable key for deduplicating Changed events per row id
 fn row_id(row: &ControlRow) -> Option<String> {
     match row {
-        ControlRow::Entry(r) => Some(format!("entry:{}", r.id)),
+        ControlRow::Entry(r) => Some(format!("entry:{}", r.id.as_deref().unwrap_or(""))),
         ControlRow::Transfer(r) => Some(format!("transfer:{}", r.id)),
         ControlRow::Task(r) => Some(format!("task:{}", r.id)),
         ControlRow::Item(r) => Some(format!("item:{}", r.item)),
-        ControlRow::Duplicate(r) => Some(format!("duplicate:{}", r.entry.id)),
+        ControlRow::Duplicate(r) => {
+            Some(format!("duplicate:{}", r.entry.id.as_deref().unwrap_or("")))
+        }
         ControlRow::Archive(r) => Some(format!("archive:{}", r.path)),
-        ControlRow::History(r) => Some(format!("history:{}", r.entry.id)),
+        ControlRow::History(r) => Some(format!("history:{}", r.entry.id.as_deref().unwrap_or(""))),
         ControlRow::Work(r) => Some(format!("work:{}", r.id)),
         ControlRow::Name(r) => Some(format!("name:{}", r.id)),
         ControlRow::Root(r) => Some(format!("root:{}", r.id)),
@@ -561,12 +563,13 @@ mod tests {
 
     fn entry_row(id: &str) -> ControlRow {
         ControlRow::Entry(EntryRow {
-            id: id.to_owned(),
+            id: Some(id.to_owned()),
             name: format!("{id}.txt"),
             category: EntryCategory::Doc,
             path: Some(format!("/{id}.txt")),
             size_bytes: None,
             modified_at: None,
+            purge_at: None,
             old_path: None,
             starred: None,
         })

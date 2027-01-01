@@ -35,9 +35,20 @@ pub(super) const STATE: Flag = valued(
     "state",
     "queued, running, paused, completed, failed, removed or outcome_unknown",
 );
+pub(super) const TRANSFER_STATE: Flag = valued(
+    "--state",
+    "state",
+    "waiting, running, paused, failed, completed or open",
+);
 pub(super) const TO_LANG: Flag = valued("--to-lang", "lang", "Language of the subtitle (zh)");
-pub(super) const NAME: Flag = valued("--name", "text", "Name contains this text");
+pub(super) const NAME: Flag = valued(
+    "--name",
+    "text",
+    "Name contains this text; * and ? make a pattern of the whole name",
+);
 pub(super) const LARGER: Flag = valued("--larger", "size", "Larger than this size, as 2GB");
+pub(super) const DUPLICATES_LARGER: Flag =
+    valued("--larger", "size", "Only files larger than this size (1MB)");
 pub(super) const SMALLER: Flag = valued("--smaller", "size", "Smaller than this size, as 500MB");
 pub(super) const OLDER: Flag = valued("--older", "date", "Older than the start of this day");
 pub(super) const NEWER: Flag = valued("--newer", "date", "Newer than the start of this day");

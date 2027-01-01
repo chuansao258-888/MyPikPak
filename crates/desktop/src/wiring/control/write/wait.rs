@@ -7,8 +7,9 @@ use mypikpak_domain::{
         ControlData, ControlError, ControlErrorCode, ControlOutcome, ControlRow, ControlWait,
         TransferRow,
     },
+    drive::{DriveEntry, EntryId},
     limits::CONTROL_WAIT_EVENT_INTERVAL_MS,
-    transfers::TransferState,
+    transfers::{TransferKind, TransferState},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -44,6 +45,26 @@ pub async fn for_transfers(
     };
     let mut folder_revision = folders.revision;
     let mut task_revision = initial_revision;
+    let mut target_folders: HashMap<String, Option<EntryId>> = snapshot
+        .tasks
+        .iter()
+        .filter(|task| wanted.contains(&task.transfer_id.0))
+        .map(|task| {
+            let folder = task
+                .upload
+                .as_ref()
+                .and_then(|upload| upload.target_folder_id.clone());
+            (task.transfer_id.0.clone(), folder)
+        })
+        .chain(
+            folders
+                .jobs
+                .iter()
+                .filter(|job| wanted.contains(&job.job_id))
+                .map(|job| (job.job_id.clone(), job.target_folder_id.clone())),
+        )
+        .collect();
+    let mut listed_folders: HashMap<Option<EntryId>, Vec<DriveEntry>> = HashMap::new();
     let mut rows: HashMap<String, TransferRow> = snapshot
         .tasks
         .iter()
@@ -65,19 +86,22 @@ pub async fn for_transfers(
             .collect();
         return (ControlOutcome::Error(error), 0);
     }
-    let initial: Vec<_> = ids
-        .iter()
-        .filter_map(|id| rows.get(id).cloned().map(ControlRow::Transfer))
-        .collect();
-    let mut count = initial.len() as u64;
-    if emit_rows(initial, sink).await != count {
-        return (
-            ControlOutcome::Data(ControlData::Written {
-                rows: count,
-                dry_run: false,
-            }),
-            count,
-        );
+    let mut count = 0u64;
+    if wait != ControlWait::Done {
+        let initial: Vec<_> = ids
+            .iter()
+            .filter_map(|id| rows.get(id).cloned().map(ControlRow::Transfer))
+            .collect();
+        count = initial.len() as u64;
+        if emit_rows(initial, sink).await != count {
+            return (
+                ControlOutcome::Data(ControlData::Written {
+                    rows: count,
+                    dry_run: false,
+                }),
+                count,
+            );
+        }
     }
     if wait == ControlWait::Queued {
         return (
@@ -116,7 +140,18 @@ pub async fn for_transfers(
             break;
         };
         let event = if pending.is_empty() {
-            receiver.recv().await
+            tokio::select! {
+                _ = sink.closed() => {
+                    return (
+                        ControlOutcome::Data(ControlData::Written {
+                            rows: count,
+                            dry_run: false,
+                        }),
+                        count,
+                    );
+                }
+                ev = receiver.recv() => ev,
+            }
         } else {
             let now = ctx.monotonic_ms();
             let wait_ms = pending
@@ -187,6 +222,14 @@ pub async fn for_transfers(
             } => {
                 if revision > task_revision {
                     task_revision = revision;
+                    if wanted.contains(&task.transfer_id.0) {
+                        target_folders.insert(
+                            task.transfer_id.0.clone(),
+                            task.upload
+                                .as_ref()
+                                .and_then(|upload| upload.target_folder_id.clone()),
+                        );
+                    }
                     changed.push(task_to_row(&task));
                 }
             }
@@ -255,6 +298,15 @@ pub async fn for_transfers(
             }
             rows.insert(row.id.clone(), row.clone());
             if wait == ControlWait::Follow {
+                let mut row = row;
+                fill_upload_entry_id(
+                    ctx,
+                    call.session_id,
+                    &mut row,
+                    &target_folders,
+                    &mut listed_folders,
+                )
+                .await;
                 let now = ctx.monotonic_ms();
                 if last_sent
                     .get(&row.id)
@@ -278,11 +330,21 @@ pub async fn for_transfers(
         }
     }
     if wait == ControlWait::Done {
+        for row in rows.values_mut() {
+            fill_upload_entry_id(
+                ctx,
+                call.session_id,
+                row,
+                &target_folders,
+                &mut listed_folders,
+            )
+            .await;
+        }
         let final_rows = ids
             .iter()
             .filter_map(|id| rows.get(id).cloned().map(ControlRow::Transfer))
             .collect();
-        count += emit_rows(final_rows, sink).await;
+        count = emit_rows(final_rows, sink).await;
     }
     let failed: Vec<_> = ids
         .iter()
@@ -318,4 +380,32 @@ pub async fn for_transfers(
         }),
         count,
     )
+}
+
+async fn fill_upload_entry_id(
+    ctx: &dyn TransfersContext,
+    session_id: &str,
+    row: &mut TransferRow,
+    target_folders: &HashMap<String, Option<EntryId>>,
+    listed_folders: &mut HashMap<Option<EntryId>, Vec<DriveEntry>>,
+) {
+    if row.kind != TransferKind::Upload
+        || row.state != TransferState::Completed
+        || row.entry_id.is_some()
+    {
+        return;
+    }
+    let folder = target_folders.get(&row.id).cloned().flatten();
+    let entries = if let Some(cached) = listed_folders.get(&folder) {
+        cached
+    } else {
+        let fetched = ctx
+            .list_folder_strict(session_id, folder.clone())
+            .await
+            .unwrap_or_default();
+        listed_folders.entry(folder).or_insert(fetched)
+    };
+    if let Some(found) = entries.iter().find(|entry| entry.name == row.name) {
+        row.entry_id = Some(found.id.0.clone());
+    }
 }

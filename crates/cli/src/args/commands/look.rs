@@ -76,7 +76,7 @@ pub(super) const DUPLICATES: Spec = spec!(
     "duplicates",
     "[folder]",
     AtMostOne,
-    &[LARGER, VERIFY, LIMIT],
+    &[DUPLICATES_LARGER, VERIFY, LIMIT],
     "Find duplicate files; nothing is deleted",
     "mypikpak duplicates / --larger 500MB",
     false,

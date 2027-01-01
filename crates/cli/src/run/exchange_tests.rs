@@ -1,7 +1,7 @@
 use super::*;
 use crate::testing::{self, FakeHost};
 use mypikpak_domain::{
-    control::{AppFrame, ControlEvent, ControlRow, EntryRow, PROTOCOL_VERSION},
+    control::{AppFrame, ControlEvent, ControlRow, EntryRow, ItemRow, PROTOCOL_VERSION},
     drive::EntryCategory,
 };
 
@@ -148,12 +148,13 @@ fn cli_r10_json_is_exactly_one_document_also_for_an_error() {
 fn cli_r10_follow_prints_one_line_per_change() {
     let host = FakeHost::new();
     let row = ControlRow::Entry(EntryRow {
-        id: "1".into(),
+        id: Some("1".into()),
         name: "x".into(),
         category: EntryCategory::Video,
         path: None,
         size_bytes: None,
         modified_at: None,
+        purge_at: None,
         old_path: None,
         starred: None,
     });
@@ -174,6 +175,37 @@ fn cli_r10_follow_prints_one_line_per_change() {
     assert_eq!(lines.len(), 3);
     assert!(lines[0].get("change").is_some());
     assert!(lines[1].get("change").is_some());
+    server.join().unwrap();
+}
+#[test]
+fn cli_r10_after_follow_the_answer_shows_how_each_item_ended() {
+    let item = |name: &str, message: &str| {
+        ControlRow::Item(ItemRow {
+            item: name.into(),
+            code: None,
+            message: Some(message.into()),
+        })
+    };
+    let events = || {
+        vec![
+            AppFrame::Event(ControlEvent::Rows(vec![
+                item("/a.mp4", "waiting"),
+                item("/b.mp4", "waiting"),
+            ])),
+            AppFrame::Event(ControlEvent::Changed(Box::new(item("/a.mp4", "listening")))),
+            AppFrame::Event(ControlEvent::Changed(Box::new(item(
+                "/a.mp4",
+                "done: a.zh.srt",
+            )))),
+        ]
+    };
+    let host = FakeHost::new();
+    let server = testing::server(&host.name, &["one"], PROTOCOL_VERSION, events());
+    let (code, body) = invoke(&host, &["subtitle", "/a.mp4", "--follow", "--no-launch"]);
+    assert_eq!(code, 0);
+    assert!(body.contains("done: a.zh.srt"), "{body}");
+    assert!(!body.contains("listening"), "{body}");
+    assert_eq!(body.matches("waiting").count(), 1, "only /b.mp4: {body}");
     server.join().unwrap();
 }
 #[test]
