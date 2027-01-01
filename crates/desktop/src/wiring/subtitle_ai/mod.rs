@@ -1,6 +1,7 @@
 //! Builds `SubtitleAiService` from its adapters and implements `SubtitleUpload`
 //! over the library.
 
+pub mod listener;
 #[cfg(windows)]
 pub mod grants;
 #[cfg(windows)]

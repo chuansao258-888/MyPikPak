@@ -1,12 +1,16 @@
 /**
  * SAI-R12/R13 seam: the generated bindings do not carry the workspace commands
- * and feedback kinds of the AI subtitles yet (subtitle-translate, 「Fields」).
+ * of the AI subtitles yet (subtitle-translate, 「Fields」).
  * A command counts as offered only when the generated wrapper exists; until then
  * the settings row stays away. Once the bindings have them, delete this file and
  * call `commands` directly.
  */
 import { callIpc } from "./client";
 import { commands } from "./commands";
+import type {
+  WorkspaceFeedbackDto_Deserialize,
+  WorkspaceFeedbackKindDto,
+} from "./generated/bindings";
 
 export interface SubtitleAiStorageDto {
   installedBytes: number;
@@ -53,18 +57,17 @@ export function subtitleAiRunStopCommand():
   };
 }
 
-const NOTICE_KINDS: Record<string, SubtitleAiNoticeKind> = {
+const NOTICE_KINDS: Partial<Record<WorkspaceFeedbackKindDto, SubtitleAiNoticeKind>> = {
   subtitleAiContinues: "continues",
-  subtitle_ai_continues: "continues",
   subtitleAiDone: "done",
-  subtitle_ai_done: "done",
   subtitleAiFailed: "failed",
-  subtitle_ai_failed: "failed",
 };
 
 /** A `workspace_feedback` message of an AI subtitle run, or null for every other message. */
-export function readSubtitleAiNotice(event: { kind: string }): SubtitleAiNotice | null {
+export function readSubtitleAiNotice(
+  event: Pick<WorkspaceFeedbackDto_Deserialize, "kind" | "runId">,
+): SubtitleAiNotice | null {
   const kind = NOTICE_KINDS[event.kind];
-  const runId = (event as { runId?: unknown }).runId;
+  const runId = event.runId;
   return kind && typeof runId === "string" ? { kind, runId } : null;
 }
