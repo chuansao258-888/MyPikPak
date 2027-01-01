@@ -30,7 +30,7 @@ pub(super) fn scan(
     cache: &Mutex<HashCache>,
     picked: &[PathBuf],
     cancelled: &AtomicBool,
-) -> Result<Vec<PartStatus>, DomainError> {
+) -> Result<(Vec<PartStatus>, HashMap<PartId, PathBuf>), DomainError> {
     let manifest = read_manifest(root)?;
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
     let ollama = std::env::var_os("OLLAMA_MODELS").map(PathBuf::from);
@@ -44,6 +44,7 @@ pub(super) fn scan(
     );
     let card = graphics::card_of(graphics::nvidia_memory());
     let mut result = Vec::new();
+    let mut paths = HashMap::new();
     for part in PARTS {
         if part.kind == PartKind::Engine {
             if part.needed_by(card) {
@@ -77,6 +78,9 @@ pub(super) fn scan(
                     valid &= cached_hash(&path, cache, cancelled)?
                         .is_some_and(|(size, hash)| size == file.size && hash == file.sha256);
                 }
+                if valid {
+                    paths.insert(part.id, root.join(format!("{}.files", part.file)));
+                }
                 result.push(PartStatus {
                     id: part.id,
                     state: if valid {
@@ -89,8 +93,9 @@ pub(super) fn scan(
             continue;
         }
         let mut state = PartState::Missing;
+        let mut found_path: Option<PathBuf> = None;
         'places: for (place, look) in detect::places(part, root, &roots) {
-            let paths: Vec<PathBuf> = match look {
+            let candidates: Vec<PathBuf> = match look {
                 Look::File(path) => vec![path],
                 Look::InEachFolder { parent, file } => std::fs::read_dir(parent)
                     .into_iter()
@@ -99,7 +104,7 @@ pub(super) fn scan(
                     .map(|e| e.path().join(file))
                     .collect(),
             };
-            for path in paths {
+            for path in candidates {
                 if std::fs::metadata(&path).is_ok_and(|m| m.len() == part.size_bytes)
                     && cached_hash(&path, cache, cancelled)?
                         .is_some_and(|(size, hash)| size == part.size_bytes && hash == part.sha256)
@@ -112,6 +117,7 @@ pub(super) fn scan(
                     {
                         continue;
                     }
+                    found_path = Some(path);
                     state = PartState::Ready(place);
                     break 'places;
                 }
@@ -130,13 +136,17 @@ pub(super) fn scan(
                         None => None,
                     };
                     if id.is_some_and(|id| id.same_job(part.id)) {
+                        found_path = Some(path.clone());
                         state = PartState::Ready(PartPlace::Picked { listed: false });
                         break;
                     }
                 }
             }
         }
+        if let Some(path) = found_path {
+            paths.insert(part.id, path);
+        }
         result.push(PartStatus { id: part.id, state });
     }
-    Ok(result)
+    Ok((result, paths))
 }

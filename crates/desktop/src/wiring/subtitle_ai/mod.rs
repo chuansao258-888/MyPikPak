@@ -1,4 +1,6 @@
 //! Builds `SubtitleAiService` from its adapters and implements `SubtitleUpload`
 //! over the library.
 
+#[cfg(windows)]
+pub mod llama;
 pub mod sound;

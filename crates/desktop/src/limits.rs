@@ -314,3 +314,61 @@ pub const SAI_SOUND_DECODE_TIMEOUT: Duration = Duration::from_secs(900);
 pub const SAI_SOUND_EVENT_WAIT: Duration = Duration::from_millis(100);
 /// Stop using a sound link before its expiry.
 pub const SAI_SOUND_LINK_MARGIN: Duration = Duration::from_secs(60);
+/// Base time limit for one `whisper-cli` or VAD run, before scaling with sound length.
+pub const SAI_WHISPER_BASE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Multiplier applied to the sound length when computing the `whisper-cli` timeout.
+pub const SAI_WHISPER_TIMEOUT_FACTOR: u32 = 4;
+/// Upper bound on one `whisper-cli` or VAD run timeout.
+pub const SAI_WHISPER_MAX_TIMEOUT: Duration = Duration::from_secs(3_600);
+/// Windows `CreateProcessW` refuses command lines longer than 32,767 UTF-16
+/// units; second-pass `whisper-cli` batches stay below this limit (SAI-R10).
+pub const SAI_WHISPER_MAX_CMD_UTF16: usize = 30_000;
+/// Voice detector probability threshold (SAI-R10 a).
+pub const SAI_VAD_THRESHOLD: f32 = 0.35;
+/// RIFF/WAVE header size for 16 kHz mono 16-bit PCM pieces.
+pub(crate) const SAI_WAV_HEADER_BYTES: usize = 44;
+/// Buffer size for copying PCM slices into cut WAV pieces.
+pub(crate) const SAI_WAV_COPY_BUF_BYTES: usize = 16 * 1024;
+/// Bytes per sample for 16 kHz mono 16-bit PCM audio.
+pub(crate) const SAI_WAV_BYTES_PER_SAMPLE: u64 = 2;
+/// Bytes per millisecond for 16 kHz mono 16-bit PCM audio.
+pub(crate) const SAI_WAV_BYTES_PER_MS: u64 = 32;
+/// Maximum time to wait for `llama-server` to print its port and pass `/health` (SAI-R9).
+pub const SAI_LLAMA_START_TIMEOUT: Duration = Duration::from_secs(120);
+/// Polling policy for `llama-server` port discovery and `/health` readiness (BE-R2, SAI-R9).
+pub(crate) const SAI_LLAMA_HEALTH_RETRY: RetryPolicy = RetryPolicy {
+    max_attempts: 600,
+    initial_delay_ms: 100,
+    max_delay_ms: 250,
+    multiplier_x10: 12,
+    jitter: false,
+    honor_retry_after: false,
+};
+/// Connect timeout (ms) for loopback calls to `llama-server`.
+pub const SAI_LLAMA_CONNECT_TIMEOUT_MS: u64 = 5_000;
+/// Request timeout (ms) for one `/v1/chat/completions` block translation.
+pub const SAI_LLAMA_REQUEST_TIMEOUT_MS: u64 = 180_000;
+/// Context window size passed as `-c` to `llama-server`.
+pub const SAI_LLAMA_CONTEXT_TOKENS: u32 = 4_096;
+/// Sampling parameters for Hy-MT3 (engines.md §4).
+pub const SAI_LLAMA_TEMPERATURE: f64 = 0.7;
+pub const SAI_LLAMA_TOP_P: f64 = 0.6;
+pub const SAI_LLAMA_TOP_K: u32 = 20;
+pub const SAI_LLAMA_REPEAT_PENALTY: f64 = 1.05;
+/// Token limit formula for one translated block (grows with lines and chars).
+pub const SAI_LLAMA_MAX_TOKENS_BASE: u32 = 64;
+pub const SAI_LLAMA_MAX_TOKENS_PER_LINE: u32 = 32;
+pub const SAI_LLAMA_MAX_TOKENS_PER_CHAR: u32 = 3;
+pub const SAI_LLAMA_MAX_TOKENS_MIN: u32 = 128;
+pub const SAI_LLAMA_MAX_TOKENS_CAP: u32 = 2_048;
+/// Video memory budget for the translation model (S0: 5.7 GB, SAI-R9).
+pub const SAI_VRAM_TRANSLATE_BYTES: u64 = 5_700_000_000;
+/// Video memory budget for the speech model (S0: 2.0 GB, SAI-R9).
+pub const SAI_VRAM_LISTEN_BYTES: u64 = 2_000_000_000;
+/// Video memory margin kept free for the player (SAI-R9).
+pub const SAI_VRAM_PLAYER_MARGIN_BYTES: u64 = 1_000_000_000;
+/// Free video memory required to keep both engines loaded together (SAI-R9).
+pub const SAI_VRAM_BOTH_ENGINES_BYTES: u64 =
+    SAI_VRAM_TRANSLATE_BYTES + SAI_VRAM_LISTEN_BYTES + SAI_VRAM_PLAYER_MARGIN_BYTES;
+/// Minimum interval between background video-memory reads while queried (SAI-R9).
+pub const SAI_VRAM_REFRESH_INTERVAL: Duration = Duration::from_secs(30);

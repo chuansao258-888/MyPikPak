@@ -27,6 +27,12 @@ pub fn card_of(nvidia: Option<VideoMemory>) -> Card {
     }
 }
 
+/// Whether free video memory holds both engines and the player margin (SAI-R9).
+/// Unknown video memory returns `false` so only one engine stays loaded.
+pub fn engines_fit(nvidia: Option<VideoMemory>, required_bytes: u64) -> bool {
+    nvidia.is_some_and(|memory| memory.free_bytes >= required_bytes)
+}
+
 type Simple = unsafe extern "C" fn() -> i32;
 type ByIndex = unsafe extern "C" fn(u32, *mut *mut c_void) -> i32;
 type MemoryOf = unsafe extern "C" fn(*mut c_void, *mut NvmlMemory) -> i32;
