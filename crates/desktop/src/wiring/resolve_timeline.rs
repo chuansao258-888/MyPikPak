@@ -19,6 +19,17 @@ mod enabled {
     pub struct ResolveTimeline(Arc<dyn PlaybackRemote>);
 
     impl PlaybackRemote for ResolveTimeline {
+        fn sound_link<'a>(
+            &'a self,
+            account: &'a str,
+            entry: &'a mypikpak_domain::playback::EntryId,
+        ) -> mypikpak_core::playback::PinFuture<
+            'a,
+            Result<mypikpak_core::playback::SoundLink, mypikpak_domain::error::DomainError>,
+        > {
+            self.0.sound_link(account, entry)
+        }
+
         fn resolve<'a>(
             &'a self,
             account: &'a str,

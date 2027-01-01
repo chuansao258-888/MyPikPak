@@ -172,7 +172,29 @@ pub struct ResolvedOpen {
     pub initial_grant: Option<StreamGrant>,
 }
 
+/// A direct, expiring media link for background sound extraction.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SoundLink {
+    pub url: String,
+    pub expires_at_secs: Option<u64>,
+}
+
+impl fmt::Debug for SoundLink {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SoundLink")
+            .field("url", &"[redacted]")
+            .field("expires_at_secs", &self.expires_at_secs)
+            .finish()
+    }
+}
+
 pub trait PlaybackRemote: Send + Sync {
+    fn sound_link<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<SoundLink, DomainError>>;
+
     fn history_remote(&self) -> Option<Arc<dyn PlayHistoryRemote>> {
         None
     }
@@ -433,6 +455,15 @@ pub trait MediaSessionController: Send + Sync {
         key: &'a SessionKey,
         source: SubtitleSource,
     ) -> PinFuture<'a, Result<(), DomainError>>;
+    /// Replace the contents of an already loaded subtitle and reload it.
+    fn update_subtitle<'a>(
+        &'a self,
+        _key: &'a SessionKey,
+        _grant: &'a str,
+        _text: &'a str,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
     fn switch_variant<'a>(
         &'a self,
         key: &'a SessionKey,

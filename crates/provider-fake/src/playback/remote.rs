@@ -333,6 +333,23 @@ impl PlayHistoryRemote for FakePlayback {
 }
 
 impl PlaybackRemote for FakePlayback {
+    fn sound_link<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<mypikpak_core::playback::ports::SoundLink, DomainError>> {
+        let found = self.find_entry(account, entry).is_some();
+        Box::pin(async move {
+            if !found {
+                return Err(DomainError::DriveNotFound);
+            }
+            Ok(mypikpak_core::playback::ports::SoundLink {
+                url: "https://example.invalid/sound".into(),
+                expires_at_secs: None,
+            })
+        })
+    }
+
     fn resolve<'a>(
         &'a self,
         account: &'a str,

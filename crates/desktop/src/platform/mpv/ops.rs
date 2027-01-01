@@ -14,7 +14,9 @@ use mypikpak_domain::{
 use super::controller::MpvController;
 use super::events::EventTrackState;
 use super::player::Player;
-use super::subtitle_fs::{cleanup_temp_files, write_private_subtitle_file};
+use super::subtitle_fs::{
+    cleanup_retired_files, cleanup_temp_files, replace_subtitle_file, write_private_subtitle_file,
+};
 use super::swap::{
     MPV_COMMAND_TIMEOUT, SessionSlot, handoff_older_sync, map_cmd_err, set_audio_silence,
     start_and_wait_sync, switch_candidate_sync,
@@ -57,7 +59,8 @@ impl MediaSessionController for MpvController {
                         track_state: Arc::new(Mutex::new(EventTrackState::default())),
                         pending: Some((key.clone(), start, resolved)),
                         stream_id,
-                        temp_subtitles: Vec::new(),
+                        temp_subtitles: Default::default(),
+                        retired_subtitles: Vec::new(),
                         released: false,
                         timer_handle: None,
                         silence_active: true,
@@ -149,6 +152,7 @@ impl MediaSessionController for MpvController {
                             pending: None,
                             stream_id: inputs_stream_id,
                             temp_subtitles: std::mem::take(&mut temp_subs),
+                            retired_subtitles: Vec::new(),
                             released: false,
                             timer_handle: None,
                             silence_active: true,
@@ -159,7 +163,7 @@ impl MediaSessionController for MpvController {
                 }
             };
             if stale {
-                Self::discard_player(player, temp_subs).await;
+                Self::discard_player(player, temp_subs, Vec::new()).await;
                 return Err(DomainError::StaleSession);
             }
             if start.paused
@@ -300,11 +304,37 @@ impl MediaSessionController for MpvController {
             if let Some(slot) = guard.get_mut(&(key.window_label.0.clone(), key.generation))
                 && !slot.released
             {
-                slot.temp_subtitles.push(path);
+                slot.insert_temp_subtitle(source.grant_id, path);
             } else {
                 let _ = std::fs::remove_file(&path);
             }
             Ok(())
+        })
+    }
+
+    fn update_subtitle<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        grant: &'a str,
+        text: &'a str,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        Box::pin(async move {
+            let (player, _, _) = self.live_player(key)?;
+            let path = {
+                let sessions = mypikpak_core::sync::lock(&self.sessions);
+                sessions
+                    .get(&(key.window_label.0.clone(), key.generation))
+                    .and_then(|slot| slot.temp_subtitles.get(grant))
+                    .cloned()
+                    .ok_or(DomainError::SubtitleUnavailable)?
+            };
+            replace_subtitle_file(&path, text).await?;
+            mypikpak_core::tasks::spawn_blocking(move || {
+                player.command_async(&["sub-reload"], MPV_COMMAND_TIMEOUT)
+            })
+            .await
+            .map_err(|_| DomainError::SubtitleUnavailable)?
+            .map_err(|_| DomainError::SubtitleUnavailable)
         })
     }
 
@@ -364,7 +394,7 @@ impl MediaSessionController for MpvController {
                         slot.forward_enabled = cand_fwd;
                         slot.track_state = cand_ts;
                         slot.stream_id = stream_id;
-                        slot.temp_subtitles.append(&mut new_subs);
+                        slot.merge_temp_subtitles(&mut new_subs);
                         Ok(slot.player.replace(cand.clone()))
                     }
                     _ => Err(DomainError::StaleSession),
@@ -373,7 +403,7 @@ impl MediaSessionController for MpvController {
             let prev = match swap_res {
                 Ok(prev) => prev,
                 Err(err) => {
-                    Self::discard_player(cand, new_subs).await;
+                    Self::discard_player(cand, new_subs, Vec::new()).await;
                     return Err(err);
                 }
             };
@@ -397,7 +427,7 @@ impl MediaSessionController for MpvController {
     fn release_once<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
         let key = key.clone();
         Box::pin(async move {
-            let (player, mut subs) = {
+            let (player, mut subs, mut retired) = {
                 let mut guard = mypikpak_core::sync::lock(&self.sessions);
                 let Some(mut slot) = guard.remove(&(key.window_label.0.clone(), key.generation))
                 else {
@@ -407,7 +437,11 @@ impl MediaSessionController for MpvController {
                 slot.released = true;
                 slot.forward_enabled.store(false, Ordering::SeqCst);
                 slot.pending = None;
-                (slot.player.take(), std::mem::take(&mut slot.temp_subtitles))
+                (
+                    slot.player.take(),
+                    std::mem::take(&mut slot.temp_subtitles),
+                    std::mem::take(&mut slot.retired_subtitles),
+                )
             };
             {
                 let mut rel = mypikpak_core::sync::lock(&self.released_keys);
@@ -430,6 +464,7 @@ impl MediaSessionController for MpvController {
                 ("ok", Ok(()))
             };
             cleanup_temp_files(&mut subs);
+            cleanup_retired_files(&mut retired);
             crate::platform::diag::PlaybackSwitchDiag.controller_release_outcome(outcome);
             result
         })

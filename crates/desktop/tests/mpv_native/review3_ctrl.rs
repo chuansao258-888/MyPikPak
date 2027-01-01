@@ -128,6 +128,17 @@ fn failed_start_can_be_retried_with_the_same_key() {
 fn failed_reconnect_can_be_retried() {
     struct RetryRemote(AtomicUsize);
     impl PlaybackRemote for RetryRemote {
+        fn sound_link<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a mypikpak_domain::playback::EntryId,
+        ) -> mypikpak_core::playback::PinFuture<
+            'a,
+            Result<mypikpak_core::playback::SoundLink, mypikpak_domain::error::DomainError>,
+        > {
+            Box::pin(async { Err(mypikpak_domain::error::DomainError::UnsupportedCapability) })
+        }
+
         fn resolve<'a>(
             &'a self,
             _: &'a str,

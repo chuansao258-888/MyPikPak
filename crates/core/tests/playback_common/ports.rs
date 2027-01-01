@@ -186,6 +186,17 @@ impl TestPorts {
 }
 
 impl PlaybackRemote for TestPorts {
+    fn sound_link<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a mypikpak_domain::playback::EntryId,
+    ) -> mypikpak_core::playback::PinFuture<
+        'a,
+        Result<mypikpak_core::playback::SoundLink, mypikpak_domain::error::DomainError>,
+    > {
+        Box::pin(async { Err(mypikpak_domain::error::DomainError::UnsupportedCapability) })
+    }
+
     fn content_id<'a>(
         &'a self,
         _account: &'a str,
@@ -489,6 +500,20 @@ impl MediaSessionController for TestPorts {
             }
             Ok(())
         })
+    }
+
+    fn update_subtitle<'a>(
+        &'a self,
+        key: &'a SessionKey,
+        grant: &'a str,
+        text: &'a str,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<(), DomainError>> {
+        self.m8b.updated_subtitles.lock().unwrap().push((
+            key.clone(),
+            grant.to_owned(),
+            text.to_owned(),
+        ));
+        Box::pin(async { Ok(()) })
     }
 
     fn switch_variant<'a>(

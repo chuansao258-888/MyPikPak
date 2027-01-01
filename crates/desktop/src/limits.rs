@@ -244,6 +244,16 @@ pub(crate) const STREAM_CHUNK_RETRY_POLICY: RetryPolicy = RetryPolicy {
     honor_retry_after: false,
 };
 
+/// Bounded retries when mpv temporarily holds a subtitle file open.
+pub(crate) const MPV_SUBTITLE_RENAME_RETRY_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: 3,
+    initial_delay_ms: 50,
+    max_delay_ms: 200,
+    multiplier_x10: 20,
+    jitter: false,
+    honor_retry_after: false,
+};
+
 /// A live list of one cloud folder for a library write or an undo ends here.
 pub const LIBRARY_LIVE_LIST_MAX_PAGES: usize = 100;
 
@@ -268,3 +278,10 @@ pub const SITE_WINDOW_OPEN_MS: u64 = 600_000;
 pub const SITE_WINDOW_BLOCKED_MS: u64 = 1_800_000;
 /// How long a site that did not answer is not asked again.
 pub const SITE_WINDOW_UNREACHABLE_MS: u64 = 300_000;
+
+/// Maximum time for one sound extraction.
+pub const SAI_SOUND_DECODE_TIMEOUT: Duration = Duration::from_secs(900);
+/// Maximum time between decoder cancellation checks.
+pub const SAI_SOUND_EVENT_WAIT: Duration = Duration::from_millis(100);
+/// Stop using a sound link before its expiry.
+pub const SAI_SOUND_LINK_MARGIN: Duration = Duration::from_secs(60);

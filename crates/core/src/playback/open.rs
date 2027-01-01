@@ -101,6 +101,11 @@ impl PlaybackService {
                 select_window,
             )
             .await;
+        if let Ok(opened) = &result
+            && let Some(entry) = opened.film.items.get(opened.film.index as usize)
+        {
+            self.observer.opened(&opened.key, entry);
+        }
         if result.is_err()
             && let Some(account) = account
         {
@@ -498,7 +503,10 @@ impl PlaybackService {
                 siblings_loaded: false,
                 resume_from_ms,
                 last_tick_emit_ms: None,
+                observer_position_ms: None,
+                observer_buffering: false,
                 subtitle_grants: VecDeque::new(),
+                ai_subtitle_grant: None,
                 server_subtitles: Vec::new(),
                 subscriber: None,
                 pending_key: None,

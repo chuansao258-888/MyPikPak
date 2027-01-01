@@ -1,5 +1,6 @@
 //! Private subtitle temp-file creation and stale-file cleanup (NAT-10).
 
+use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -40,10 +41,69 @@ pub(crate) fn write_private_subtitle_file(source: &SubtitleSource) -> Result<Pat
     Err(DomainError::SubtitleUnavailable)
 }
 
-pub(crate) fn cleanup_temp_files(paths: &mut Vec<PathBuf>) {
+pub(crate) fn cleanup_temp_files(paths: &mut HashMap<String, PathBuf>) {
+    for (_, path) in paths.drain() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+pub(crate) fn cleanup_retired_files(paths: &mut Vec<PathBuf>) {
     for path in paths.drain(..) {
         let _ = std::fs::remove_file(path);
     }
+}
+
+/// Replace the file without exposing a partially written subtitle to mpv.
+pub(crate) async fn replace_subtitle_file(path: &Path, text: &str) -> Result<(), DomainError> {
+    let source = SubtitleSource {
+        grant_id: String::new(),
+        file_name: String::new(),
+        format: mypikpak_domain::playback::SubtitleFormat::Srt,
+        text: text.to_owned(),
+    };
+    let staged = write_private_subtitle_file(&source)?;
+    let mut paths = (staged.clone(), path.to_owned());
+    let result = mypikpak_core::retry::run_retry(
+        &crate::limits::MPV_SUBTITLE_RENAME_RETRY_POLICY,
+        false,
+        &mypikpak_core::retry::TokioSleeper,
+        &mut paths,
+        |paths| Box::pin(async move { replace_file(&paths.0, &paths.1) }),
+        |error| {
+            if error.raw_os_error() == Some(32) {
+                mypikpak_domain::http::HttpClass::Retryable {
+                    retry_after_ms: None,
+                }
+            } else {
+                mypikpak_domain::http::HttpClass::InvalidInput
+            }
+        },
+    )
+    .await;
+    if result.is_err() {
+        let _ = std::fs::remove_file(staged);
+    }
+    result.map_err(|_| DomainError::SubtitleUnavailable)
+}
+
+#[cfg(windows)]
+// reuse-ignore: atomic replacement of a subtitle, not an OS folder launcher.
+fn replace_file(source: &Path, target: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MoveFileExW};
+    let from: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
+    let to: Vec<u16> = target.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `from` and `to` are NUL-terminated UTF-16 buffers valid for the duration of the call.
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING) } == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+fn replace_file(source: &Path, target: &Path) -> std::io::Result<()> {
+    std::fs::rename(source, target)
 }
 
 pub(crate) fn cleanup_stale_subtitle_temp_files() {
@@ -78,5 +138,30 @@ pub fn cleanup_stale_subtitle_temp_files_in(dir: &Path, now: SystemTime, max_age
         {
             let _ = std::fs::remove_file(&path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sai_r7_every_temp_file_goes_with_the_session() {
+        let source = SubtitleSource {
+            grant_id: "first".into(),
+            file_name: "first.srt".into(),
+            format: mypikpak_domain::playback::SubtitleFormat::Srt,
+            text: "one".into(),
+        };
+        let first = write_private_subtitle_file(&source).expect("first temporary subtitle");
+        let second = write_private_subtitle_file(&source).expect("second temporary subtitle");
+        let mut paths = HashMap::from([
+            ("first".into(), first.clone()),
+            ("second".into(), second.clone()),
+        ]);
+        cleanup_temp_files(&mut paths);
+        assert!(paths.is_empty());
+        assert!(!first.exists());
+        assert!(!second.exists());
     }
 }

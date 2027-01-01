@@ -1,4 +1,5 @@
 pub mod controller;
+pub mod decode;
 pub mod events;
 pub mod ffi;
 pub mod lib;
