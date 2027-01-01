@@ -10,6 +10,13 @@ async function signInM7b(page: Page, width: number) {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
+function downloadFolderRow(page: Page) {
+  return page
+    .getByRole("dialog", { name: "设置" })
+    .locator(".mp-setting-row")
+    .filter({ has: page.getByText("默认下载目录", { exact: true }) });
+}
+
 async function openSettings(page: Page) {
   const settingsBtn = page.getByRole("button", { name: "设置" });
   try {
@@ -36,7 +43,8 @@ for (const width of [1440, 980]) {
     await openSettings(page);
     await page.getByRole("dialog", { name: "设置" }).getByRole("button", { name: "下载到 PC" }).click();
 
-    const label = page.locator(".mp-dir-label");
+    const row = downloadFolderRow(page);
+    const label = row.locator(".mp-dir-label");
     await expect(label).toBeVisible();
 
     // No preview hook sets a custom directory label, so mirror what the component renders.
@@ -50,7 +58,7 @@ for (const width of [1440, 980]) {
       { fullPath: longDirPath, head, tail },
     );
 
-    const tailMetrics = await page.locator(".mp-dir-tail").evaluate((element) => ({
+    const tailMetrics = await row.locator(".mp-dir-tail").evaluate((element) => ({
       text: element.textContent,
       scrollWidth: element.scrollWidth,
       clientWidth: element.clientWidth,
@@ -58,7 +66,7 @@ for (const width of [1440, 980]) {
     expect(tailMetrics.text).toBe(tail);
     expect(tailMetrics.scrollWidth).toBeLessThanOrEqual(tailMetrics.clientWidth);
 
-    const controlBox = await page.locator(".mp-dir-control").boundingBox();
+    const controlBox = await row.locator(".mp-dir-control").boundingBox();
     expect(controlBox).not.toBeNull();
     if (width === 1440) {
       expect(controlBox!.width).toBeGreaterThan(340);
@@ -69,9 +77,7 @@ for (const width of [1440, 980]) {
     await expect(label).toHaveText(longDirPath);
     await expect(label.locator("[aria-hidden]")).toHaveCount(0);
 
-    const textBox = await page
-      .locator(".mp-setting-row-main:has(.mp-dir-control) > .mp-setting-row-text")
-      .boundingBox();
+    const textBox = await row.locator(".mp-setting-row-text").boundingBox();
     expect(textBox).not.toBeNull();
     expect(textBox!.width).toBeGreaterThanOrEqual(279);
   });
@@ -81,13 +87,14 @@ for (const width of [1440, 980]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 720 });
     await openSettings(page);
     await page.getByRole("dialog", { name: "设置" }).getByRole("button", { name: "下载到 PC" }).click();
-    const label = page.locator(".mp-dir-label");
+    const row = downloadFolderRow(page);
+    const label = row.locator(".mp-dir-label");
     await expect(label).toHaveText("下载");
     await expect(label).toHaveAttribute("title", "下载");
     await page.screenshot({
       path: path.resolve(import.meta.dirname, `../../dist/playwright/lc15/settings-dir-${width}.png`), animations: "disabled",
     });
-    const tail = await page.locator(".mp-dir-tail").evaluate((element) => ({
+    const tail = await row.locator(".mp-dir-tail").evaluate((element) => ({
       scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
     }));
     expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth);
