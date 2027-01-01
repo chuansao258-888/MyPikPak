@@ -107,19 +107,10 @@ async fn sai_r3_a_picked_file_that_fits_no_part_is_refused() {
     let file = folder.path().join("unknown");
     std::fs::write(&file, b"not a model").unwrap();
     assert_eq!(picked_part(file.clone()).await, None);
-    struct FileGrant(PathBuf);
-    impl PartGrants for FileGrant {
-        fn folder(&self, _: &str) -> Result<PathBuf, DomainError> {
-            Err(DomainError::InvalidInput)
-        }
-        fn file(&self, _: &str) -> Result<PathBuf, DomainError> {
-            Ok(self.0.clone())
-        }
-    }
     let (tx, _) = tokio::sync::mpsc::unbounded_channel();
     let store = Store::new(
         folder.path().to_path_buf(),
-        Arc::new(FileGrant(file)),
+        Arc::new(super::FileGrant(file)),
         Arc::new(StalledHttp(tx)),
     );
     assert_eq!(

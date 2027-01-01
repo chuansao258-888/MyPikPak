@@ -166,18 +166,33 @@ impl SoundSource for DesktopSoundSource {
         })
     }
 }
+fn is_sound_work_file(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("sound-") else {
+        return false;
+    };
+    let Some(rest) = rest
+        .strip_suffix(".wav")
+        .or_else(|| rest.strip_suffix(".json"))
+    else {
+        return false;
+    };
+    let token = match rest.split_once(".part-") {
+        Some((token, index)) => {
+            if index.is_empty() || !index.bytes().all(|b| b.is_ascii_digit()) {
+                return false;
+            }
+            token
+        }
+        None => rest,
+    };
+    token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn clear_files(directory: &std::path::Path) {
     if let Ok(entries) = std::fs::read_dir(directory) {
         for entry in entries.flatten() {
             let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name
-                .strip_prefix("sound-")
-                .and_then(|name| name.strip_suffix(".wav"))
-                .is_some_and(|token| {
-                    token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())
-                })
-            {
+            if is_sound_work_file(&name.to_string_lossy()) {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
@@ -422,15 +437,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let token = "0123456789abcdef".repeat(4);
         let path = dir.path().join(format!("sound-{token}.wav"));
-        std::fs::write(&path, b"audio").unwrap();
+        let json = dir.path().join(format!("sound-{token}.json"));
+        let part_wav = dir.path().join(format!("sound-{token}.part-0.wav"));
+        let part_json = dir.path().join(format!("sound-{token}.part-12.json"));
+        for file in [&path, &json, &part_wav, &part_json] {
+            std::fs::write(file, b"work").unwrap();
+        }
         let other = dir.path().join("film.wav");
         std::fs::write(&other, b"keep").unwrap();
         let other_sound = dir.path().join("sound-film.wav");
         std::fs::write(&other_sound, b"keep").unwrap();
+        let bad_part = dir.path().join(format!("sound-{token}.part-abc.json"));
+        std::fs::write(&bad_part, b"keep").unwrap();
         assert!(!path.to_string_lossy().contains("film"));
         clear_files(dir.path());
-        assert!(!path.exists());
+        for file in [&path, &json, &part_wav, &part_json] {
+            assert!(!file.exists(), "should be cleared: {file:?}");
+        }
         assert!(other.exists());
         assert!(other_sound.exists());
+        assert!(bad_part.exists());
     }
 }
