@@ -30,6 +30,7 @@ mod preferences;
 mod rows;
 mod search;
 mod staging_cleanup;
+mod subtitle_ai;
 mod subtitle_choice;
 mod thumbnail_links;
 mod transfers;

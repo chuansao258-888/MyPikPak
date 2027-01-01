@@ -3,6 +3,24 @@
 use super::{LanguageCode, Piece};
 use std::fmt;
 
+/// Timing of one sign in film time.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SignTime {
+    pub sign: char,
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+impl fmt::Debug for SignTime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SignTime")
+            .field("sign", &"[REDACTED]")
+            .field("start_ms", &self.start_ms)
+            .field("end_ms", &self.end_ms)
+            .finish()
+    }
+}
+
 /// One line as the speech engine wrote it. Times are times of the film.
 #[derive(Clone, PartialEq)]
 pub struct HeardLine {
@@ -12,6 +30,7 @@ pub struct HeardLine {
     /// Mean logarithm of the probability of its signs: 0 is certain, lower is
     /// less certain.
     pub confidence: f32,
+    pub signs: Vec<SignTime>,
 }
 
 impl fmt::Debug for HeardLine {

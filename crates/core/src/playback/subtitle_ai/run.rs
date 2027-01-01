@@ -2,7 +2,7 @@
 //! sound track or source language starts it anew. SAI-R6: a stopped run keeps
 //! its lines and goes on from there.
 
-use super::{Piece, TranslatedLine};
+use super::{Piece, TranslatedLine, rounds::done_ms};
 use crate::limits::SAI_LANGUAGE_CODE_MAX_CHARS;
 use mypikpak_domain::{error::DomainError, playback::EntryId};
 use std::fmt;
@@ -84,21 +84,93 @@ pub struct RunSnapshot {
     pub line_count: usize,
 }
 
-/// One row of `subtitle_ai_runs`, written after every round.
+/// One row of `subtitle_ai_runs`, written after every block.
 #[derive(Clone, PartialEq, Eq)]
 pub struct StoredRun {
     pub request_id: String,
     pub key: RunKey,
+    /// What the user chose as 原声, `None`: 自动识别. SAI-R5: another choice
+    /// starts the run anew.
+    pub asked_source: Option<LanguageCode>,
+    /// The language that is heard, as soon as it is known.
     pub source: Option<LanguageCode>,
     pub audio_track: Option<String>,
     pub video_name: String,
     /// `None`: the video lies in the root folder.
     pub parent: Option<EntryId>,
+    /// Length of the film.
+    pub duration_ms: u64,
     pub done_pieces: Vec<Piece>,
     pub lines: Vec<TranslatedLine>,
     pub state: RunState,
     pub uploaded: Option<EntryId>,
     pub updated_at_ms: i64,
+}
+
+impl StoredRun {
+    pub fn snapshot(&self) -> RunSnapshot {
+        let is_complete = matches!(
+            self.state,
+            RunState::Uploading | RunState::UploadFailed | RunState::Done
+        );
+        RunSnapshot {
+            request_id: self.request_id.clone(),
+            key: self.key.clone(),
+            source: self.source.clone(),
+            state: self.state,
+            progress: Progress {
+                done: if is_complete {
+                    self.duration_ms
+                } else {
+                    done_ms(&self.done_pieces).min(self.duration_ms)
+                },
+                total: self.duration_ms,
+            },
+            line_count: self.lines.len(),
+        }
+    }
+}
+
+/// The text of the column `done_ranges`: `[[start_ms,length_ms],…]`.
+pub fn pieces_to_json(pieces: &[Piece]) -> Result<String, DomainError> {
+    let rows: Vec<_> = pieces
+        .iter()
+        .map(|piece| (piece.start_ms, piece.length_ms))
+        .collect();
+    serde_json::to_string(&rows).map_err(|_| DomainError::StorageFailed)
+}
+
+/// `None`: the value is broken, and its run counts as missing.
+pub fn pieces_from_json(text: &str) -> Option<Vec<Piece>> {
+    let rows: Vec<(u64, u64)> = serde_json::from_str(text).ok()?;
+    let pieces = rows.into_iter().map(|(start_ms, length_ms)| Piece {
+        start_ms,
+        length_ms,
+    });
+    Some(pieces.collect())
+}
+
+/// The text of the column `lines`: `[[start_ms,end_ms,source,text],…]`.
+pub fn lines_to_json(lines: &[TranslatedLine]) -> Result<String, DomainError> {
+    let rows: Vec<_> = lines
+        .iter()
+        .map(|line| (line.start_ms, line.end_ms, &line.source, &line.text))
+        .collect();
+    serde_json::to_string(&rows).map_err(|_| DomainError::StorageFailed)
+}
+
+/// `None`: the value is broken, and its run counts as missing.
+pub fn lines_from_json(text: &str) -> Option<Vec<TranslatedLine>> {
+    let rows: Vec<(u64, u64, String, String)> = serde_json::from_str(text).ok()?;
+    let lines = rows
+        .into_iter()
+        .map(|(start_ms, end_ms, source, text)| TranslatedLine {
+            start_ms,
+            end_ms,
+            source,
+            text,
+        });
+    Some(lines.collect())
 }
 
 impl fmt::Debug for StoredRun {
@@ -138,6 +210,25 @@ mod tests {
     }
 
     #[test]
+    fn sai_r6_the_columns_keep_their_format_and_a_broken_one_is_none() {
+        let pieces = vec![Piece::between(10, 30)];
+        let text = pieces_to_json(&pieces).unwrap();
+        assert_eq!(text, "[[10,20]]");
+        assert_eq!(pieces_from_json(&text), Some(pieces));
+        let lines = vec![TranslatedLine {
+            start_ms: 1,
+            end_ms: 2,
+            source: "a".into(),
+            text: "b".into(),
+        }];
+        let text = lines_to_json(&lines).unwrap();
+        assert_eq!(text, r#"[[1,2,"a","b"]]"#);
+        assert_eq!(lines_from_json(&text), Some(lines));
+        assert_eq!(pieces_from_json("broken"), None);
+        assert_eq!(lines_from_json("[[1,2]]"), None);
+    }
+
+    #[test]
     fn sai_r8_debug_output_holds_no_line_and_no_name() {
         let line = TranslatedLine {
             start_ms: 0,
@@ -152,10 +243,12 @@ mod tests {
                 entry: EntryId("e".into()),
                 target: LanguageCode::parse("zh").unwrap(),
             },
+            asked_source: None,
             source: None,
             audio_track: None,
             video_name: "SENTINEL-NAME".into(),
             parent: None,
+            duration_ms: 1,
             done_pieces: vec![],
             lines: vec![line.clone()],
             state: RunState::Stopped,
@@ -167,6 +260,7 @@ mod tests {
             end_ms: 1,
             text: "SENTINEL-HEARD".into(),
             confidence: -0.1,
+            signs: vec![],
         };
         let block = super::super::TranslateBlock {
             target: LanguageCode::parse("zh").unwrap(),

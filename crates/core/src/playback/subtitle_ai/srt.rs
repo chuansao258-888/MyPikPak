@@ -1,2 +1,139 @@
-//! SAI-R10 d: the end of every line; the text of the file. SAI-R6: its name,
-//! `<stem>.<lang>.srt`, then `<stem>.<lang>.2.srt`, `.3` …
+//! SAI-R6: write and name the finished subtitle file.
+
+use super::{LanguageCode, TranslatedLine};
+use crate::{limits::SAI_FILE_NAMES_MAX, transfers::sanitize_segment};
+use mypikpak_domain::limits::NAME_MAX_UTF16;
+
+/// The text of the file, `None` when no line has a text.
+pub fn write(lines: &[TranslatedLine]) -> Option<String> {
+    let mut lines: Vec<_> = lines
+        .iter()
+        .filter_map(|line| {
+            let text = line
+                .text
+                .replace("-->", "→")
+                .lines()
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n");
+            (!text.is_empty()).then_some((line, text))
+        })
+        .collect();
+    lines.sort_by_key(|(line, _)| (line.start_ms, line.end_ms));
+    if lines.is_empty() {
+        return None;
+    }
+    let mut output = String::new();
+    for (index, (line, text)) in lines.iter().enumerate() {
+        output.push_str(&format!(
+            "{}\n{} --> {}\n{}\n\n",
+            index + 1,
+            timestamp(line.start_ms),
+            timestamp(line.end_ms),
+            text
+        ));
+    }
+    Some(output)
+}
+
+fn timestamp(ms: u64) -> String {
+    format!(
+        "{:02}:{:02}:{:02},{:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1_000 % 60,
+        ms % 1_000
+    )
+}
+
+/// SAI-R6: `<stem>.<lang>.srt`, then `.2`, `.3` … in the order they are tried.
+pub fn file_names(video_name: &str, target: &LanguageCode) -> Vec<String> {
+    let stem: String = video_name
+        .rsplit_once('.')
+        .map_or(video_name, |(stem, _)| stem)
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | '<' | '>' | ':' | '"' | '|' | '?' | '*') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    (1..=SAI_FILE_NAMES_MAX)
+        .map(|number| {
+            let suffix = if number == 1 {
+                format!(".{}.srt", target.as_str())
+            } else {
+                format!(".{}.{number}.srt", target.as_str())
+            };
+            with_suffix(&stem, &suffix)
+        })
+        .collect()
+}
+
+/// Shortens the stem so that the whole name is allowed on the drive.
+// reuse-ignore: keeps language tag and number whole while it shortens the stem; no other name does
+fn with_suffix(stem: &str, suffix: &str) -> String {
+    let budget = NAME_MAX_UTF16.saturating_sub(suffix.encode_utf16().count());
+    let mut used = 0;
+    let stem: String = stem
+        .chars()
+        .take_while(|c| {
+            used += c.len_utf16();
+            used <= budget
+        })
+        .collect();
+    let stem = stem.trim_end_matches(['.', ' ']);
+    let name = format!("{stem}{suffix}");
+    if stem.is_empty() || sanitize_segment(&name).is_none() {
+        format!("_{name}")
+    } else {
+        name
+    }
+}
+
+/// The first name that the folder does not have, upper and lower case being the
+/// same name.
+pub fn free_name(names: Vec<String>, taken: &[String]) -> Option<String> {
+    names
+        .into_iter()
+        .find(|name| !taken.iter().any(|old| old.eq_ignore_ascii_case(name)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn line(start_ms: u64, text: &str) -> TranslatedLine {
+        TranslatedLine {
+            start_ms,
+            end_ms: start_ms + 1000,
+            source: String::new(),
+            text: text.into(),
+        }
+    }
+    #[test]
+    fn sai_r6_a_taken_name_gets_the_next_number() {
+        let names = file_names("Film.mp4", &LanguageCode::parse("zh").unwrap());
+        assert_eq!(names[0], "Film.zh.srt");
+        let taken: [String; 2] = ["film.ZH.srt".into(), "FILM.zh.2.SRT".into()];
+        assert_eq!(
+            free_name(names.clone(), &taken).as_deref(),
+            Some("Film.zh.3.srt")
+        );
+        assert_eq!(free_name(names.clone(), &names), None);
+    }
+    #[test]
+    fn sai_r6_an_empty_result_gives_no_file() {
+        assert_eq!(write(&[]), None);
+    }
+    #[test]
+    fn sai_r6_a_line_cannot_break_the_file() {
+        let text = write(&[line(2000, "a\n\n--> b"), line(0, "first")]).unwrap();
+        assert_eq!(
+            text,
+            "1\n00:00:00,000 --> 00:00:01,000\nfirst\n\n2\n00:00:02,000 --> 00:00:03,000\na\n→ b\n\n"
+        );
+    }
+}

@@ -105,9 +105,13 @@ pub const WORK_COVER_ORIGINAL_MAX_BYTES: usize = 32 * 1024 * 1024;
 pub const SAI_FIRST_ROUND_MS: u64 = 60_000;
 pub const SAI_SECOND_ROUND_MS: u64 = 180_000;
 pub const SAI_LATER_ROUND_MS: u64 = 600_000;
+/// A rest of the film shorter than this is no round of its own.
+pub const SAI_ROUND_MIN_MS: u64 = 1_000;
 /// SAI-R5: a seek further than this outside the finished part moves the start.
 pub const SAI_SEEK_MOVES_START_MS: u64 = 60_000;
 /// Lines of one block for the translator, and the lines before it as background.
+/// The first block after a start or a seek is short, so that a line shows soon.
+pub const SAI_FIRST_BLOCK_LINES: usize = 4;
 pub const SAI_BLOCK_LINES: usize = 12;
 pub const SAI_BACKGROUND_LINES: usize = 4;
 /// SAI-R10 b: a good line lasts at most this long or has at least this many signs
@@ -117,6 +121,22 @@ pub const SAI_GOOD_LINE_MAX_MS: u64 = 8_000;
 pub const SAI_GOOD_LINE_SIGNS_PER_SECOND: f32 = 1.5;
 pub const SAI_SECOND_PASS_PIECE_MS: u64 = 10_000;
 pub const SAI_SECOND_PASS_MIN_CONFIDENCE: f32 = -0.8;
+/// Measured 2026-12-29: a voice shorter than MIN is left alone; places closer
+/// than JOIN_GAP become one piece of at most JOIN_MAX; nobody speaks more than
+/// MAX_SIGNS per second, the length of the line counted with SLACK.
+pub const SAI_SECOND_PASS_MIN_MS: u64 = 500;
+pub const SAI_SECOND_PASS_JOIN_GAP_MS: u64 = 400;
+pub const SAI_SECOND_PASS_JOIN_MAX_MS: u64 = 9_000;
+pub const SAI_SECOND_PASS_MAX_SIGNS_PER_SECOND: f32 = 14.0;
+pub const SAI_SECOND_PASS_SLACK_MS: u64 = 300;
+/// SAI-R10 c: so many equal lines in a row, or one word so many times in one
+/// line, are a loop of the engine.
+pub const SAI_LOOP_LINES: usize = 3;
+pub const SAI_LOOP_WORDS: usize = 8;
+/// SAI-R10 f: a longer line is cut; without a mark each side keeps MIN signs.
+pub const SAI_CUT_LINE_MS: u64 = 7_000;
+pub const SAI_CUT_LINE_SIGNS: usize = 42;
+pub const SAI_CUT_SIDE_MIN_SIGNS: usize = 4;
 /// SAI-R10 d: a line stands `max(LINE_MIN, LINE_BASE + signs * LINE_PER_SIGN)`.
 pub const SAI_LINE_MIN_MS: u64 = 2_000;
 pub const SAI_LINE_BASE_MS: u64 = 1_500;
@@ -126,8 +146,10 @@ pub const SAI_RELOAD_INTERVAL_MS: u64 = 2_000;
 /// SAI-R9: the engines end after this idle time; no start on battery below this.
 pub const SAI_ENGINE_IDLE_MS: u64 = 60_000;
 pub const SAI_MIN_BATTERY_PERCENT: u8 = 30;
-/// Runs that wait at once.
+/// Runs that wait at once, and ended runs whose state is kept in memory.
 pub const SAI_QUEUE_MAX: usize = 200;
+/// SAI-R6: `<stem>.<lang>.srt`, then `.2` up to this number.
+pub const SAI_FILE_NAMES_MAX: usize = 99;
 /// The lines of a run are deleted this long after their last use.
 pub const SAI_RUN_KEEP_MS: i64 = 30 * 86_400 * 1_000;
 /// A language code is one tag of the file name; VWR-B19 pairs up to 12 signs.

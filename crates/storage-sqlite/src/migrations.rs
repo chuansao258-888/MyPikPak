@@ -160,6 +160,10 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 38,
         sql: include_str!("../migrations/0038_duplicate_keep_rules.sql"),
     },
+    Migration {
+        version: 39,
+        sql: include_str!("../migrations/0039_subtitle_ai_runs.sql"),
+    },
 ];
 
 pub fn checksum(sql: &str) -> String {
