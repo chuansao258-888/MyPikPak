@@ -1,9 +1,10 @@
 //! SAI-R5: which piece of the film comes next. 60 s from the position, then
 //! 3 min, then 10 min each up to the end, then the part before.
 
+use super::HeardLine;
 use crate::limits::{
-    SAI_FIRST_ROUND_MS, SAI_LATER_ROUND_MS, SAI_ROUND_MIN_MS, SAI_SECOND_ROUND_MS,
-    SAI_SEEK_MOVES_START_MS,
+    SAI_FIRST_ROUND_MS, SAI_LATER_ROUND_MS, SAI_ROUND_END_SILENCE_MS, SAI_ROUND_MIN_MS,
+    SAI_SECOND_ROUND_MS, SAI_SEEK_MOVES_START_MS,
 };
 
 /// A stretch of the film, in the time of the film.
@@ -98,6 +99,39 @@ fn first_gap(from: u64, to: u64, done: &[Piece]) -> Option<(u64, u64)> {
     (to.saturating_sub(at) >= SAI_ROUND_MIN_MS).then_some((at, to))
 }
 
+/// Whether the next round begins exactly where `piece` ends.
+pub fn goes_on_after(piece: Piece, duration_ms: u64, done: &[Piece]) -> bool {
+    first_gap(piece.end_ms(), duration_ms, done).is_some_and(|(from, _)| from == piece.end_ms())
+}
+
+/// A round that ends while somebody speaks ends earlier, in the middle of the
+/// last silence of its second half that no line crosses. What comes after it
+/// belongs to the next round, which so never begins within a word.
+// reuse-ignore: ends a round of the film; `lines::prepare` ends the single lines
+pub fn end_in_a_silence(piece: Piece, voices: &[Piece], lines: &[HeardLine]) -> Piece {
+    let is_silence = |from: u64, to: u64| to.saturating_sub(from) >= SAI_ROUND_END_SILENCE_MS;
+    if voices
+        .last()
+        .is_none_or(|last| is_silence(last.end_ms(), piece.end_ms()))
+    {
+        return piece;
+    }
+    let half = piece.start_ms.saturating_add(piece.length_ms / 2);
+    voices
+        .windows(2)
+        .rev()
+        .map(|pair| (pair[0].end_ms(), pair[1].start_ms))
+        .filter(|&(from, to)| from >= half && is_silence(from, to))
+        .find(|&(from, to)| {
+            !lines
+                .iter()
+                .any(|line| line.start_ms < from && line.end_ms > to)
+        })
+        .map_or(piece, |(from, to)| {
+            Piece::between(piece.start_ms, from + (to - from) / 2)
+        })
+}
+
 /// Adds a finished piece; pieces that touch become one.
 pub fn add_done(done: &mut Vec<Piece>, piece: Piece) {
     done.push(piece);
@@ -132,6 +166,61 @@ mod tests {
         }
         assert_eq!(done_ms(&done), duration);
         pieces
+    }
+
+    fn speech(stretches: &[(u64, u64)]) -> Vec<Piece> {
+        stretches
+            .iter()
+            .map(|&(from, to)| Piece::between(from, to))
+            .collect()
+    }
+
+    fn said(start_ms: u64, end_ms: u64) -> HeardLine {
+        HeardLine {
+            start_ms,
+            end_ms,
+            text: "SENTINEL".into(),
+            confidence: 0.0,
+            signs: vec![],
+        }
+    }
+
+    #[test]
+    fn sai_r5_a_round_ends_in_a_silence() {
+        let minute = Piece::between(MINUTE, 2 * MINUTE);
+        let end = |voices: &[(u64, u64)], lines: &[HeardLine]| {
+            end_in_a_silence(minute, &speech(voices), lines).end_ms()
+        };
+        let talk = [
+            (61_000, 80_000),
+            (81_000, 95_000),
+            (96_000, 110_000),
+            (110_200, 120_000),
+        ];
+        assert_eq!(end(&talk, &[]), 95_500, "the last real silence");
+        assert_eq!(
+            end(&talk, &[said(90_000, 95_900), said(96_000, 110_000)]),
+            95_500,
+            "a line that stands into the silence does not cross it"
+        );
+        assert_eq!(
+            end(&talk, &[said(94_000, 99_000)]),
+            2 * MINUTE,
+            "no line is cut, and a silence in the first half is too early"
+        );
+        assert_eq!(end(&[(61_000, 119_700)], &[]), 2 * MINUTE, "ends silent");
+        assert_eq!(end(&[(60_000, 120_000)], &[]), 2 * MINUTE, "no silence");
+        assert_eq!(end(&[], &[]), 2 * MINUTE, "nobody speaks");
+    }
+
+    #[test]
+    fn sai_r5_only_a_round_with_a_neighbour_to_come_ends_early() {
+        let piece = Piece::between(0, MINUTE);
+        assert!(goes_on_after(piece, 3 * MINUTE, &[]));
+        assert!(!goes_on_after(piece, MINUTE, &[]), "the end of the film");
+        assert!(!goes_on_after(piece, MINUTE + 500, &[]));
+        let done = speech(&[(MINUTE, 2 * MINUTE)]);
+        assert!(!goes_on_after(piece, 3 * MINUTE, &done), "done already");
     }
 
     #[test]

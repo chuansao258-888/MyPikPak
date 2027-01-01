@@ -109,6 +109,9 @@ pub const SAI_SECOND_ROUND_MS: u64 = 180_000;
 pub const SAI_LATER_ROUND_MS: u64 = 600_000;
 /// A rest of the film shorter than this is no round of its own.
 pub const SAI_ROUND_MIN_MS: u64 = 1_000;
+/// A round ends in a silence of at least this length: whisper.cpp leaves the
+/// marks out of all lines when the sound begins in the middle of a word.
+pub const SAI_ROUND_END_SILENCE_MS: u64 = 300;
 /// SAI-R5: a seek further than this outside the finished part moves the start.
 pub const SAI_SEEK_MOVES_START_MS: u64 = 60_000;
 /// Lines of one block for the translator, and the lines before it as background.

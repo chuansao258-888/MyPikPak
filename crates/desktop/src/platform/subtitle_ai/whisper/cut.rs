@@ -100,15 +100,7 @@ fn locate_pcm_data(file: &mut File) -> Result<DataRange, DomainError> {
             let mut fmt = [0u8; 16];
             file.read_exact(&mut fmt)
                 .map_err(|_| DomainError::InvalidInput)?;
-            let audio_format = u16::from_le_bytes([fmt[0], fmt[1]]);
-            let channels = u16::from_le_bytes([fmt[2], fmt[3]]);
-            let sample_rate = u32::from_le_bytes([fmt[4], fmt[5], fmt[6], fmt[7]]);
-            let bits_per_sample = u16::from_le_bytes([fmt[14], fmt[15]]);
-            if audio_format != 1
-                || channels != CHANNELS
-                || sample_rate != SAMPLE_RATE
-                || bits_per_sample != BITS_PER_SAMPLE
-            {
+            if !crate::platform::mpv::decode::is_speech_format(&fmt) {
                 return Err(DomainError::InvalidInput);
             }
             fmt_ok = true;
@@ -220,6 +212,25 @@ mod tests {
             .iter()
             .map(|pair| i16::from_le_bytes(*pair))
             .collect()
+    }
+
+    #[test]
+    fn sai_r10_a_file_of_libmpv_is_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("sound.wav");
+        let samples: Vec<i16> = (0..1_600).map(|i| i as i16).collect();
+        write_test_wav(&wav, &samples, false);
+        let plain = std::fs::read(&wav).unwrap();
+        // libmpv: `fmt ` of 40 bytes with the extensible tag.
+        let mut file = plain[..36].to_vec();
+        file[16..20].copy_from_slice(&40u32.to_le_bytes());
+        file[20..22].copy_from_slice(&0xFFFEu16.to_le_bytes());
+        file.extend_from_slice(&[0; 24]);
+        file.extend_from_slice(&plain[36..]);
+        std::fs::write(&wav, file).unwrap();
+
+        let cut = cut_pieces(&wav, &[Piece::between(25, 60)]).unwrap();
+        assert_eq!(read_samples(&cut[0].path), samples[400..960]);
     }
 
     #[test]

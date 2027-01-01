@@ -25,6 +25,13 @@ impl fmt::Debug for SoundFile {
 }
 
 pub trait SoundSource: Send + Sync {
+    /// Length of the film in milliseconds, as the decoder reads it.
+    fn length_ms<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        audio_track: Option<&'a str>,
+    ) -> PinFuture<'a, Result<u64, DomainError>>;
     /// `audio_track`: the track the player uses, `None` for the first one.
     fn piece<'a>(
         &'a self,

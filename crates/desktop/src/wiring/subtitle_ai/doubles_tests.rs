@@ -109,6 +109,17 @@ impl LifeDoubles {
 }
 
 impl SoundSource for LifeDoubles {
+    fn length_ms<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+        _audio_track: Option<&'a str>,
+    ) -> PinFuture<'a, Result<u64, DomainError>> {
+        Box::pin(async move {
+            self.note("length");
+            std::future::pending().await
+        })
+    }
     fn piece<'a>(
         &'a self,
         _account: &'a str,

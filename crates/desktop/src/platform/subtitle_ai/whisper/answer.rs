@@ -138,6 +138,7 @@ fn build_line(seg: RawSegment, piece_start_ms: u64) -> Option<HeardLine> {
     };
     let start_ms = piece_start_ms.saturating_add(seg.offsets.from);
     let end_ms = piece_start_ms.saturating_add(seg.offsets.to).max(start_ms);
+    move_into_line(&mut signs, start_ms, end_ms);
 
     Some(HeardLine {
         start_ms,
@@ -146,6 +147,25 @@ fn build_line(seg: RawSegment, piece_start_ms: u64) -> Option<HeardLine> {
         confidence,
         signs,
     })
+}
+
+/// With `--vad` whisper-cli gives the line in film time, but its tokens in the
+/// time of the sound without the silence. Such signs are laid over the line.
+fn move_into_line(signs: &mut [SignTime], start_ms: u64, end_ms: u64) {
+    let (Some(from), Some(to)) = (
+        signs.first().map(|sign| sign.start_ms),
+        signs.iter().map(|sign| sign.end_ms).max(),
+    ) else {
+        return;
+    };
+    if from >= start_ms && to <= end_ms {
+        return;
+    }
+    let (length, heard) = (end_ms - start_ms, to.saturating_sub(from).max(1));
+    let at = |ms: u64| start_ms + ms.saturating_sub(from).min(heard) * length / heard;
+    for sign in signs {
+        (sign.start_ms, sign.end_ms) = (at(sign.start_ms), at(sign.end_ms));
+    }
 }
 
 /// Extracts all complete UTF-8 characters from `buf`, leaving any trailing
@@ -662,6 +682,31 @@ mod tests {
         assert_eq!(line.signs[0].end_ms, 60_600);
         assert_eq!(line.signs[1].start_ms, 60_600);
         assert_eq!(line.signs[1].end_ms, 61_400);
+    }
+
+    #[test]
+    fn sai_r10_signs_of_a_file_heard_without_its_silence_are_laid_over_the_line() {
+        // Real numbers of whisper-cli --vad: the line in film time, the tokens 12 s before it.
+        let raw = r#"{"result":{"language":"ja"},"transcription":[{
+            "offsets":{"from":50180,"to":52320},"text":"二三日",
+            "tokens":[
+                {"text":"二","offsets":{"from":39720,"to":40254},"p":0.9},
+                {"text":"三","offsets":{"from":40254,"to":40788},"p":0.9},
+                {"text":"日","offsets":{"from":40788,"to":41860},"p":0.9}
+            ]}]}"#
+            .as_bytes();
+        let answer = parse(raw, 60_000).unwrap();
+        let line = &answer.lines[0];
+        let times: Vec<(u64, u64)> = line
+            .signs
+            .iter()
+            .map(|sign| (sign.start_ms, sign.end_ms))
+            .collect();
+        assert_eq!(
+            times,
+            [(110_180, 110_714), (110_714, 111_248), (111_248, 112_320)]
+        );
+        assert_eq!((line.start_ms, line.end_ms), (110_180, 112_320));
     }
 
     #[test]

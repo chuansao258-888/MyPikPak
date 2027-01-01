@@ -2,8 +2,8 @@
 //! by block. Every step begins at `checkpoint`.
 
 use super::super::{
-    HeardLine, LanguageCode, Piece, RunState, TranslatedLine, lines, merge, ports::SoundFile,
-    second_pass, translate,
+    Heard, HeardLine, LanguageCode, Piece, RunState, TranslatedLine, lines, merge,
+    ports::SoundFile, rounds::end_in_a_silence, second_pass, translate,
 };
 use super::{SubtitleAiService, active::ActiveRun};
 use mypikpak_domain::error::DomainError;
@@ -19,13 +19,22 @@ impl SubtitleAiService {
         is_first_round: bool,
     ) -> Result<(), DomainError> {
         let sound = self.read_sound(run, piece).await?;
-        let (language, heard) = self.hear(run, &sound).await?;
+        let Heard {
+            language,
+            lines,
+            voices,
+        } = self.hear(run, &sound).await?;
         self.deps.sound.clear().await;
-        if !heard.is_empty() {
+        if !lines.is_empty() {
             run.set_source(language.clone());
         }
+        let piece = if run.goes_on_after(piece) {
+            end_in_a_silence(piece, &voices, &lines)
+        } else {
+            piece
+        };
         run.begin_piece(piece);
-        let heard = merge::inside_piece(heard, piece, &run.lines());
+        let heard = merge::inside_piece(lines, piece, &run.lines());
         for block in translate::blocks(&heard, is_first_round) {
             self.checkpoint(run, RunState::Translating).await?;
             let lines = self.translate_block(run, block, &language).await?;
@@ -73,11 +82,7 @@ impl SubtitleAiService {
     }
 
     // reuse-ignore: runs both passes through the port `listen` and the pure rules
-    async fn hear(
-        &self,
-        run: &ActiveRun,
-        sound: &SoundFile,
-    ) -> Result<(LanguageCode, Vec<HeardLine>), DomainError> {
+    async fn hear(&self, run: &ActiveRun, sound: &SoundFile) -> Result<Heard, DomainError> {
         self.checkpoint(run, RunState::Listening).await?;
         if !self.deps.computer.engines_fit_together() {
             self.deps.translator.release().await;
@@ -95,10 +100,10 @@ impl SubtitleAiService {
                 .lines
         };
         let lines = lines::prepare(
-            merge::merge(first.lines, second, &first.language),
+            merge::merge(first.lines.clone(), second, &first.language),
             &first.voices,
         );
-        Ok((first.language, lines))
+        Ok(Heard { lines, ..first })
     }
 
     /// A film in the target language keeps its lines as they were heard.

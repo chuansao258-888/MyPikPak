@@ -83,11 +83,15 @@ impl SubtitleAiService {
         let (runs, wanted) = (Arc::clone(&self.deps.runs), key.clone());
         let kept = store_call(move || runs.load_run(&wanted)).await?;
         let stored = match kept {
-            Some(run) if is_the_same(&run, &request) => StoredRun {
+            Some(run) if is_the_same(&run, &request) && !is_empty_done(&run) => StoredRun {
                 state: RunState::Waiting,
                 video_name: request.video_name.clone(),
                 parent: request.parent.clone(),
-                duration_ms: request.duration_ms,
+                duration_ms: if request.duration_ms == 0 {
+                    run.duration_ms
+                } else {
+                    request.duration_ms
+                },
                 ..run
             },
             _ => new_run(key, &request, self.deps.clock.now_ms()),
@@ -198,6 +202,10 @@ impl SubtitleAiService {
         });
         Ok(())
     }
+}
+
+fn is_empty_done(run: &StoredRun) -> bool {
+    run.state == RunState::Done && run.duration_ms == 0 && run.lines.is_empty()
 }
 
 fn is_the_same(run: &StoredRun, request: &StartRequest) -> bool {

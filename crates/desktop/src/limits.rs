@@ -347,6 +347,8 @@ pub const SITE_WINDOW_UNREACHABLE_MS: u64 = 300_000;
 pub const SAI_SOUND_DECODE_TIMEOUT: Duration = Duration::from_secs(900);
 /// Maximum time between decoder cancellation checks.
 pub const SAI_SOUND_EVENT_WAIT: Duration = Duration::from_millis(100);
+/// Bytes a decoded sound piece may be longer than its length says.
+pub(crate) const SAI_SOUND_SPARE_BYTES: u64 = 4 * 1024 * 1024;
 /// Stop using a sound link before its expiry.
 pub const SAI_SOUND_LINK_MARGIN: Duration = Duration::from_secs(60);
 /// Base time limit for one `whisper-cli` or VAD run, before scaling with sound length.

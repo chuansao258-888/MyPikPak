@@ -42,6 +42,40 @@ async fn sai_r5_the_run_goes_on_from_the_position_to_the_end_and_then_before() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn sai_r5_no_round_begins_within_a_word() {
+    let bench = Bench::new().await;
+    bench.world.talkative.store(true, Ordering::Relaxed);
+    let run = bench
+        .start(StartRequest {
+            position_ms: 5_000,
+            duration_ms: 300_000,
+            ..request("a")
+        })
+        .await;
+    let done = bench.until_state(&run.request_id, RunState::Done).await;
+    // 5 s + 60 s is within the line from 60 s to 66 s: the silence before it ends the round.
+    assert_eq!(
+        bench.world.log(&["sound"]),
+        [
+            "sound a 5000",
+            "sound a 58000",
+            "sound a 238000",
+            "sound a 0"
+        ]
+    );
+    assert_eq!(done.progress.done, 300_000);
+    let starts: Vec<u64> = bench
+        .world
+        .only_run()
+        .lines
+        .iter()
+        .map(|line| line.start_ms)
+        .collect();
+    let all: Vec<u64> = (0..30).map(|index| index * LINE_EVERY_MS).collect();
+    assert_eq!(starts, all, "every line once");
+}
+
+#[tokio::test(start_paused = true)]
 async fn sai_r5_another_source_language_starts_anew() {
     let bench = Bench::new().await;
     let first = bench.start(request("a")).await;
@@ -300,4 +334,114 @@ async fn sai_r13_delete_ends_a_run_first() {
         Some(RunState::Stopped)
     );
     assert!(!bench.service.busy());
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r5_a_run_without_a_length_asks_for_it() {
+    let bench = Bench::new().await;
+    let run = bench
+        .start(StartRequest {
+            duration_ms: 0,
+            ..request("a")
+        })
+        .await;
+    let done = bench.until_state(&run.request_id, RunState::Done).await;
+    assert_eq!(bench.world.length_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(done.progress.total, FILM_MS);
+    assert_eq!(done.progress.done, FILM_MS);
+    assert_eq!(done.line_count, FILM_LINES);
+    assert_eq!(bench.world.only_run().duration_ms, FILM_MS);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r5_a_length_that_cannot_be_read_fails_the_run() {
+    let bench = Bench::new().await;
+    *lock(&bench.world.length_ms) = Err(DomainError::SourceUnreadable);
+    let run = bench
+        .start(StartRequest {
+            duration_ms: 0,
+            ..request("a")
+        })
+        .await;
+    let failed = RunState::Failed(DomainError::SourceUnreadable);
+    bench.until_state(&run.request_id, failed).await;
+    assert_eq!(bench.world.length_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(bench.world.only_run().state, failed);
+    assert_eq!(bench.world.log(&["sound"]), [""; 0]);
+
+    // A decoder reporting 0 ms must also fail instead of ending as Done.
+    let zero_bench = Bench::new().await;
+    *lock(&zero_bench.world.length_ms) = Ok(0);
+    let zero = zero_bench
+        .start(StartRequest {
+            duration_ms: 0,
+            ..request("a")
+        })
+        .await;
+    zero_bench.until_state(&zero.request_id, failed).await;
+    assert_eq!(zero_bench.world.only_run().state, failed);
+    assert_eq!(zero_bench.world.log(&["sound"]), [""; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r6_a_start_without_a_length_keeps_the_known_one() {
+    let bench = Bench::new().await;
+    bench.world.hold("translate 180000");
+    let first = bench.start(request("a")).await;
+    bench.until_event("translate 180000").await;
+    bench.service.stop(&first.request_id);
+    bench.world.let_go();
+    assert_eq!(bench.world.only_run().duration_ms, FILM_MS);
+
+    let again = bench
+        .start(StartRequest {
+            duration_ms: 0,
+            ..request("a")
+        })
+        .await;
+    assert_eq!(again.request_id, first.request_id);
+    assert_eq!(again.progress.total, FILM_MS);
+    let done = bench.until_state(&first.request_id, RunState::Done).await;
+    assert_eq!(bench.world.length_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(done.progress.total, FILM_MS);
+    assert_eq!(done.line_count, FILM_LINES);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sai_r6_an_empty_done_run_starts_anew() {
+    let bench = Bench::new().await;
+    let key = super::super::super::RunKey {
+        account: bench.session.committed_account(&bench.login).unwrap(),
+        entry: mypikpak_domain::drive::EntryId("a".into()),
+        target: LanguageCode::parse("zh").unwrap(),
+    };
+    let old = super::super::super::StoredRun {
+        request_id: "old-empty-done".into(),
+        key: key.clone(),
+        asked_source: None,
+        source: None,
+        audio_track: None,
+        video_name: "SENTINEL a.mp4".into(),
+        parent: None,
+        duration_ms: 0,
+        done_pieces: Vec::new(),
+        lines: Vec::new(),
+        state: RunState::Done,
+        uploaded: None,
+        uploaded_name: None,
+        updated_at_ms: 1,
+    };
+    lock(&bench.world.stored).insert(key, old);
+
+    let started = bench
+        .start(StartRequest {
+            duration_ms: 0,
+            ..request("a")
+        })
+        .await;
+    assert_ne!(started.request_id, "old-empty-done");
+    let done = bench.until_state(&started.request_id, RunState::Done).await;
+    assert_eq!(bench.world.length_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(done.progress.total, FILM_MS);
+    assert_eq!(done.line_count, FILM_LINES);
 }

@@ -14,7 +14,7 @@ use std::{
     collections::HashMap,
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 use tokio::sync::watch;
@@ -33,10 +33,14 @@ pub struct World {
     pub files: Mutex<HashMap<String, EntryId>>,
     pub taken: Mutex<Vec<String>>,
     pub silent: AtomicBool,
+    /// Each line is spoken for 6 s, not for 2 s.
+    pub talkative: AtomicBool,
     pub engines_fit: AtomicBool,
     /// The file arrives, its answer does not.
     pub answer_lost: AtomicBool,
     pub battery: Mutex<Option<u8>>,
+    pub length_calls: AtomicUsize,
+    pub length_ms: Mutex<Result<u64, DomainError>>,
 }
 
 impl World {
@@ -51,9 +55,12 @@ impl World {
             files: Mutex::default(),
             taken: Mutex::default(),
             silent: AtomicBool::new(false),
+            talkative: AtomicBool::new(false),
             engines_fit: AtomicBool::new(true),
             answer_lost: AtomicBool::new(false),
             battery: Mutex::default(),
+            length_calls: AtomicUsize::new(0),
+            length_ms: Mutex::new(Ok(super::FILM_MS)),
         }
     }
 
@@ -106,6 +113,19 @@ pub fn part(state: PartState) -> PartStatus {
 }
 
 impl SoundSource for World {
+    fn length_ms<'a>(
+        &'a self,
+        _: &'a str,
+        entry: &'a EntryId,
+        _: Option<&'a str>,
+    ) -> PinFuture<'a, Result<u64, DomainError>> {
+        Box::pin(async move {
+            self.length_calls.fetch_add(1, Ordering::SeqCst);
+            self.pass(format!("length {}", entry.0)).await?;
+            *lock(&self.length_ms)
+        })
+    }
+
     fn piece<'a>(
         &'a self,
         _: &'a str,
@@ -139,13 +159,18 @@ impl SpeechEngine for World {
             self.pass(format!("listen {}", sound.piece.start_ms))
                 .await?;
             let is_silent = self.silent.load(Ordering::Relaxed);
+            let speaks_ms = if self.talkative.load(Ordering::Relaxed) {
+                6_000
+            } else {
+                2_000
+            };
             let lines: Vec<HeardLine> = (0..)
                 .map(|index| index * LINE_EVERY_MS)
                 .skip_while(|at| *at < sound.piece.start_ms)
                 .take_while(|at| !is_silent && *at < sound.piece.end_ms())
                 .map(|at| HeardLine {
                     start_ms: at,
-                    end_ms: at + 2_000,
+                    end_ms: at + speaks_ms,
                     text: format!("SENTINEL heard {at}"),
                     confidence: -0.1,
                     signs: Vec::new(),
@@ -153,7 +178,10 @@ impl SpeechEngine for World {
                 .collect();
             let voices = lines
                 .iter()
-                .map(|line| Piece::between(line.start_ms, line.end_ms))
+                .map(|line| {
+                    let end = line.end_ms.min(sound.piece.end_ms());
+                    Piece::between(line.start_ms, end)
+                })
                 .collect();
             Ok(Heard {
                 language: language

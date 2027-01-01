@@ -26,7 +26,7 @@ pub fn parse(stdout: &str, piece_start_ms: u64) -> Result<Vec<Piece>, DomainErro
     let mut voices = Vec::new();
     for raw_line in stdout.lines() {
         let line = raw_line.trim();
-        if line.is_empty() {
+        if line.is_empty() || is_count_line(line) {
             continue;
         }
         let rest = line
@@ -45,6 +45,13 @@ pub fn parse(stdout: &str, piece_start_ms: u64) -> Result<Vec<Piece>, DomainErro
         voices.push(Piece::between(start_ms, end_ms));
     }
     Ok(voices)
+}
+
+/// The program tells the number first: `Detected 32 speech segments:`.
+fn is_count_line(line: &str) -> bool {
+    line.strip_prefix("Detected ")
+        .and_then(|rest| rest.strip_suffix(" speech segments:"))
+        .is_some_and(|count| count.parse::<u64>().is_ok())
 }
 
 /// Parses `start = 123.4` or `end = 567` (centiseconds) into milliseconds.
@@ -76,6 +83,22 @@ Speech segment 1: start = 200, end = 310
                 Piece::between(10_120, 11_455),
                 Piece::between(12_000, 13_100),
             ]
+        );
+    }
+
+    #[test]
+    fn sai_r10_the_real_output_of_the_program_is_read() {
+        let out = "\nDetected 2 speech segments:\r\n\
+            Speech segment 0: start = 51.00, end = 121.00\r\n\
+            Speech segment 1: start = 176.00, end = 326.00\r\n";
+        assert_eq!(
+            parse(out, 1_000).unwrap(),
+            vec![Piece::between(1_510, 2_210), Piece::between(2_760, 4_260)]
+        );
+        assert_eq!(parse("\nDetected 0 speech segments:\n", 0).unwrap(), vec![]);
+        assert_eq!(
+            parse("Detected an error", 0),
+            Err(DomainError::InvalidInput)
         );
     }
 

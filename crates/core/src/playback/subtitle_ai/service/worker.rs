@@ -82,6 +82,24 @@ impl SubtitleAiService {
     }
 
     async fn next_step(self: &Arc<Self>, run: &Arc<ActiveRun>) -> Result<(), DomainError> {
+        if run.duration_ms() == 0 {
+            let audio_track = run.audio_track();
+            let length_ms = self
+                .deps
+                .sound
+                .length_ms(&run.key().account, &run.key().entry, audio_track.as_deref())
+                .await?;
+            if length_ms == 0 {
+                return Err(DomainError::SourceUnreadable);
+            }
+            self.check_account(run)?;
+            run.set_duration_ms(length_ms);
+            self.save(run).await?;
+            let state = lock(&self.state);
+            if state.holds(run) {
+                self.publish(&state);
+            }
+        }
         let position = lock(&self.state).position_of(&run.key().entry);
         match run.next_piece(position) {
             Some((piece, is_first_round)) => self.round(run, piece, is_first_round).await,

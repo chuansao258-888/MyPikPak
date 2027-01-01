@@ -14,6 +14,9 @@ impl SubtitleAiService {
         self: &Arc<Self>,
         run: &Arc<ActiveRun>,
     ) -> Result<(), DomainError> {
+        if run.duration_ms() == 0 {
+            return Err(DomainError::SourceUnreadable);
+        }
         if run.is_shared() || run.uploaded().is_some() || run.srt_text().is_none() {
             self.end_run(run, RunState::Done).await;
             return Ok(());

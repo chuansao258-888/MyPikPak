@@ -271,6 +271,21 @@ impl LazyDesktopSound {
 #[cfg(windows)]
 impl SoundSource for LazyDesktopSound {
     // reuse-ignore: SoundSource port method
+    fn length_ms<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a mypikpak_domain::drive::EntryId,
+        audio_track: Option<&'a str>,
+    ) -> mypikpak_core::playback::PinFuture<'a, Result<u64, DomainError>> {
+        Box::pin(async move {
+            let Some(source) = self.source() else {
+                return Err(DomainError::UnsupportedCapability);
+            };
+            source.length_ms(account, entry, audio_track).await
+        })
+    }
+
+    // reuse-ignore: SoundSource port method
     fn piece<'a>(
         &'a self,
         account: &'a str,

@@ -159,6 +159,16 @@ struct MissingSound;
 
 impl SoundSource for MissingSound {
     // reuse-ignore: SoundSource port method
+    fn length_ms<'a>(
+        &'a self,
+        _account: &'a str,
+        _entry: &'a EntryId,
+        _audio_track: Option<&'a str>,
+    ) -> PinFuture<'a, Result<u64, DomainError>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+
+    // reuse-ignore: SoundSource port method
     fn piece<'a>(
         &'a self,
         _account: &'a str,

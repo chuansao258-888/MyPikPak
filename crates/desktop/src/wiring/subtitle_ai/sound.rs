@@ -2,7 +2,7 @@
 
 use crate::{
     platform::mpv::{
-        decode::{self, DecodeRequest},
+        decode::{self, DecodeRequest, LengthRequest},
         ffi::MpvApi,
     },
     wiring::stream_proxy::StreamProxy,
@@ -92,7 +92,74 @@ async fn link_for<'a>(
         .ok_or(DomainError::SourceUnreadable)
 }
 
+impl DesktopSoundSource {
+    async fn with_stream<T, F, Fut>(
+        &self,
+        state: &mut Option<CachedLink>,
+        account: &str,
+        entry: &EntryId,
+        run: F,
+    ) -> Result<T, DomainError>
+    where
+        F: Fn(String) -> Fut,
+        Fut: std::future::Future<Output = Result<T, decode::DecodeError>>,
+    {
+        for attempt in 0..=1 {
+            let link = link_for(state, self.remote.as_ref(), account, entry, now_secs()).await?;
+            if !usable(link, now_secs()) {
+                *state = None;
+                if attempt == 0 {
+                    continue;
+                }
+                return Err(DomainError::AuthExpired);
+            }
+            let stream = self
+                .proxy
+                .register_background(SecretText::new(link.url.clone()))
+                .ok_or(DomainError::SourceUnreadable)?;
+            let result = run(stream.url.clone()).await;
+            let refused = self.proxy.last_stream_failure(stream.stream_id())
+                == Some(UpstreamFailureClass::AuthExpired);
+            drop(stream);
+            if let Ok(value) = result {
+                return Ok(value);
+            }
+            if refused && attempt == 0 {
+                *state = None;
+                continue;
+            }
+            return Err(if refused {
+                DomainError::AuthExpired
+            } else {
+                DomainError::SourceUnreadable
+            });
+        }
+        Err(DomainError::SourceUnreadable)
+    }
+}
+
 impl SoundSource for DesktopSoundSource {
+    // reuse-ignore: SoundSource trait implementation for desktop length probing.
+    fn length_ms<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        track: Option<&'a str>,
+    ) -> PinFuture<'a, Result<u64, DomainError>> {
+        Box::pin(async move {
+            let mut state = self.state.lock().await;
+            self.with_stream(&mut state, account, entry, |url| {
+                decode::length(LengthRequest {
+                    api: self.api.clone(),
+                    url,
+                    track: track.map(str::to_owned),
+                    allow_file_in_debug: false,
+                })
+            })
+            .await
+        })
+    }
+
     // reuse-ignore: SoundSource trait implementation for desktop audio extraction.
     fn piece<'a>(
         &'a self,
@@ -117,46 +184,18 @@ impl SoundSource for DesktopSoundSource {
             .await
             .map_err(|_| DomainError::FileFailed)?
             .map_err(|_| DomainError::FileFailed)?;
-            for attempt in 0..=1 {
-                let link =
-                    link_for(&mut state, self.remote.as_ref(), account, entry, now_secs()).await?;
-                if !usable(link, now_secs()) {
-                    *state = None;
-                    if attempt == 0 {
-                        continue;
-                    }
-                    return Err(DomainError::AuthExpired);
-                }
-                let stream = self
-                    .proxy
-                    .register_background(SecretText::new(link.url.clone()))
-                    .ok_or(DomainError::SourceUnreadable)?;
-                let result = decode::decode(DecodeRequest {
+            self.with_stream(&mut state, account, entry, |url| {
+                decode::decode(DecodeRequest {
                     api: self.api.clone(),
-                    url: stream.url.clone(),
+                    url,
                     output: path.clone(),
                     piece,
                     track: track.map(str::to_owned),
                     allow_file_in_debug: false,
                 })
-                .await;
-                let refused = self.proxy.last_stream_failure(stream.stream_id())
-                    == Some(UpstreamFailureClass::AuthExpired);
-                drop(stream);
-                if result.is_ok() {
-                    return Ok(SoundFile { piece, path });
-                }
-                if refused && attempt == 0 {
-                    *state = None;
-                    continue;
-                }
-                return Err(if refused {
-                    DomainError::AuthExpired
-                } else {
-                    DomainError::SourceUnreadable
-                });
-            }
-            Err(DomainError::SourceUnreadable)
+            })
+            .await?;
+            Ok(SoundFile { piece, path })
         })
     }
     fn clear(&self) -> PinFuture<'_, ()> {

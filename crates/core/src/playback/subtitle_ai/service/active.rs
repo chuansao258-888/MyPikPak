@@ -2,7 +2,7 @@
 
 use super::super::{
     LanguageCode, Piece, RunKey, RunSnapshot, RunState, StoredRun, TranslatedLine, merge,
-    rounds::{Cursor, add_done},
+    rounds::{Cursor, add_done, goes_on_after},
     srt,
 };
 use crate::{limits::SAI_BACKGROUND_LINES, shared::sync::lock};
@@ -126,8 +126,21 @@ impl ActiveRun {
         Some((piece, cursor.is_first_round()))
     }
 
+    pub(super) fn goes_on_after(&self, piece: Piece) -> bool {
+        let work = lock(&self.work);
+        goes_on_after(piece, work.stored.duration_ms, &work.stored.done_pieces)
+    }
+
     pub(super) fn video_name(&self) -> String {
         lock(&self.work).stored.video_name.clone()
+    }
+
+    pub(super) fn duration_ms(&self) -> u64 {
+        lock(&self.work).stored.duration_ms
+    }
+
+    pub(super) fn set_duration_ms(&self, duration_ms: u64) {
+        lock(&self.work).stored.duration_ms = duration_ms;
     }
 
     pub(super) fn audio_track(&self) -> Option<String> {
