@@ -33436,7 +33436,7 @@
       "kind": "rust-fn",
       "name": "offset_secs",
       "path": "crates/desktop/src/wiring/pikpak.rs",
-      "line": 130,
+      "line": 133,
       "signature": "fn offset_secs(&self, date: mypikpak_domain::time::CalendarDate) -> i32",
       "doc": ""
     },
@@ -33444,7 +33444,7 @@
       "kind": "rust-fn",
       "name": "build_pikpak_state",
       "path": "crates/desktop/src/wiring/pikpak.rs",
-      "line": 135,
+      "line": 138,
       "signature": "pub fn build_pikpak_state( instance: String, host: HostServices, ports: PikPakPorts, ) -> Result<AppState, CatalogError>",
       "doc": ""
     },
@@ -33452,7 +33452,7 @@
       "kind": "rust-fn",
       "name": "build_pikpak_state_with_catalog",
       "path": "crates/desktop/src/wiring/pikpak.rs",
-      "line": 146,
+      "line": 149,
       "signature": "pub fn build_pikpak_state_with_catalog( instance: String, host: HostServices, ports: PikPakPorts, catalog: &str, ) -> Result<AppState, CatalogError>",
       "doc": "Test-only constructor accepting a synthetic catalog JSON string."
     },
@@ -36498,9 +36498,17 @@
     },
     {
       "kind": "rust-fn",
-      "name": "missing_sound",
+      "name": "data_folder",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
       "line": 268,
+      "signature": "pub fn data_folder() -> std::path::PathBuf",
+      "doc": "The place for the parts of a host that gave no data folder (tests only)."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "missing_sound",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 273,
       "signature": "pub fn missing_sound() -> Arc<dyn SoundSource>",
       "doc": "Sound source that never reads a link or writes a file."
     },
@@ -36508,7 +36516,7 @@
       "kind": "rust-fn",
       "name": "memory_runs",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 273,
+      "line": 278,
       "signature": "pub fn memory_runs() -> Arc<dyn RunStore>",
       "doc": "Run table kept in memory when the SQLite store is not wired."
     },
@@ -36516,7 +36524,7 @@
       "kind": "rust-fn",
       "name": "runtime",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 279,
+      "line": 284,
       "signature": "pub fn runtime( session: Arc<SessionService>, hub: Arc<WorkspaceFeedbackHub>, tasks: TaskRegistry, ) -> SubtitleAiRuntime",
       "doc": ""
     },
@@ -36524,7 +36532,7 @@
       "kind": "rust-fn",
       "name": "revoke",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 319,
+      "line": 324,
       "signature": "pub fn revoke(&self, _id: &str) {} // reuse-ignore: non-Windows stand-in of Grants::pick_folder pub async fn pick_folder( &self, _picker: &dyn crate::platform::pickers::DirectoryPicker, ) -> Result<Option<String>, DomainError>",
       "doc": ""
     },
@@ -36532,7 +36540,7 @@
       "kind": "rust-fn",
       "name": "pick_folder",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 322,
+      "line": 327,
       "signature": "pub async fn pick_folder( &self, _picker: &dyn crate::platform::pickers::DirectoryPicker, ) -> Result<Option<String>, DomainError>",
       "doc": ""
     },
@@ -36540,7 +36548,7 @@
       "kind": "rust-fn",
       "name": "pick_file",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 330,
+      "line": 335,
       "signature": "pub async fn pick_file<R: tauri::Runtime>( &self, _window: &tauri::WebviewWindow<R>, ) -> Result<Option<String>, DomainError>",
       "doc": ""
     },
@@ -36548,7 +36556,7 @@
       "kind": "rust-fn",
       "name": "folder_label",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 337,
+      "line": 342,
       "signature": "pub fn folder_label(&self, _grant: &str) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -36556,7 +36564,7 @@
       "kind": "rust-fn",
       "name": "folder",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 342,
+      "line": 347,
       "signature": "pub fn folder(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError>",
       "doc": ""
     },
@@ -36564,7 +36572,7 @@
       "kind": "rust-fn",
       "name": "file",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 347,
+      "line": 352,
       "signature": "pub fn file(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError>",
       "doc": ""
     },

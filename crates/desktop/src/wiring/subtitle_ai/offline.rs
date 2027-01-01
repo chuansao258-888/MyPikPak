@@ -264,6 +264,11 @@ impl PlaybackClock for WallClock {
     }
 }
 
+/// The place for the parts of a host that gave no data folder (tests only).
+pub fn data_folder() -> std::path::PathBuf {
+    std::env::temp_dir()
+}
+
 /// Sound source that never reads a link or writes a file.
 pub fn missing_sound() -> Arc<dyn SoundSource> {
     Arc::new(MissingSound)

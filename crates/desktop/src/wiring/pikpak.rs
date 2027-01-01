@@ -95,7 +95,10 @@ fn real_subtitle_ai(
     remote: Arc<dyn mypikpak_core::playback::PlaybackRemote>,
     proxy: Option<Arc<super::stream_proxy::StreamProxy>>,
 ) -> SubtitleAiAssembly {
-    let data_folder = host.data_dir.clone().unwrap_or_else(std::env::temp_dir);
+    let data_folder = host
+        .data_dir
+        .clone()
+        .unwrap_or_else(super::subtitle_ai::offline::data_folder);
     let late = Arc::new(super::subtitle_ai::LateUpload::new());
     let runs = host
         .run_store
