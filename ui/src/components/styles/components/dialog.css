@@ -111,6 +111,9 @@
 .mp-confirm-dialog {
   width: min(620px, calc(100vw - 32px));
 }
+/* ConfirmDialog layout="panel": a list in the body or a third button (SAI-R2). */
+.mp-confirm-dialog--panel { width: min(480px, calc(100vw - 32px)); }
+.mp-confirm-dialog--panel .mp-dialog-footer { flex-wrap: wrap; }
 .mp-confirm-dialog--delete_selected { min-height: min(267px, calc(100vh - 32px)); }
 .mp-confirm-dialog--empty_all { height: fit-content; min-height: 0; }
 

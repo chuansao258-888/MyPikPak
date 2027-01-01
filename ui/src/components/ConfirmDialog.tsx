@@ -25,6 +25,10 @@ export interface ConfirmDialogProps {
   items?: readonly ConfirmDialogItem[];
   confirmLabel: string;
   cancelLabel: string;
+  /** "alert" is the compact card; "panel" has divided header and footer, for a list in the body or a third button. */
+  layout?: "alert" | "panel";
+  /** One more choice between cancel and confirm; never the primary one, and it leaves the dialog open. */
+  middleAction?: { label: string; onSelect: () => void };
   onConfirm: () => void;
   onClose: () => void;
   pending?: boolean;
@@ -54,6 +58,8 @@ export function ConfirmDialog({
   items,
   confirmLabel,
   cancelLabel,
+  layout = "alert",
+  middleAction,
   onConfirm,
   onClose,
   pending = false,
@@ -79,7 +85,7 @@ export function ConfirmDialog({
   const panelClass = [
     "mp-confirm-dialog",
     `mp-confirm-dialog--${tier}`,
-    hasItems ? "" : "mp-dialog-panel--alert",
+    layout === "panel" ? "mp-confirm-dialog--panel" : hasItems ? "" : "mp-dialog-panel--alert",
     className,
   ].filter(Boolean).join(" ");
 
@@ -140,6 +146,7 @@ export function ConfirmDialog({
       ) : null}
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel disabled={pending}>{cancelLabel}</Button>
+        {middleAction ? <Button variant="secondary" disabled={pending} onClick={middleAction.onSelect}>{middleAction.label}</Button> : null}
         <Button
           data-dialog-confirm
           variant={danger ? "dangerTint" : "primary"}

@@ -12,6 +12,7 @@ import {
   mapPlayerState,
   sessionKeyId,
 } from "./playerMappers";
+import { createSubtitleAiPort } from "./subtitleAiPlayerSeam";
 
 export { mapPlayerEvent, mapPlayerState } from "./playerMappers";
 
@@ -163,6 +164,7 @@ export function createPlayerPort({
     };
   };
   return {
+    subtitleAi: createSubtitleAiPort(setSessionId),
     getInitialState(key) {
       return stateCache.get(key);
     },

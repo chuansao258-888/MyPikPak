@@ -24,6 +24,7 @@ import { usePointerFocusReturn } from "./hooks/usePointerFocusReturn";
 import { usePlayerKeyboard } from "./hooks/usePlayerKeyboard";
 import { usePlayerSession } from "./hooks/usePlayerSession";
 import { useSwitchPoster } from "./hooks/useSwitchPoster";
+import { SubtitleAiDownloadDialog } from "./subtitleAi";
 import type { PlayerMenuKind, PlayerPort, PlayerSettingsTab, PlayerState } from "./state/types";
 
 export interface PlayerPageProps {
@@ -108,6 +109,7 @@ export function PlayerPage({
     dismissResumeNotice,
     serverSubtitles,
     subtitleCandidates,
+    subtitleAi,
   } = usePlayerSession({
     port,
     playerPort,
@@ -141,6 +143,7 @@ export function PlayerPage({
     moreMenuOpen ||
     activeMenu !== null ||
     externalDialogOpen ||
+    subtitleAi.dialog !== null ||
     qualityFallbackOpen ||
     subtitleFailedOpen;
 
@@ -191,8 +194,9 @@ export function PlayerPage({
     currentItem.height > 0,
   );
   const baseCapabilities = capabilities ?? opened?.capabilities;
+  const isShared = shared ?? opened?.shared ?? false;
   const controlPolicy = resolveViewerControls(
-    shared ?? opened?.shared ?? false,
+    isShared,
     baseCapabilities,
   );
   const mergedCapabilities = hasVideoSize
@@ -204,11 +208,13 @@ export function PlayerPage({
     setFilmstripCollapsed((prev) => !prev);
   }, []);
 
+  const chooseSubtitleView = subtitleAi.chooseViewForOpening;
   const handleToggleMenu = useCallback((menu: PlayerMenuKind, tab?: PlayerSettingsTab) => {
     setMoreMenuOpen(false);
     setActiveMenu(menu);
     if (tab) setSettingsTab(tab);
-  }, []);
+    if (menu === "settings") chooseSubtitleView();
+  }, [chooseSubtitleView]);
 
   const handleDragChange = useCallback(
     (dragging: boolean) => {
@@ -243,7 +249,7 @@ export function PlayerPage({
     // LC-74: the card of an ended session has no menu to close first.
     moreMenuOpen: !sessionClosedCode && moreMenuOpen,
     activeMenu: sessionClosedCode ? null : activeMenu,
-    externalDialogOpen: !sessionClosedCode && externalDialogOpen,
+    externalDialogOpen: !sessionClosedCode && (externalDialogOpen || subtitleAi.dialog !== null),
     hasFullscreen,
     moreBtnRef,
     fullscreenBtnRef,
@@ -356,12 +362,27 @@ export function PlayerPage({
           onPickSubtitle={() => void pickSubtitle()}
           serverSubtitles={serverSubtitles.view}
           subtitleCandidates={subtitleCandidates}
+          subtitleAi={subtitleAi}
+          shared={isShared}
           onSelectServerSubtitle={(matchId) => void serverSubtitles.load(matchId)}
           onRetryServerSubtitles={() => void serverSubtitles.retry()}
           onSetVolume={(vol, muted) => void setVolume(vol, muted)}
           onUpdateSubtitleStyle={(style) => void updateSubtitleStyle(style)}
         />
       </div>
+
+      {subtitleAi.dialog && subtitleAi.state ? (
+        <SubtitleAiDownloadDialog
+          ai={subtitleAi}
+          parts={subtitleAi.state.parts}
+          originRef={subtitleBtnRef}
+          onDownload={() => {
+            subtitleAi.confirmDownload();
+            setSettingsTab("subtitle");
+            setActiveMenu("settings");
+          }}
+        />
+      ) : null}
 
       <div className="mp-viewer-top-reveal" onPointerEnter={revealControls} aria-hidden="true" />
       <ViewerWindowTopBar

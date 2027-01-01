@@ -12,6 +12,12 @@ import type {
   PlaybackPort,
   PlaybackSessionKey,
 } from "../../src/features/viewer";
+import {
+  createSyntheticSubtitleAi,
+  isSubtitleAiScenario,
+  SUBTITLE_AI_SCENARIOS,
+  type PreviewSubtitleAiScenario,
+} from "./playerSubtitleAi";
 import { makeSyntheticSvgUrl } from "./viewer";
 
 export type PreviewPlayerScenario =
@@ -36,7 +42,8 @@ export type PreviewPlayerScenario =
   | "player-loading"
   | "player-open-fade"
   | "player-switch"
-  | "player-single";
+  | "player-single"
+  | PreviewSubtitleAiScenario;
 
 export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-landscape-playing",
@@ -61,6 +68,7 @@ export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-open-fade",
   "player-switch",
   "player-single",
+  ...SUBTITLE_AI_SCENARIOS,
 ];
 
 export function isPlayerScenario(value: string | null): value is PreviewPlayerScenario {
@@ -311,9 +319,12 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario, entr
     }, 300);
   }
 
-  if (scenario === "player-subtitle-auto") {
-    let selection: string | null = null;
-    let origin: "auto" | "user" = "auto";
+  const subtitleAi = isSubtitleAiScenario(scenario) ? createSyntheticSubtitleAi(scenario) : null;
+  if (subtitleAi) playerPort.subtitleAi = subtitleAi.port;
+
+  if (scenario === "player-subtitle-auto" || subtitleAi) {
+    let selection: string | null = subtitleAi?.hasLines() ? "ai:zh" : null;
+    let origin: "auto" | "user" = selection ? "user" : "auto";
     performance.mark("preview-first-frame");
     setTimeout(() => {
       if (origin !== "auto") return;
@@ -327,6 +338,13 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario, entr
     playerPort.subtitleCandidates = async () => ({
       origin,
       groups: [
+        ...(subtitleAi?.hasLines() ? [{
+          source: "ai" as const,
+          items: [
+            { candidateId: "ai:zh", label: "AI 字幕", lang: "zh", forced: false,
+              selected: selection === "ai:zh", notice: null },
+          ],
+        }] : []),
         {
           source: "embedded",
           items: [

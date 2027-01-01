@@ -4,6 +4,13 @@ export { createDefaultPlayerState, playerStateReducer } from "./state/reducer";
 export { failureKindFromErrorCode } from "./state/failure";
 export { AUTO_HIDE_DELAY_MS, canAutoHideControls } from "./hooks/useControlsAutoHide";
 export type {
+  SubtitleAiFolder,
+  SubtitleAiPort,
+  SubtitleAiRequest,
+  SubtitleAiRun,
+  SubtitleAiState,
+} from "./subtitleAi/types";
+export type {
   ExternalPlayer,
   MediaTrack,
   MediaVariant,

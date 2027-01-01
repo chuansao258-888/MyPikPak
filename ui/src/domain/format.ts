@@ -155,3 +155,20 @@ export function formatCount(value: number): string {
   if (!Number.isFinite(value)) return "—";
   return COUNT_FORMATTER.format(value);
 }
+
+const LANGUAGE_NAMES = new Intl.DisplayNames("zh-CN", { type: "language" });
+
+/** Chinese name of a language code (`ja` → 日语); an unknown code stays as it is. */
+export function formatLanguageName(code: string): string {
+  try {
+    return LANGUAGE_NAMES.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** Progress in bytes with one unit for both numbers, for example "2.1 / 7.5 GB". */
+export function formatByteProgress(doneBytes: number, totalBytes: number): string {
+  const unit = totalBytes >= BYTE_UNIT_FACTORS.GB ? "GB" : "MB";
+  return `${formatFixed(doneBytes / BYTE_UNIT_FACTORS[unit], 1)} / ${formatFixed(totalBytes / BYTE_UNIT_FACTORS[unit], 1)} ${unit}`;
+}
