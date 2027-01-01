@@ -123,6 +123,8 @@ pub const SAI_LINE_BASE_MS: u64 = 1_500;
 pub const SAI_LINE_PER_SIGN_MS: u64 = 220;
 /// At most one reload of the shown subtitle in this time.
 pub const SAI_RELOAD_INTERVAL_MS: u64 = 2_000;
+/// Minimum interval between position notifications sent to the playback observer.
+pub const SAI_OBSERVER_POSITION_INTERVAL_MS: i64 = 1_000;
 /// SAI-R9: the engines end after this idle time; no start on battery below this.
 pub const SAI_ENGINE_IDLE_MS: u64 = 60_000;
 pub const SAI_MIN_BATTERY_PERCENT: u8 = 30;

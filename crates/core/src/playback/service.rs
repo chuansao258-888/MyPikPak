@@ -10,9 +10,9 @@ use mypikpak_domain::{
 
 use super::{
     DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings, HistoryService,
-    HostActionSink, MediaContent, MediaSessionController, MediaStart, OpenedPlayback, PlaybackDiag,
-    PlaybackRemote, RememberedSubtitleChoice, ServerSubtitleFetcher, SiblingSource,
-    SubtitleChoiceStore, SubtitlePicker,
+    HostActionSink, MediaContent, MediaSessionController, MediaStart, NoopPlaybackObserver,
+    OpenedPlayback, PlaybackDiag, PlaybackObserver, PlaybackRemote, RememberedSubtitleChoice,
+    ServerSubtitleFetcher, SiblingSource, SubtitleChoiceStore, SubtitlePicker,
     diag_port::NoopPlaybackDiag,
     gate::OpenGate,
     session::{SessionRecord, WindowSlot},
@@ -50,6 +50,7 @@ pub struct PlaybackService {
     pub(super) capability: Arc<CapabilityService>,
     pub(super) session: Arc<SessionService>,
     pub(super) remote: Arc<dyn PlaybackRemote>,
+    pub(super) observer: Arc<dyn PlaybackObserver>,
     pub(super) film_source: Arc<dyn FilmSource>,
     pub(super) sibling_source: Arc<dyn SiblingSource>,
     pub(super) controller: Arc<dyn MediaSessionController>,
@@ -98,6 +99,7 @@ impl PlaybackService {
             capability,
             session,
             remote,
+            observer: Arc::new(NoopPlaybackObserver),
             film_source,
             sibling_source,
             controller,
@@ -127,6 +129,11 @@ impl PlaybackService {
             subtitle_choice_store: None,
             tasks: crate::shared::tasks::TaskRegistry::default(),
         }
+    }
+
+    pub fn with_observer(mut self, observer: Arc<dyn PlaybackObserver>) -> Self {
+        self.observer = observer;
+        self
     }
 
     pub fn with_sibling_source(mut self, sibling_source: Arc<dyn SiblingSource>) -> Self {

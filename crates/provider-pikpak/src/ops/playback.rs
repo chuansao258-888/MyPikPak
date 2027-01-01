@@ -6,7 +6,7 @@ use std::{
 use mypikpak_core::{
     playback::{
         FilmSource, PlaybackRemote, SiblingSource,
-        ports::{MediaDescriptor, PinFuture, ResolvedOpen, SiblingsPage},
+        ports::{MediaDescriptor, PinFuture, ResolvedOpen, SiblingsPage, SoundLink},
     },
     share::TokenSource,
 };
@@ -357,6 +357,32 @@ impl<T: ApiTransport, S: Sleeper> ContentGrantResolver for PikPakPlayback<T, S> 
 }
 
 impl<T: ApiTransport, S: Sleeper> PlaybackRemote for PikPakPlayback<T, S> {
+    fn sound_link<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<SoundLink, DomainError>> {
+        Box::pin(async move {
+            let (_, _, links) = self.media(entry).await?;
+            let link = [
+                VariantLabel::P480,
+                VariantLabel::P720,
+                VariantLabel::Original,
+            ]
+            .into_iter()
+            .find_map(|label| {
+                links
+                    .iter()
+                    .find(|link| link.selectable && link.label == label)
+            })
+            .ok_or(DomainError::SourceUnreadable)?;
+            Ok(SoundLink {
+                url: link.url.expose().to_owned(),
+                expires_at_secs: link.expires_at_secs,
+            })
+        })
+    }
+
     fn resolve<'a>(
         &'a self,
         _account: &'a str,

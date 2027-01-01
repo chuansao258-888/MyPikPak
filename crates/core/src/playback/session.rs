@@ -57,7 +57,10 @@ pub(super) struct SessionCore {
     pub(super) siblings_loaded: bool,
     pub(super) resume_from_ms: Option<u64>,
     pub(super) last_tick_emit_ms: Option<i64>,
+    pub(super) observer_position_ms: Option<i64>,
+    pub(super) observer_buffering: bool,
     pub(super) subtitle_grants: VecDeque<SubtitleSource>,
+    pub(super) ai_subtitle_grant: Option<String>,
     /// Latest server match list of the current generation, by match id.
     pub(super) server_subtitles: Vec<(String, ServerSubtitleMatch)>,
     pub(super) subscriber: Option<mpsc::UnboundedSender<PlaybackEvent>>,
@@ -180,7 +183,9 @@ impl SessionRecord {
 
     pub(super) fn apply_reconnect_locked(core: &mut SessionCore, generation: u64) {
         core.generation = generation;
-        core.subtitle_grants.clear();
+        let ai = core.ai_subtitle_grant.clone();
+        core.subtitle_grants
+            .retain(|grant| Some(&grant.grant_id) == ai.as_ref());
         core.server_subtitles.clear();
         core.last_tick_emit_ms = None;
         core.state.phase = PlaybackPhase::Playing;
@@ -250,8 +255,17 @@ impl SessionRecord {
 
     pub(super) fn register_subtitle_grant(&self, source: SubtitleSource) {
         let mut core = crate::shared::sync::lock(&self.core);
+        core.subtitle_grants
+            .retain(|grant| grant.grant_id != source.grant_id);
         if core.subtitle_grants.len() >= SUBTITLE_GRANT_LIMIT {
-            core.subtitle_grants.pop_front();
+            let ai = core.ai_subtitle_grant.clone();
+            if let Some(index) = core
+                .subtitle_grants
+                .iter()
+                .position(|grant| Some(&grant.grant_id) != ai.as_ref())
+            {
+                core.subtitle_grants.remove(index);
+            }
         }
         core.subtitle_grants.push_back(source);
     }
@@ -280,6 +294,7 @@ impl SessionRecord {
     pub(super) fn clear_subtitle_grants(&self) {
         let mut core = crate::shared::sync::lock(&self.core);
         core.subtitle_grants.clear();
+        core.ai_subtitle_grant = None;
         core.server_subtitles.clear();
     }
 
@@ -361,7 +376,10 @@ impl SessionRecord {
         core.reconnect_spent_at_ms = None;
         core.resume_from_ms = resume_from_ms;
         core.last_tick_emit_ms = None;
+        core.observer_position_ms = None;
+        core.observer_buffering = false;
         core.subtitle_grants.clear();
+        core.ai_subtitle_grant = None;
         core.server_subtitles.clear();
         core.state = PlaybackState {
             phase: PlaybackPhase::Playing,
@@ -512,6 +530,10 @@ impl PlaybackService {
     async fn finish_claimed_release(&self, record: &Arc<SessionRecord>) {
         let _command = record.command_lock.lock().await;
         self.release_controller_locked(record).await;
+        let key = record.key();
+        let entry = record.current_entry();
+        drop(_command);
+        self.observer.closed(&key, &entry);
     }
 
     /// Caller holds `record.command_lock` and has set `released`.

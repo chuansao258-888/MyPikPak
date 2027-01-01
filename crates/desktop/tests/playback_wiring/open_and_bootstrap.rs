@@ -389,6 +389,17 @@ mod late_open {
     }
 
     impl PlaybackRemote for LateRemote {
+        fn sound_link<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a mypikpak_domain::playback::EntryId,
+        ) -> mypikpak_core::playback::PinFuture<
+            'a,
+            Result<mypikpak_core::playback::SoundLink, mypikpak_domain::error::DomainError>,
+        > {
+            Box::pin(async { Err(mypikpak_domain::error::DomainError::UnsupportedCapability) })
+        }
+
         fn resolve<'a>(
             &'a self,
             account: &'a str,

@@ -14,8 +14,8 @@ use super::{
     session::{SessionCore, SessionRecord},
 };
 
-use crate::limits::MAX_PENDING_EVENTS;
 pub use crate::limits::TICK_THROTTLE_MS;
+use crate::limits::{MAX_PENDING_EVENTS, SAI_OBSERVER_POSITION_INTERVAL_MS};
 
 pub(super) struct PendingKeyGuard<'a>(&'a SessionRecord);
 
@@ -73,7 +73,53 @@ impl PlaybackService {
             return None;
         };
         let key = event.session.clone();
-        match self.apply_media_event(&record, event) {
+        let (outcome, notification) = {
+            let mut core = crate::shared::sync::lock(&record.core);
+            let eligible = !record.is_released()
+                && core.generation == key.generation
+                && record.playback_id == key.playback_id
+                && record.window_label == key.window_label;
+            let old_buffering = core.observer_buffering;
+            let position = event.position_ms;
+            let kind = event.kind.clone();
+            let outcome = self.apply_media_event_locked(&record, &mut core, event);
+            let mut notification = None;
+            if eligible {
+                let entry = core.film.items[core.film.index as usize].clone();
+                if kind == PlaybackEventKind::PositionTick {
+                    let now = self.history.clock.now_ms();
+                    if let Some(position) = position
+                        && core.observer_position_ms.is_none_or(|last| {
+                            now.saturating_sub(last) >= SAI_OBSERVER_POSITION_INTERVAL_MS
+                        })
+                    {
+                        core.observer_position_ms = Some(now);
+                        notification = Some((entry, Some(position), None));
+                    }
+                } else if matches!(
+                    kind,
+                    PlaybackEventKind::Buffering
+                        | PlaybackEventKind::StateChanged
+                        | PlaybackEventKind::Failed
+                ) {
+                    let active = core.state.phase == PlaybackPhase::Buffering;
+                    if active != old_buffering {
+                        core.observer_buffering = active;
+                        notification = Some((entry, None, Some(active)));
+                    }
+                }
+            }
+            (outcome, notification)
+        };
+        if let Some((entry, position, buffering)) = notification {
+            if let Some(position) = position {
+                self.observer.position(&key, &entry, position);
+            }
+            if let Some(buffering) = buffering {
+                self.observer.buffering(&key, &entry, buffering);
+            }
+        }
+        match outcome {
             EventOutcome::Stale => {
                 self.stale_events.fetch_add(1, Ordering::Relaxed);
                 None
@@ -103,14 +149,20 @@ impl PlaybackService {
         if !record.holds(&key) {
             return;
         }
-        match record.current_phase() {
+        let changed = match record.current_phase() {
             PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => {
-                let _ = self.reconnect_locked(&record, &key).await;
+                self.reconnect_locked(&record, &key).await.ok()
             }
-            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
-                let _ = self.reconnect_network_failed_locked(&record, &key).await;
-            }
-            _ => {}
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => self
+                .reconnect_network_failed_locked(&record, &key)
+                .await
+                .ok(),
+            _ => None,
+        };
+        let entry = changed.as_ref().map(|_| record.current_entry());
+        drop(_command);
+        if let (Some(new_key), Some(entry)) = (changed, entry) {
+            self.observer.generation_changed(&new_key, &entry);
         }
     }
 
@@ -164,15 +216,6 @@ impl PlaybackService {
                 _ => {}
             }
         }
-    }
-
-    pub(super) fn apply_media_event(
-        &self,
-        record: &SessionRecord,
-        event: PlaybackEvent,
-    ) -> EventOutcome {
-        let mut core = crate::shared::sync::lock(&record.core);
-        self.apply_media_event_locked(record, &mut core, event)
     }
 
     fn apply_media_event_locked(

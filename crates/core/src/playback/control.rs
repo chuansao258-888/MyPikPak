@@ -38,7 +38,12 @@ impl PlaybackService {
         {
             return Err(DomainError::StaleSession);
         }
-        match action {
+        let old_entry = record.current_entry();
+        let changes_film = matches!(
+            &action,
+            PlaybackAction::StepPrev | PlaybackAction::StepNext | PlaybackAction::Select(_)
+        );
+        let result = match action {
             PlaybackAction::Play | PlaybackAction::Pause | PlaybackAction::Toggle
                 if !uses_controller(record.current_entry().category) =>
             {
@@ -114,7 +119,17 @@ impl PlaybackService {
                 }
                 Ok(Self::snapshot(&record))
             }
+        };
+        drop(_command);
+        if changes_film
+            && let Ok(opened) = &result
+            && opened.key != *key
+            && let Some(entry) = opened.film.items.get(opened.film.index as usize)
+        {
+            self.observer.closed(key, &old_entry);
+            self.observer.opened(&opened.key, entry);
         }
+        result
     }
 
     async fn step(
@@ -341,6 +356,9 @@ impl PlaybackService {
             }
         }
         self.release_controller_locked(&record).await;
+        let entry = record.current_entry();
+        drop(_command);
+        self.observer.closed(key, &entry);
         self.prune_open_gate(&key.window_label.0);
         Ok(())
     }

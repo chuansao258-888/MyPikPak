@@ -1,7 +1,8 @@
 //! Candidate player construction and atomic handoff helpers (M8-R88, M8-R89).
 
+use std::collections::HashMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -38,11 +39,26 @@ pub(crate) struct SessionSlot {
     pub pending: Option<PendingStart>,
     /// FB-12: loopback proxy stream id bound to this playback generation.
     pub stream_id: Option<String>,
-    pub temp_subtitles: Vec<PathBuf>,
+    pub temp_subtitles: HashMap<String, PathBuf>,
+    pub retired_subtitles: Vec<PathBuf>,
     pub released: bool,
     pub timer_handle: Option<TimerHandle>,
     pub silence_active: bool,
     pub silence_lock: Arc<Mutex<()>>,
+}
+
+impl SessionSlot {
+    pub(crate) fn insert_temp_subtitle(&mut self, grant_id: String, path: PathBuf) {
+        if let Some(old) = self.temp_subtitles.insert(grant_id, path) {
+            self.retired_subtitles.push(old);
+        }
+    }
+
+    pub(crate) fn merge_temp_subtitles(&mut self, subs: &mut HashMap<String, PathBuf>) {
+        for (grant, path) in subs.drain() {
+            self.insert_temp_subtitle(grant, path);
+        }
+    }
 }
 
 pub(crate) fn set_audio_silence(player: &Player, enabled: bool) {
@@ -177,7 +193,7 @@ pub(crate) fn apply_start_properties(
     start: &MediaStart,
     resolved_url: &SecretText,
     force_muted_paused: bool,
-    temp_subs: &mut Vec<PathBuf>,
+    temp_subs: &mut HashMap<String, PathBuf>,
 ) -> Result<(), DomainError> {
     if start.position_ms > 0 {
         let start_arg = format!("+{:.3}", start.position_ms as f64 / 1000.0);
@@ -240,20 +256,40 @@ pub(crate) fn apply_start_properties(
     player
         .command(&["loadfile", resolved_url.expose()])
         .map_err(map_cmd_err)?;
-    if let Some(SubtitleStart::Local(ref src)) = start.subtitle
-        && let Ok(path) = write_private_subtitle_file(src)
-    {
-        let path_str = path.to_string_lossy().into_owned();
-        if player
-            .command_async(&["sub-add", &path_str, "select"], MPV_COMMAND_TIMEOUT)
-            .is_ok()
-        {
-            temp_subs.push(path);
-        } else {
-            let _ = std::fs::remove_file(&path);
-        }
+    if let Some(SubtitleStart::Local(ref src)) = start.subtitle {
+        attach_start_subtitle(
+            &src.grant_id,
+            temp_subs,
+            || write_private_subtitle_file(src),
+            |path| {
+                let path_str = path.to_string_lossy().into_owned();
+                player.command_async(&["sub-add", &path_str, "select"], MPV_COMMAND_TIMEOUT)
+            },
+        );
     }
     Ok(())
+}
+
+/// Attaches a start subtitle without ever failing playback start or swap.
+pub(crate) fn attach_start_subtitle(
+    grant_id: &str,
+    temp_subs: &mut HashMap<String, PathBuf>,
+    write: impl FnOnce() -> Result<PathBuf, DomainError>,
+    add: impl FnOnce(&Path) -> Result<(), MpvError>,
+) {
+    let path = match write() {
+        Ok(path) => path,
+        Err(_) => {
+            crate::platform::subtitle_ai::log_step("mpv.sub_add", "write_failed");
+            return;
+        }
+    };
+    if add(&path).is_err() {
+        let _ = std::fs::remove_file(&path);
+        crate::platform::subtitle_ai::log_step("mpv.sub_add", "add_failed");
+        return;
+    }
+    temp_subs.insert(grant_id.to_owned(), path);
 }
 
 pub(crate) fn enable_forwarding_with_snapshot(
@@ -304,7 +340,7 @@ pub(crate) type BuiltPlayer = (
     Arc<Player>,
     Arc<AtomicBool>,
     Arc<Mutex<EventTrackState>>,
-    Vec<PathBuf>,
+    HashMap<String, PathBuf>,
     std::sync::mpsc::Receiver<Result<(), std::os::raw::c_int>>,
 );
 
@@ -423,7 +459,7 @@ pub(crate) fn build_player_sync(
         player.set_reveal_hook(Arc::new(move |ok| notify(&label, ok)));
     }
     let loaded_rx = player.register_loaded_waiter().map_err(map_cmd_err)?;
-    let mut temp_subs = Vec::new();
+    let mut temp_subs = HashMap::new();
     if let Err(err) = apply_start_properties(
         &player,
         start,
@@ -636,5 +672,36 @@ mod tests {
             map_cmd_err(MpvError::Init("mpv_initialize: error (-11)".into())),
             DomainError::UnsupportedCapability
         );
+    }
+
+    #[test]
+    fn sai_r7_a_subtitle_that_fails_does_not_stop_the_film() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut temp_subs = HashMap::new();
+
+        attach_start_subtitle(
+            "g-write",
+            &mut temp_subs,
+            || Err(DomainError::FileFailed),
+            |_| Ok(()),
+        );
+        assert!(temp_subs.is_empty());
+
+        let failed_path = dir.path().join("failed.srt");
+        std::fs::write(&failed_path, b"1\n00:00:00,000 --> 00:00:01,000\nhi\n").unwrap();
+        attach_start_subtitle(
+            "g-add",
+            &mut temp_subs,
+            || Ok(failed_path.clone()),
+            |_| Err(MpvError::Api("sub-add failed".into())),
+        );
+        assert!(!failed_path.exists());
+        assert!(temp_subs.is_empty());
+
+        let ok_path = dir.path().join("ok.srt");
+        std::fs::write(&ok_path, b"1\n00:00:00,000 --> 00:00:01,000\nhi\n").unwrap();
+        attach_start_subtitle("g-ok", &mut temp_subs, || Ok(ok_path.clone()), |_| Ok(()));
+        assert!(ok_path.exists());
+        assert_eq!(temp_subs.get("g-ok"), Some(&ok_path));
     }
 }

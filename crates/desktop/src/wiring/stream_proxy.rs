@@ -125,7 +125,7 @@ impl StreamProxy {
         let mut guard = lock(&self.streams);
         if let Some((token, _)) = guard
             .iter()
-            .find(|(_, entry)| entry.upstream.expose() == upstream.expose())
+            .find(|(_, entry)| !entry.background && entry.upstream.expose() == upstream.expose())
         {
             return Some(RegisteredStream {
                 url: format!("http://127.0.0.1:{}/s/{token}", self.port),
@@ -133,10 +133,10 @@ impl StreamProxy {
             });
         }
         let token = crate::platform::token::confirmation_token()?;
-        while guard.len() >= STREAM_MAX_STREAMS {
-            let pos = guard
-                .iter()
-                .position(|(_, entry)| entry.active_conns.load(Ordering::Relaxed) == 0)?;
+        while guard.iter().filter(|(_, entry)| !entry.background).count() >= STREAM_MAX_STREAMS {
+            let pos = guard.iter().position(|(_, entry)| {
+                !entry.background && entry.active_conns.load(Ordering::Relaxed) == 0
+            })?;
             if let Some((_, evicted)) = guard.remove(pos) {
                 evicted.abort_all_in_flight();
             }
@@ -146,12 +146,77 @@ impl StreamProxy {
             Arc::clone(&self.content),
             STREAM_CHUNK_SIZE,
             self.runtime.clone(),
+            false,
         ));
         guard.push_back((token.clone(), entry));
         Some(RegisteredStream {
             url: format!("http://127.0.0.1:{}/s/{token}", self.port),
             stream_id: token,
         })
+    }
+
+    /// Registers the single independent sound stream until its handle is dropped.
+    pub fn register_background(&self, upstream: SecretText) -> Option<BackgroundStream> {
+        if !self.alive.load(Ordering::SeqCst) {
+            return None;
+        }
+        let mut guard = lock(&self.streams);
+        if guard.iter().any(|(_, entry)| entry.background) {
+            return None;
+        }
+        let token = crate::platform::token::confirmation_token()?;
+        let entry = Arc::new(StreamEntry::new(
+            upstream,
+            Arc::clone(&self.content),
+            STREAM_CHUNK_SIZE,
+            self.runtime.clone(),
+            true,
+        ));
+        guard.push_back((token.clone(), entry));
+        Some(BackgroundStream {
+            url: format!("http://127.0.0.1:{}/s/{token}", self.port),
+            stream_id: token,
+            streams: Arc::clone(&self.streams),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(content: Arc<dyn ContentTransport>) -> Arc<Self> {
+        Arc::new(Self {
+            port: 1,
+            content,
+            streams: Arc::new(Mutex::new(VecDeque::new())),
+            alive: Arc::new(AtomicBool::new(true)),
+            shutdown: Arc::new(Notify::new()),
+            runtime: tokio::runtime::Handle::current(),
+        })
+    }
+}
+
+/// Owns the separate background slot.
+pub struct BackgroundStream {
+    pub url: String,
+    stream_id: String,
+    streams: StreamTable,
+}
+
+impl BackgroundStream {
+    /// Identifies the stream for failure classification.
+    pub fn stream_id(&self) -> &str {
+        &self.stream_id
+    }
+}
+
+impl Drop for BackgroundStream {
+    fn drop(&mut self) {
+        let mut streams = lock(&self.streams);
+        if let Some(pos) = streams
+            .iter()
+            .position(|(token, entry)| entry.background && token == &self.stream_id)
+            && let Some((_, entry)) = streams.remove(pos)
+        {
+            entry.abort_all_in_flight();
+        }
     }
 }
 
@@ -272,6 +337,8 @@ struct ChunkCache {
 struct StreamEntry {
     upstream: SecretText,
     content: Arc<dyn ContentTransport>,
+    background: bool,
+    prefetch_ahead: u64,
     chunk_size: u64,
     total_size: Mutex<Option<u64>>,
     last_failure: Mutex<Option<UpstreamFailureClass>>,
@@ -290,10 +357,13 @@ impl StreamEntry {
         content: Arc<dyn ContentTransport>,
         chunk_size: u64,
         runtime: tokio::runtime::Handle,
+        background: bool,
     ) -> Self {
         Self {
             upstream,
             content,
+            background,
+            prefetch_ahead: if background { 1 } else { STREAM_PREFETCH_AHEAD },
             chunk_size,
             total_size: Mutex::new(None),
             last_failure: Mutex::new(None),
@@ -301,8 +371,16 @@ impl StreamEntry {
             cache: Mutex::new(ChunkCache::default()),
             access_seq: AtomicU64::new(1),
             active_conns: AtomicUsize::new(0),
-            prefetch_sem: Arc::new(Semaphore::new(STREAM_MAX_CONCURRENT_PREFETCH)),
-            demand_sem: Arc::new(Semaphore::new(STREAM_MAX_CONCURRENT_DEMAND)),
+            prefetch_sem: Arc::new(Semaphore::new(if background {
+                1
+            } else {
+                STREAM_MAX_CONCURRENT_PREFETCH
+            })),
+            demand_sem: Arc::new(Semaphore::new(if background {
+                1
+            } else {
+                STREAM_MAX_CONCURRENT_DEMAND
+            })),
             runtime,
         }
     }
@@ -333,6 +411,11 @@ impl StreamEntry {
         if let Some(total) = self.known_total_size() {
             return Ok(total);
         }
+        let _permit = if self.background {
+            Some(self.demand_sem.acquire().await.map_err(|_| ())?)
+        } else {
+            None
+        };
         let response = match self.content.get_range(&self.upstream, 0, 1).await {
             Ok(response) => response,
             Err(_) => {
@@ -807,14 +890,14 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
 
     let total_chunks = total_size.div_ceil(entry.chunk_size);
     let initial_chunk = start / entry.chunk_size;
-    entry.abort_stale_prefetches(initial_chunk, initial_chunk + STREAM_PREFETCH_AHEAD);
+    entry.abort_stale_prefetches(initial_chunk, initial_chunk + entry.prefetch_ahead);
 
     let mut pos = start;
     while pos <= end {
         let chunk_idx = pos / entry.chunk_size;
         // Start demand chunk first (uses dedicated demand_sem), then arm background prefetches.
         let _ = entry.ensure_chunk_started(chunk_idx, total_size, false);
-        for ahead in 1..=STREAM_PREFETCH_AHEAD {
+        for ahead in 1..=entry.prefetch_ahead {
             let target = chunk_idx + ahead;
             if target < total_chunks {
                 let _ = entry.ensure_chunk_started(target, total_size, true);
@@ -1029,3 +1112,139 @@ fn classify_stream_status(status: u16) -> UpstreamFailureClass {
 #[cfg(test)]
 #[path = "stream_proxy_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod background_tests {
+    use super::*;
+    use mypikpak_provider_pikpak::ContentFuture;
+
+    struct NoContent;
+    impl ContentTransport for NoContent {
+        fn get_range<'a>(&'a self, _: &'a SecretText, _: u64, _: u64) -> ContentFuture<'a> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    fn proxy() -> StreamProxy {
+        StreamProxy {
+            port: 1,
+            content: Arc::new(NoContent),
+            streams: Arc::new(Mutex::new(VecDeque::new())),
+            alive: Arc::new(AtomicBool::new(true)),
+            shutdown: Arc::new(Notify::new()),
+            runtime: tokio::runtime::Handle::current(),
+        }
+    }
+
+    #[tokio::test]
+    async fn sai_r9_a_background_stream_never_takes_a_place_of_the_player() {
+        let proxy = proxy();
+        let players: Vec<_> = (0..STREAM_MAX_STREAMS)
+            .map(|n| {
+                proxy
+                    .register(SecretText::new(format!("player-{n}")))
+                    .unwrap()
+            })
+            .collect();
+        let sound = proxy.register_background(SecretText::new("sound")).unwrap();
+        {
+            let streams = lock(&proxy.streams);
+            assert_eq!(streams.len(), STREAM_MAX_STREAMS + 1);
+            assert!(
+                players
+                    .iter()
+                    .all(|player| streams.iter().any(|(id, _)| id == &player.stream_id))
+            );
+            let entry = &streams
+                .iter()
+                .find(|(id, _)| id == &sound.stream_id)
+                .unwrap()
+                .1;
+            assert_eq!(entry.prefetch_ahead, 1);
+            assert_eq!(entry.prefetch_sem.available_permits(), 1);
+            assert_eq!(entry.demand_sem.available_permits(), 1);
+        }
+        proxy.register(SecretText::new("another-player")).unwrap();
+        assert!(
+            lock(&proxy.streams)
+                .iter()
+                .any(|(id, _)| id == &sound.stream_id)
+        );
+    }
+
+    #[tokio::test]
+    async fn sai_r9_a_background_stream_gives_its_place_back() {
+        let proxy = proxy();
+        let first = proxy.register_background(SecretText::new("first")).unwrap();
+        assert!(
+            proxy
+                .register_background(SecretText::new("second"))
+                .is_none()
+        );
+        let id = first.stream_id.clone();
+        drop(first);
+        assert!(!lock(&proxy.streams).iter().any(|(token, _)| token == &id));
+        assert!(
+            proxy
+                .register_background(SecretText::new("second"))
+                .is_some()
+        );
+    }
+
+    struct EmptyBody;
+    impl ContentBody for EmptyBody {
+        fn next<'a>(
+            &'a mut self,
+            _max_len: usize,
+        ) -> mypikpak_provider_pikpak::ContentBodyFuture<'a> {
+            Box::pin(async { Ok(None) })
+        }
+    }
+
+    struct ProbeContent;
+    impl ContentTransport for ProbeContent {
+        fn get_range<'a>(&'a self, _: &'a SecretText, _: u64, _: u64) -> ContentFuture<'a> {
+            Box::pin(async {
+                Ok(mypikpak_provider_pikpak::ContentResponse {
+                    status: 206,
+                    content_range: Some("bytes 0-0/100".into()),
+                    content_length: Some(1),
+                    body: Box::new(EmptyBody),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn sai_r9_the_size_probe_of_the_player_waits_for_nobody() {
+        let player = Arc::new(StreamEntry::new(
+            SecretText::new("player"),
+            Arc::new(ProbeContent),
+            STREAM_CHUNK_SIZE,
+            tokio::runtime::Handle::current(),
+            false,
+        ));
+        let _player_permits = player
+            .demand_sem
+            .acquire_many(STREAM_MAX_CONCURRENT_DEMAND as u32)
+            .await
+            .unwrap();
+        assert_eq!(player.demand_sem.available_permits(), 0);
+        assert_eq!(player.ensure_total_size().await, Ok(100));
+
+        let background = Arc::new(StreamEntry::new(
+            SecretText::new("sound"),
+            Arc::new(ProbeContent),
+            STREAM_CHUNK_SIZE,
+            tokio::runtime::Handle::current(),
+            true,
+        ));
+        let permit = background.demand_sem.acquire().await.unwrap();
+        let fut = background.ensure_total_size();
+        tokio::pin!(fut);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(std::future::Future::poll(fut.as_mut(), &mut cx).is_pending());
+        drop(permit);
+        assert_eq!(fut.await, Ok(100));
+    }
+}
