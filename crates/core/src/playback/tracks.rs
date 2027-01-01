@@ -38,7 +38,18 @@ impl PlaybackService {
     ) -> Result<u64, DomainError> {
         let (record, account, _) = self.command_target(key, expected_session_id)?;
         let _command = self.lock_owned_command(&record, key, &account).await?;
-        Ok(record.claim_subtitle_user_choice())
+        let generation = record.claim_subtitle_user_choice();
+        let entry = record.current_entry().entry_id;
+        self.remember_subtitle_choice(
+            &account,
+            &entry,
+            super::ports::RememberedSubtitleChoice {
+                kind: "ai".into(),
+                key: String::new(),
+            },
+        )
+        .await;
+        Ok(generation)
     }
 
     // reuse-ignore: AI attach checks a prior claim generation without claiming again.
@@ -76,7 +87,6 @@ impl PlaybackService {
         core.state.subtitle_track = Some(grant_id.clone());
         drop(core);
         record.set_subtitle_selected_candidate(Some(format!("local:{grant_id}")));
-        self.note_ai_last_choice(&account, &record.current_entry().entry_id, true);
         self.send_candidates_changed(&record, key);
         Ok(())
     }
@@ -195,7 +205,6 @@ impl PlaybackService {
                         .as_deref()
                         == Some(id)
                 });
-                self.note_ai_last_choice(&account, &record.current_entry().entry_id, ai_chosen);
                 record.set_subtitle_track(track_id.clone());
                 let current = record.current_state();
                 let embedded_selected = track_id
@@ -221,7 +230,17 @@ impl PlaybackService {
                     }
                     _ => None,
                 };
-                if let Some((kind, key)) = choice {
+                if ai_chosen {
+                    self.remember_subtitle_choice(
+                        &account,
+                        &record.current_entry().entry_id,
+                        super::ports::RememberedSubtitleChoice {
+                            kind: "ai".into(),
+                            key: String::new(),
+                        },
+                    )
+                    .await;
+                } else if let Some((kind, key)) = choice {
                     self.remember_subtitle_choice(
                         &account,
                         &record.current_entry().entry_id,
@@ -325,7 +344,6 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         }
         record.register_subtitle_grant(source);
-        self.note_ai_last_choice(&record.account, &record.current_entry().entry_id, false);
         record.set_subtitle_track(Some(grant_id.clone()));
         record.set_subtitle_selected_candidate(Some(remembered.as_ref().map_or_else(
             || format!("local:{grant_id}"),

@@ -62,7 +62,6 @@ impl PlaybackService {
                 record.claim_subtitle_user_choice();
                 self.controller.load_subtitle(key, grant).await?;
                 self.authorize_media_command(&record, key, &account)?;
-                self.note_ai_last_choice(&account, &record.current_entry().entry_id, false);
                 record.set_subtitle_track(Some(id.to_owned()));
                 record.set_subtitle_selected_candidate(Some(candidate_id));
             }

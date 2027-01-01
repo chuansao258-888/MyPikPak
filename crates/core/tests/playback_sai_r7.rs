@@ -533,3 +533,184 @@ async fn sai_r6_off_before_close_stays_after_the_upload() {
         .unwrap();
     assert_eq!(stored.kind, "off");
 }
+
+fn stored_choice(h: &Harness, entry: &str) -> mypikpak_core::playback::RememberedSubtitleChoice {
+    h.ports
+        .choices
+        .choices
+        .lock()
+        .unwrap()
+        .get(&(ACCOUNT.into(), entry.into()))
+        .cloned()
+        .unwrap()
+}
+
+async fn wait_loaded(h: &Harness, count: usize) {
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            if h.ports.m8b.loaded_subtitles.lock().unwrap().len() >= count {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("subtitle attach");
+}
+
+#[tokio::test]
+async fn sai_r6_a_choice_made_before_closing_is_kept_after_the_upload() {
+    let h = Harness::with_subtitle_auto().await;
+    h.service.set_ai_subtitles(Lines::with(Some(LINES)));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    h.service
+        .claim_ai_subtitle(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    h.service
+        .select_subtitle_candidate(&opened.key, &h.session_id, None)
+        .await
+        .unwrap();
+    h.close(&opened.key).await.unwrap();
+    h.service
+        .remember_ai_upload(ACCOUNT, &EntryId("v1".into()), &EntryId("file-zh".into()))
+        .await;
+    let stored = stored_choice(&h, "v1");
+    assert_eq!(stored.kind, "off");
+}
+
+#[tokio::test]
+async fn sai_r6_a_closed_player_remembers_the_file_while_ai_was_chosen() {
+    let h = Harness::with_subtitle_auto().await;
+    h.service.set_ai_subtitles(Lines::with(Some(LINES)));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    h.service
+        .claim_ai_subtitle(&opened.key, &h.session_id)
+        .await
+        .unwrap();
+    assert_eq!(stored_choice(&h, "v1").kind, "ai");
+    h.close(&opened.key).await.unwrap();
+    h.service
+        .remember_ai_upload(ACCOUNT, &EntryId("v1".into()), &EntryId("file-zh".into()))
+        .await;
+    let stored = stored_choice(&h, "v1");
+    assert_eq!(stored.kind, "cloud");
+    assert_eq!(stored.key, "file-zh");
+}
+
+#[tokio::test]
+async fn sai_r7_a_remembered_ai_choice_comes_back_at_the_next_opening() {
+    let h = Harness::with_subtitle_auto().await;
+    h.service.set_ai_subtitles(Lines::with(Some(LINES)));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    let list = listed(&h, &opened.key).await;
+    let item = ai_items(&list);
+    h.service
+        .select_subtitle_candidate(
+            &opened.key,
+            &h.session_id,
+            Some(item[0].candidate_id.clone()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stored_choice(&h, "v1").kind, "ai");
+    h.close(&opened.key).await.unwrap();
+    let before = h.ports.m8b.loaded_subtitles.lock().unwrap().len();
+    let opened = h.open("viewer", "v1").await.unwrap();
+    assert_eq!(
+        h.ports.m8b.loaded_subtitles.lock().unwrap().len(),
+        before,
+        "remembered AI must wait for the first frame"
+    );
+    h.send_event(playback_common::restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
+    wait_loaded(&h, before + 1).await;
+    let loaded = h.ports.m8b.loaded_subtitles.lock().unwrap();
+    assert_eq!(loaded.last().unwrap().1.text, LINES);
+    assert_eq!(loaded.last().unwrap().1.file_name, AI_SUBTITLE_LABEL);
+}
+
+struct LateThenEmpty {
+    first: Mutex<Option<String>>,
+    gate: Arc<Latch>,
+    calls: std::sync::atomic::AtomicUsize,
+    finished: std::sync::atomic::AtomicUsize,
+}
+
+impl AiSubtitleSource for LateThenEmpty {
+    fn newest_lines<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a EntryId,
+    ) -> PinFuture<'a, Result<Option<String>, DomainError>> {
+        let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let gate = self.gate.clone();
+        let first = self.first.lock().unwrap().clone();
+        Box::pin(async move {
+            if call == 0 {
+                gate.park().await;
+                self.finished
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                return Ok(first);
+            }
+            Ok(None)
+        })
+    }
+}
+
+#[tokio::test]
+async fn sai_r7_a_late_read_does_not_replace_newer_lines() {
+    let h = Harness::new().await;
+    let gate = Latch::new();
+    let lines = Arc::new(LateThenEmpty {
+        first: Mutex::new(Some(LINES.into())),
+        gate: gate.clone(),
+        calls: std::sync::atomic::AtomicUsize::new(0),
+        finished: std::sync::atomic::AtomicUsize::new(0),
+    });
+    h.service.set_ai_subtitles(lines.clone());
+    let opened = h.open("viewer", "v1").await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(2), gate.entered())
+        .await
+        .expect("prefetch parked");
+    h.service
+        .start_ai_subtitle(
+            &opened.key,
+            &h.session_id,
+            SubtitleSource {
+                grant_id: "ai".into(),
+                file_name: AI_SUBTITLE_LABEL.into(),
+                format: SubtitleFormat::Srt,
+                text: NEWER.into(),
+            },
+        )
+        .await
+        .unwrap();
+    gate.release.add_permits(1);
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            if lines.finished.load(std::sync::atomic::Ordering::SeqCst) >= 1 {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("late store read");
+    let list = listed(&h, &opened.key).await;
+    let item = ai_items(&list);
+    h.service
+        .select_subtitle_candidate(
+            &opened.key,
+            &h.session_id,
+            Some(item[0].candidate_id.clone()),
+        )
+        .await
+        .unwrap();
+    let loaded = h.ports.m8b.loaded_subtitles.lock().unwrap();
+    assert_eq!(loaded.last().unwrap().1.text, NEWER);
+}

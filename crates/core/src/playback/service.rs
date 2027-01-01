@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Arc, Mutex, atomic::AtomicU64},
 };
 
@@ -78,8 +78,6 @@ pub struct PlaybackService {
     pub(super) settings_clock: Option<Arc<dyn crate::settings::SettingsClock>>,
     pub(super) subtitle_choice_store: Option<Arc<dyn SubtitleChoiceStore>>,
     pub(super) ai_subtitles: Mutex<Option<Arc<dyn super::AiSubtitleSource>>>,
-    /// SAI-R6: videos whose last user subtitle choice was 「AI 字幕」.
-    pub(super) ai_last_choice: Mutex<HashSet<(String, String)>>,
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
@@ -131,7 +129,6 @@ impl PlaybackService {
             settings_clock: None,
             subtitle_choice_store: None,
             ai_subtitles: Mutex::new(None),
-            ai_last_choice: Mutex::new(HashSet::new()),
             tasks: crate::shared::tasks::TaskRegistry::default(),
         }
     }

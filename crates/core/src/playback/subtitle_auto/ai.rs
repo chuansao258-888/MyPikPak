@@ -11,7 +11,7 @@ use mypikpak_domain::{
 use crate::playback::{
     PlaybackService,
     ports::{RememberedSubtitleChoice, SUBTITLE_MAX_BYTES, SubtitleSource},
-    session::SessionRecord,
+    session::{SessionRecord, SubtitleOrigin},
 };
 
 /// The label of the one list entry while a run of this video has lines.
@@ -56,12 +56,16 @@ impl PlaybackService {
                 }
                 let appeared = {
                     let mut core = crate::shared::sync::lock(&record.core);
-                    let had = core
+                    let empty = core
                         .ai_subtitle_text
                         .as_ref()
-                        .is_some_and(|text| !text.is_empty());
-                    core.ai_subtitle_text = lines.clone().filter(|text| !text.is_empty());
-                    core.ai_subtitle_text.is_some() && !had
+                        .is_none_or(|text| text.is_empty());
+                    if !empty {
+                        false
+                    } else {
+                        core.ai_subtitle_text = lines.clone().filter(|text| !text.is_empty());
+                        core.ai_subtitle_text.is_some()
+                    }
                 };
                 if appeared {
                     let key = record.key();
@@ -132,14 +136,19 @@ impl PlaybackService {
     ) -> Result<(), DomainError> {
         let entry = record.current_entry().entry_id;
         let generation = self.claim_ai_subtitle(key, expected_session_id).await?;
-        let text = match self.ai_source() {
+        let from_source = match self.ai_source() {
             Some(source) => source.newest_lines(account, &entry).await?,
-            None => crate::shared::sync::lock(&record.core)
-                .ai_subtitle_text
-                .clone(),
-        }
-        .filter(|text| !text.is_empty() && text.len() <= SUBTITLE_MAX_BYTES)
-        .ok_or(DomainError::SubtitleUnavailable)?;
+            None => None,
+        };
+        let text = from_source
+            .filter(|text| !text.is_empty() && text.len() <= SUBTITLE_MAX_BYTES)
+            .or_else(|| {
+                crate::shared::sync::lock(&record.core)
+                    .ai_subtitle_text
+                    .clone()
+                    .filter(|text| !text.is_empty() && text.len() <= SUBTITLE_MAX_BYTES)
+            })
+            .ok_or(DomainError::SubtitleUnavailable)?;
         crate::shared::sync::lock(&record.core).ai_subtitle_text = Some(text.clone());
         self.attach_ai_subtitle(
             key,
@@ -155,44 +164,26 @@ impl PlaybackService {
         .await
     }
 
-    /// SAI-R6: remember whether the last user choice of this video was 「AI 字幕」.
-    pub(in crate::playback) fn note_ai_last_choice(
-        &self,
-        account: &str,
-        entry: &EntryId,
-        chosen: bool,
-    ) {
-        let mut chosen_videos = crate::shared::sync::lock(&self.ai_last_choice);
-        let key = (account.to_owned(), entry.0.clone());
-        if chosen {
-            chosen_videos.insert(key);
-        } else {
-            chosen_videos.remove(&key);
-        }
-    }
-
-    fn ai_was_last_choice(&self, account: &str, entry: &EntryId) -> bool {
-        crate::shared::sync::lock(&self.ai_last_choice)
-            .contains(&(account.to_owned(), entry.0.clone()))
-    }
-
     // reuse-ignore: SAI-R6 stores the uploaded file as this video's remembered choice
     /// SAI-R6: after the upload, the remembered choice becomes the new file
-    /// while the AI subtitle is still the chosen one.
+    /// while the stored choice of this video is still `ai`.
     pub async fn remember_ai_upload(&self, account: &str, entry: &EntryId, file: &EntryId) {
         if entry.is_shared() {
             return;
         }
-        let ai_chosen = if let Some((key, _)) = self.open_session_for(account, entry)
-            && let Some(record) = self.slot(&key.window_label.0)
-        {
-            let core = crate::shared::sync::lock(&record.core);
-            core.ai_subtitle_grant.is_some()
-                && core.ai_subtitle_grant.as_deref() == core.state.subtitle_track.as_deref()
-        } else {
-            self.ai_was_last_choice(account, entry)
+        let Some(store) = self.subtitle_choice_store.as_ref() else {
+            return;
         };
-        if !ai_chosen {
+        let store = Arc::clone(store);
+        let account_owned = account.to_owned();
+        let entry_owned = entry.clone();
+        let remembered = crate::tasks::spawn_blocking(move || {
+            store.get(&account_owned, &entry_owned).ok().flatten()
+        })
+        .await
+        .ok()
+        .flatten();
+        if remembered.as_ref().map(|choice| choice.kind.as_str()) != Some("ai") {
             return;
         }
         self.remember_subtitle_choice(
@@ -204,5 +195,69 @@ impl PlaybackService {
             },
         )
         .await;
+    }
+
+    // reuse-ignore: remembered AI keeps the session grant and menu id; apply_auto_text allocates auto- grants
+    /// SAI-R7: a remembered `ai` choice attaches the newest lines after the
+    /// first frame. Empty lines leave the normal automatic choice.
+    pub(super) async fn apply_remembered_ai(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+        generation_snapshot: u64,
+    ) -> bool {
+        if !self.auto_fence_matches(record, key, generation_snapshot, 0) {
+            return false;
+        }
+        let cached = crate::shared::sync::lock(&record.core)
+            .ai_subtitle_text
+            .clone()
+            .filter(|text| !text.is_empty() && text.len() <= SUBTITLE_MAX_BYTES);
+        let text = if let Some(text) = cached {
+            text
+        } else {
+            let Some(source) = self.ai_source() else {
+                return false;
+            };
+            let account = record.account.clone();
+            let entry = record.current_entry().entry_id;
+            match source.newest_lines(&account, &entry).await {
+                Ok(Some(text)) if !text.is_empty() && text.len() <= SUBTITLE_MAX_BYTES => text,
+                _ => return false,
+            }
+        };
+        let grant_id = self.ensure_ai_grant(record);
+        let source = SubtitleSource {
+            grant_id: grant_id.clone(),
+            file_name: AI_SUBTITLE_LABEL.into(),
+            format: SubtitleFormat::Srt,
+            text: text.clone(),
+        };
+        let _command = record.command_lock.lock().await;
+        if !self.auto_fence_matches(record, key, generation_snapshot, 0) {
+            return false;
+        }
+        if self
+            .controller
+            .load_subtitle(key, source.clone())
+            .await
+            .is_err()
+        {
+            return false;
+        }
+        if !self.auto_fence_matches(record, key, generation_snapshot, 0) {
+            return false;
+        }
+        record.register_subtitle_grant(source);
+        record.set_subtitle_track(Some(grant_id.clone()));
+        let mut core = crate::shared::sync::lock(&record.core);
+        core.ai_subtitle_grant = Some(grant_id.clone());
+        core.ai_subtitle_text = Some(text);
+        core.subtitle_origin = SubtitleOrigin::Remembered;
+        core.subtitle_auto_rank = Some(0);
+        core.subtitle_selected_candidate = Some(format!("local:{grant_id}"));
+        drop(core);
+        self.send_candidates_changed(record, key);
+        true
     }
 }

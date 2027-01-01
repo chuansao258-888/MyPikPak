@@ -116,6 +116,7 @@ pub trait PlayHistoryRemote: Send + Sync {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RememberedSubtitleChoice {
+    /// `embedded`, `cloud`, `server`, `off`, or `ai` (SAI-R6).
     pub kind: String,
     pub key: String,
 }
