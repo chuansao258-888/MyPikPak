@@ -61,6 +61,8 @@ pub(super) struct SessionCore {
     pub(super) observer_buffering: bool,
     pub(super) subtitle_grants: VecDeque<SubtitleSource>,
     pub(super) ai_subtitle_grant: Option<String>,
+    /// Newest AI lines of this video, filled in the background (SAI-R7).
+    pub(super) ai_subtitle_text: Option<String>,
     /// Latest server match list of the current generation, by match id.
     pub(super) server_subtitles: Vec<(String, ServerSubtitleMatch)>,
     pub(super) subscriber: Option<mpsc::UnboundedSender<PlaybackEvent>>,
@@ -310,6 +312,7 @@ impl SessionRecord {
         let mut core = crate::shared::sync::lock(&self.core);
         core.subtitle_grants.clear();
         core.ai_subtitle_grant = None;
+        core.ai_subtitle_text = None;
         core.server_subtitles.clear();
     }
 
@@ -395,6 +398,7 @@ impl SessionRecord {
         core.observer_buffering = false;
         core.subtitle_grants.clear();
         core.ai_subtitle_grant = None;
+        core.ai_subtitle_text = None;
         core.server_subtitles.clear();
         core.state = PlaybackState {
             phase: PlaybackPhase::Playing,

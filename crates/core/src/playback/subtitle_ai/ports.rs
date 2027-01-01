@@ -96,6 +96,12 @@ pub struct PartSpace {
 /// The table `subtitle_ai_runs`. Blocking, as every store port.
 pub trait RunStore: Send + Sync {
     fn load_run(&self, key: &RunKey) -> Result<Option<StoredRun>, DomainError>;
+    /// Every stored run of this video, any target language.
+    fn load_runs_of_entry(
+        &self,
+        account: &str,
+        entry: &EntryId,
+    ) -> Result<Vec<StoredRun>, DomainError>;
     fn save_run(&self, run: &StoredRun) -> Result<(), DomainError>;
     /// Runs of this account whose upload may be under way since an earlier start
     /// of the app.
@@ -111,6 +117,15 @@ pub trait SubtitleView: Send + Sync {
         key: &'a RunKey,
         srt_text: &'a str,
     ) -> PinFuture<'a, Result<(), DomainError>>;
+    /// SAI-R6: the finished file is on the drive. The default does nothing.
+    // reuse-ignore: view callback after the drive has the file; ActiveRun::uploaded is the stored id
+    fn note_upload<'a>(
+        &'a self,
+        _key: &'a RunKey,
+        _file: &'a EntryId,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// The state of this computer, from memory.
@@ -134,6 +149,17 @@ pub enum RunNotice {
 pub trait RunListener: Send + Sync {
     /// Returns at once. `run_id` is the `request_id` of the run.
     fn notice(&self, notice: RunNotice, run_id: &str, video_name: &str);
+}
+
+/// SAI-R7: the newest lines of a video, from a live run or a stored one.
+/// Reading a stored run is a store call; the player never waits for it on the
+/// way to the first frame.
+pub trait AiSubtitleSource: Send + Sync {
+    fn newest_lines<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+    ) -> PinFuture<'a, Result<Option<String>, DomainError>>;
 }
 
 /// Puts the finished file beside the video. `parent` is `None` in the root.

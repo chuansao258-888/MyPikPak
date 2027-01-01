@@ -26,6 +26,7 @@ pub use crate::limits::{
 };
 pub use listen::{Heard, HeardLine, SignTime};
 pub use parts::{Card, PARTS, Part, PartId, PartKind, PartPlace, PartState, PartStatus};
+pub use ports::AiSubtitleSource;
 pub use rounds::Piece;
 pub use run::{
     LanguageCode, Progress, RunKey, RunSnapshot, RunState, StoredRun, lines_from_json,

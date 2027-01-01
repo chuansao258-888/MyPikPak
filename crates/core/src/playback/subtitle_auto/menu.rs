@@ -38,7 +38,12 @@ impl PlaybackService {
                     .collect::<Vec<_>>(),
             )
         };
-        let (state, cloud, selected, notices, servers, origin, local) = snapshot;
+        let (state, cloud, selected, notices, servers, origin, mut local) = snapshot;
+        drop(_command);
+        if let Some(grant_id) = self.ai_menu_grant(&record, key).await {
+            local.retain(|(id, _)| id != &grant_id);
+            local.push((grant_id, super::ai::AI_SUBTITLE_LABEL.into()));
+        }
         let selected = selected.as_deref();
 
         let embedded: Vec<_> = embedded_candidates(&state.tracks)

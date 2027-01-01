@@ -47,6 +47,13 @@ impl State {
         self.active().find(|run| run.key() == key).cloned()
     }
 
+    /// SAI-R7: lines of a live run of this video, any target language.
+    pub(super) fn live_srt_of(&self, account: &str, entry: &EntryId) -> Option<String> {
+        self.active()
+            .filter(|run| run.key().account == account && run.key().entry == *entry)
+            .find_map(|run| run.srt_text())
+    }
+
     pub(super) fn by_id(&self, run_id: &str) -> Option<Arc<ActiveRun>> {
         self.active().find(|run| run.run_id() == run_id).cloned()
     }

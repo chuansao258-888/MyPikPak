@@ -105,6 +105,7 @@ impl PlaybackService {
             && let Some(entry) = opened.film.items.get(opened.film.index as usize)
         {
             self.observer.opened(&opened.key, entry);
+            self.prefetch_ai_lines(&opened.key, entry);
         }
         if result.is_err()
             && let Some(account) = account
@@ -507,6 +508,7 @@ impl PlaybackService {
                 observer_buffering: false,
                 subtitle_grants: VecDeque::new(),
                 ai_subtitle_grant: None,
+                ai_subtitle_text: None,
                 server_subtitles: Vec::new(),
                 subscriber: None,
                 pending_key: None,

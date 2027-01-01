@@ -7,12 +7,19 @@
 )]
 mod playback_common;
 
-use mypikpak_core::playback::{SubtitleSource, SubtitleStart};
-use mypikpak_domain::playback::{
-    MediaVariant, PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase, PlaybackState,
-    SubtitleFormat, TrackKind, VariantLabel,
+use std::sync::{Arc, Mutex};
+
+use mypikpak_core::playback::{
+    AI_SUBTITLE_LABEL, AiSubtitleSource, PinFuture, SubtitleSource, SubtitleStart,
 };
-use playback_common::Harness;
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{
+        EntryId, MediaCategory, MediaVariant, PlaybackEvent, PlaybackEventKind, PlaybackFailure,
+        PlaybackPhase, PlaybackState, SubtitleCandidates, SubtitleFormat, TrackKind, VariantLabel,
+    },
+};
+use playback_common::{Harness, Latch, entry};
 
 fn source(id: &str) -> SubtitleSource {
     SubtitleSource {
@@ -206,4 +213,323 @@ async fn sai_r7_the_ai_subtitle_survives_two_reconnects_and_a_quality_change() {
     assert!(
         matches!(&switches.last().unwrap().1.subtitle, Some(SubtitleStart::Local(src)) if src.grant_id == "ai" && src.text == "third")
     );
+}
+
+const ACCOUNT: &str = "account-a";
+const LINES: &str = "1\n00:00:00,000 --> 00:00:01,000\nhello\n";
+const NEWER: &str = "1\n00:00:00,000 --> 00:00:01,000\nnewer\n";
+
+struct Lines {
+    text: Mutex<Option<String>>,
+    gate: Mutex<Option<Arc<Latch>>>,
+}
+
+impl Lines {
+    fn with(text: Option<&str>) -> Arc<Self> {
+        Arc::new(Self {
+            text: Mutex::new(text.map(str::to_owned)),
+            gate: Mutex::new(None),
+        })
+    }
+
+    fn set(&self, text: Option<&str>) {
+        *self.text.lock().unwrap() = text.map(str::to_owned);
+    }
+}
+
+impl AiSubtitleSource for Lines {
+    fn newest_lines<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a EntryId,
+    ) -> PinFuture<'a, Result<Option<String>, DomainError>> {
+        let gate = self.gate.lock().unwrap().clone();
+        let text = self.text.lock().unwrap().clone();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.park().await;
+            }
+            Ok(text)
+        })
+    }
+}
+
+fn ai_items(list: &SubtitleCandidates) -> Vec<&mypikpak_domain::playback::SubtitleMenuItem> {
+    list.groups
+        .iter()
+        .flat_map(|group| group.items.iter())
+        .filter(|item| item.label == AI_SUBTITLE_LABEL)
+        .collect()
+}
+
+async fn listed(h: &Harness, key: &mypikpak_domain::playback::SessionKey) -> SubtitleCandidates {
+    h.service
+        .subtitle_candidates(key, &h.session_id)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn sai_r7_the_list_has_one_ai_entry_while_lines_exist() {
+    let h = Harness::new().await;
+    h.ports.m8b.set_variants(vec![
+        MediaVariant {
+            variant_id: "original".into(),
+            label: VariantLabel::Original,
+            selectable: true,
+        },
+        MediaVariant {
+            variant_id: "720p".into(),
+            label: VariantLabel::P720,
+            selectable: true,
+        },
+    ]);
+    let lines = Lines::with(Some(LINES));
+    h.service.set_ai_subtitles(lines.clone());
+    let mut opened = h.open("viewer", "v1").await.unwrap();
+    let first = listed(&h, &opened.key).await;
+    assert_eq!(ai_items(&first).len(), 1);
+    assert!(
+        ai_items(&first)[0]
+            .candidate_id
+            .starts_with("local:ai-sub-")
+    );
+
+    h.service
+        .start_ai_subtitle(&opened.key, &h.session_id, source("ai"))
+        .await
+        .unwrap();
+    h.service
+        .update_ai_subtitle(&opened.key, &h.session_id, "ai", NEWER.into())
+        .await
+        .unwrap();
+    assert_eq!(ai_items(&listed(&h, &opened.key).await).len(), 1);
+
+    h.send_event(PlaybackEvent {
+        session: opened.key.clone(),
+        kind: PlaybackEventKind::Failed,
+        state: Some(PlaybackState {
+            phase: PlaybackPhase::Failed(PlaybackFailure::LinkExpired),
+            ..Default::default()
+        }),
+        position_ms: None,
+        tracks: None,
+        film: None,
+    })
+    .await;
+    opened = h.service.bootstrap("viewer").unwrap().opened;
+    assert_eq!(ai_items(&listed(&h, &opened.key).await).len(), 1);
+
+    h.send_event(playback_common::restart_state(
+        &opened.key,
+        PlaybackPhase::Playing,
+        opened.state.duration_ms,
+    ))
+    .await;
+    let switched = h
+        .service
+        .switch_variant(&opened.key, &h.session_id, "720p")
+        .await
+        .unwrap();
+    assert!(!switched.fell_back);
+    assert_eq!(ai_items(&listed(&h, &switched.opened.key).await).len(), 1);
+}
+
+#[tokio::test]
+async fn sai_r7_the_entry_works_after_opening_again() {
+    let h = Harness::new().await;
+    let lines = Lines::with(Some(LINES));
+    h.service.set_ai_subtitles(lines.clone());
+    let opened = h.open("viewer", "v1").await.unwrap();
+    h.close(&opened.key).await.unwrap();
+
+    lines.set(Some(NEWER));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    let list = listed(&h, &opened.key).await;
+    let item = ai_items(&list);
+    assert_eq!(item.len(), 1);
+    h.service
+        .select_subtitle_candidate(
+            &opened.key,
+            &h.session_id,
+            Some(item[0].candidate_id.clone()),
+        )
+        .await
+        .unwrap();
+    let loaded = h.ports.m8b.loaded_subtitles.lock().unwrap();
+    assert_eq!(loaded.last().unwrap().1.text, NEWER);
+    assert_eq!(loaded.last().unwrap().1.file_name, AI_SUBTITLE_LABEL);
+}
+
+#[tokio::test]
+async fn sai_r7_a_video_without_lines_has_no_entry() {
+    let h = Harness::new().await;
+    h.service.set_ai_subtitles(Lines::with(None));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    assert!(ai_items(&listed(&h, &opened.key).await).is_empty());
+}
+
+#[tokio::test]
+async fn sai_r7_the_entry_is_there_for_a_share_before_the_upload() {
+    let h = Harness::new().await;
+    h.ports.entries.lock().unwrap().push(entry(
+        "shared:handle:file",
+        MediaCategory::Video,
+        Some("root"),
+    ));
+    h.service.set_ai_subtitles(Lines::with(Some(LINES)));
+    let opened = h.open("viewer", "shared:handle:file").await.unwrap();
+    assert_eq!(ai_items(&listed(&h, &opened.key).await).len(), 1);
+}
+
+#[tokio::test]
+async fn sai_r7_the_stored_run_is_read_after_the_open() {
+    let h = Harness::new().await;
+    let lines = Lines::with(Some(LINES));
+    let gate = Latch::new();
+    *lines.gate.lock().unwrap() = Some(gate.clone());
+    h.service.set_ai_subtitles(lines);
+    let opened = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        h.service
+            .open(&h.session_id, "viewer", EntryId("v1".into())),
+    )
+    .await
+    .expect("open waited for the stored run")
+    .unwrap();
+    assert_eq!(opened.state.phase, PlaybackPhase::Loading);
+    gate.release.add_permits(1);
+}
+
+#[tokio::test]
+async fn sai_r6_after_the_upload_the_file_is_the_remembered_choice() {
+    let h = Harness::with_subtitle_auto().await;
+    h.service.set_ai_subtitles(Lines::with(Some(LINES)));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    let list = listed(&h, &opened.key).await;
+    let item = ai_items(&list);
+    h.service
+        .select_subtitle_candidate(
+            &opened.key,
+            &h.session_id,
+            Some(item[0].candidate_id.clone()),
+        )
+        .await
+        .unwrap();
+    h.service
+        .remember_ai_upload(ACCOUNT, &EntryId("v1".into()), &EntryId("file-zh".into()))
+        .await;
+    let stored = h
+        .ports
+        .choices
+        .choices
+        .lock()
+        .unwrap()
+        .get(&(ACCOUNT.into(), "v1".into()))
+        .cloned()
+        .unwrap();
+    assert_eq!(stored.kind, "cloud");
+    assert_eq!(stored.key, "file-zh");
+}
+
+#[tokio::test]
+async fn sai_r6_another_choice_is_kept_after_the_upload() {
+    let h = Harness::with_subtitle_auto().await;
+    h.service.set_ai_subtitles(Lines::with(Some(LINES)));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    let list = listed(&h, &opened.key).await;
+    let item = ai_items(&list);
+    h.service
+        .select_subtitle_candidate(
+            &opened.key,
+            &h.session_id,
+            Some(item[0].candidate_id.clone()),
+        )
+        .await
+        .unwrap();
+    h.ports.choices.set_choice(ACCOUNT, "v1", "off", "");
+    h.service
+        .select_subtitle_candidate(&opened.key, &h.session_id, None)
+        .await
+        .unwrap();
+    h.service
+        .remember_ai_upload(ACCOUNT, &EntryId("v1".into()), &EntryId("file-zh".into()))
+        .await;
+    let stored = h
+        .ports
+        .choices
+        .choices
+        .lock()
+        .unwrap()
+        .get(&(ACCOUNT.into(), "v1".into()))
+        .cloned()
+        .unwrap();
+    assert_eq!(stored.kind, "off");
+}
+
+#[tokio::test]
+async fn sai_r6_the_upload_after_close_remembers_the_file_if_ai_was_chosen() {
+    let h = Harness::with_subtitle_auto().await;
+    h.service.set_ai_subtitles(Lines::with(Some(LINES)));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    let list = listed(&h, &opened.key).await;
+    let item = ai_items(&list);
+    h.service
+        .select_subtitle_candidate(
+            &opened.key,
+            &h.session_id,
+            Some(item[0].candidate_id.clone()),
+        )
+        .await
+        .unwrap();
+    h.close(&opened.key).await.unwrap();
+    h.service
+        .remember_ai_upload(ACCOUNT, &EntryId("v1".into()), &EntryId("file-zh".into()))
+        .await;
+    let stored = h
+        .ports
+        .choices
+        .choices
+        .lock()
+        .unwrap()
+        .get(&(ACCOUNT.into(), "v1".into()))
+        .cloned()
+        .unwrap();
+    assert_eq!(stored.kind, "cloud");
+    assert_eq!(stored.key, "file-zh");
+}
+
+#[tokio::test]
+async fn sai_r6_off_before_close_stays_after_the_upload() {
+    let h = Harness::with_subtitle_auto().await;
+    h.service.set_ai_subtitles(Lines::with(Some(LINES)));
+    let opened = h.open("viewer", "v1").await.unwrap();
+    let list = listed(&h, &opened.key).await;
+    let item = ai_items(&list);
+    h.service
+        .select_subtitle_candidate(
+            &opened.key,
+            &h.session_id,
+            Some(item[0].candidate_id.clone()),
+        )
+        .await
+        .unwrap();
+    h.service
+        .select_subtitle_candidate(&opened.key, &h.session_id, None)
+        .await
+        .unwrap();
+    h.close(&opened.key).await.unwrap();
+    h.service
+        .remember_ai_upload(ACCOUNT, &EntryId("v1".into()), &EntryId("file-zh".into()))
+        .await;
+    let stored = h
+        .ports
+        .choices
+        .choices
+        .lock()
+        .unwrap()
+        .get(&(ACCOUNT.into(), "v1".into()))
+        .cloned()
+        .unwrap();
+    assert_eq!(stored.kind, "off");
 }

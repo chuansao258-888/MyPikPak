@@ -91,7 +91,8 @@ impl SubtitleAiService {
         };
         let last = match result {
             Ok(file) => {
-                run.set_uploaded(file);
+                run.set_uploaded(file.clone());
+                let _ = self.deps.view.note_upload(run.key(), &file).await;
                 RunState::Done
             }
             Err(_) => RunState::UploadFailed,

@@ -196,6 +196,22 @@ impl SubtitleView for PlayerSubtitleView {
                 .await
         })
     }
+
+    fn note_upload<'a>(
+        &'a self,
+        key: &'a RunKey,
+        file: &'a mypikpak_domain::playback::EntryId,
+    ) -> PinFuture<'a, Result<(), DomainError>> {
+        Box::pin(async move {
+            let Some(playback) = self.playback() else {
+                return Ok(());
+            };
+            playback
+                .remember_ai_upload(&key.account, &key.entry, file)
+                .await;
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]

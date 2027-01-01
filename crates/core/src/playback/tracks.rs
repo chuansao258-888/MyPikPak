@@ -70,8 +70,14 @@ impl PlaybackService {
         if core.subtitle_selection_gen != generation {
             return Err(DomainError::SubtitleUnavailable);
         }
-        core.ai_subtitle_grant = Some(source.grant_id.clone());
-        core.state.subtitle_track = Some(source.grant_id);
+        let grant_id = source.grant_id.clone();
+        core.ai_subtitle_grant = Some(grant_id.clone());
+        core.ai_subtitle_text = Some(source.text.clone());
+        core.state.subtitle_track = Some(grant_id.clone());
+        drop(core);
+        record.set_subtitle_selected_candidate(Some(format!("local:{grant_id}")));
+        self.note_ai_last_choice(&account, &record.current_entry().entry_id, true);
+        self.send_candidates_changed(&record, key);
         Ok(())
     }
 
@@ -117,6 +123,7 @@ impl PlaybackService {
                 .find(|source| source.grant_id == grant)
                 .ok_or(DomainError::SubtitleUnavailable)?;
             source.text.clone_from(&text);
+            core.ai_subtitle_text = Some(text.clone());
             selected
         };
         if selected {
@@ -182,6 +189,13 @@ impl PlaybackService {
         match kind {
             TrackKind::Audio => record.set_audio_track(track_id),
             TrackKind::Subtitle => {
+                let ai_chosen = track_id.as_deref().is_some_and(|id| {
+                    crate::shared::sync::lock(&record.core)
+                        .ai_subtitle_grant
+                        .as_deref()
+                        == Some(id)
+                });
+                self.note_ai_last_choice(&account, &record.current_entry().entry_id, ai_chosen);
                 record.set_subtitle_track(track_id.clone());
                 let current = record.current_state();
                 let embedded_selected = track_id
@@ -311,6 +325,7 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         }
         record.register_subtitle_grant(source);
+        self.note_ai_last_choice(&record.account, &record.current_entry().entry_id, false);
         record.set_subtitle_track(Some(grant_id.clone()));
         record.set_subtitle_selected_candidate(Some(remembered.as_ref().map_or_else(
             || format!("local:{grant_id}"),
