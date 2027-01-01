@@ -1,3 +1,33 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaunchMode {
+    Normal,
+    Background,
+}
+
+impl LaunchMode {
+    pub fn from_args(args: impl IntoIterator<Item = String>) -> Self {
+        if args.into_iter().any(|arg| arg == "--background") {
+            Self::Background
+        } else {
+            Self::Normal
+        }
+    }
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::LaunchMode;
+
+    #[test]
+    fn cli_r4_the_background_flag_is_read_from_argv() {
+        assert_eq!(
+            LaunchMode::from_args(["app".into(), "--background".into()]),
+            LaunchMode::Background
+        );
+        assert_eq!(LaunchMode::from_args(["app".into()]), LaunchMode::Normal);
+    }
+}
+
 const WEBVIEW2_ARGS_ENV: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
 
 /// Pure formatter for `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (M7b-R5).

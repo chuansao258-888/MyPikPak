@@ -199,6 +199,9 @@ impl Engine {
                 FolderJobRuntime::new(record, failed, now),
             );
         }
+        if self.hold_restored {
+            self.hold_restored_jobs();
+        }
         for (job_id, record) in tasks {
             self.fence(expected, Some(epoch))?;
             let Some(job) = self.folder_jobs.get(&job_id) else {

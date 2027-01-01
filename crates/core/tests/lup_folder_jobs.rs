@@ -123,6 +123,111 @@ async fn lup_b13_paused_job_stays_paused_across_restart() {
     assert_eq!(job_of(&view, 0).files_done, 400);
 }
 
+/// Rebuild the engine as an app without a window does, and look at the queue.
+async fn look_without_a_window(fx: &mut LupFixture) -> UploadFolderJobViewState {
+    fx.reopen();
+    fx.service.hold_restored_folders(true);
+    let state = job_of(&fx.folders().await, 0).state;
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+    state
+}
+
+fn puts(fx: &LupFixture) -> usize {
+    fx.peer.puts.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A folder upload that was running when the app ended.
+async fn interrupted_job() -> LupFixture {
+    let fx = LupFixture::new().await;
+    fx.source.add_folder("g1", "pics", flat_files(400));
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    fx
+}
+
+#[tokio::test(start_paused = true)]
+async fn cli_r16_a_look_sends_nothing_until_the_windows_open() {
+    let mut fx = interrupted_job().await;
+    let sent = puts(&fx);
+    assert_eq!(
+        look_without_a_window(&mut fx).await,
+        UploadFolderJobViewState::Paused
+    );
+    assert_eq!(puts(&fx), sent);
+    assert!(!fx.service.busy());
+    assert_eq!(fx.service.local_transfer_count(), 0);
+
+    fx.service.hold_restored_folders(false);
+    let view = fx
+        .wait_folders(|v| job_of(v, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&view, 0).files_done, 400);
+    let tree = fx.peer.tree.lock().unwrap();
+    assert_eq!(tree.get("pics").map(Vec::len), Some(400));
+}
+
+#[tokio::test(start_paused = true)]
+async fn cli_r16_a_look_leaves_the_job_to_the_next_normal_start() {
+    let mut fx = interrupted_job().await;
+    let before = fx.store.load_upload_folder_jobs("synthetic-a").unwrap();
+    look_without_a_window(&mut fx).await;
+    let after = fx.store.load_upload_folder_jobs("synthetic-a").unwrap();
+    assert_eq!(before[0].state, after[0].state);
+    assert_eq!(before[0].reason, after[0].reason);
+    fx.reopen();
+    let view = fx
+        .wait_folders(|v| job_of(v, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&view, 0).files_done, 400);
+}
+
+#[tokio::test(start_paused = true)]
+async fn cli_r16_explicit_resume_works_without_a_window() {
+    let mut fx = interrupted_job().await;
+    look_without_a_window(&mut fx).await;
+    fx.control(FolderControlAction::Resume, &[]).await;
+    let view = fx
+        .wait_folders(|v| job_of(v, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&view, 0).files_done, 400);
+}
+
+#[tokio::test(start_paused = true)]
+async fn cli_r16_a_pause_by_the_user_stays_when_the_windows_open() {
+    let mut fx = interrupted_job().await;
+    look_without_a_window(&mut fx).await;
+    fx.control(FolderControlAction::Pause, &[]).await;
+    fx.service.hold_restored_folders(false);
+    assert_eq!(
+        job_of(&fx.folders().await, 0).state,
+        UploadFolderJobViewState::Paused
+    );
+    fx.reopen();
+    assert_eq!(
+        job_of(&fx.folders().await, 0).state,
+        UploadFolderJobViewState::Paused
+    );
+}
+
+/// A new upload of this run is no restored one.
+#[tokio::test(start_paused = true)]
+async fn cli_r16_an_upload_of_this_run_goes_on_beside_a_held_one() {
+    let mut fx = interrupted_job().await;
+    look_without_a_window(&mut fx).await;
+    fx.source.add_folder("g2", "docs", flat_files(5));
+    fx.admit("req-2", &["g2"]).await.unwrap();
+    let view = fx
+        .wait_folders(|v| {
+            v.jobs
+                .iter()
+                .any(|job| job.name == "docs" && job.state == UploadFolderJobViewState::Done)
+        })
+        .await;
+    let old = view.jobs.iter().find(|job| job.name == "pics").unwrap();
+    assert_eq!(old.state, UploadFolderJobViewState::Paused);
+}
+
 #[tokio::test(start_paused = true)]
 async fn lc104_paused_transfers_are_not_busy() {
     let fx = LupFixture::new().await;

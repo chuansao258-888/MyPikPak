@@ -60,9 +60,23 @@ pub struct StartupPresentation {
     painted: HashSet<&'static str>,
     next_selection: u64,
     presented: bool,
+    held: bool,
 }
 
 impl StartupPresentation {
+    pub fn hold(&mut self) {
+        self.held = true;
+    }
+
+    pub fn release(&mut self) -> Option<(&'static str, SelectOutcome)> {
+        if !self.held {
+            return None;
+        }
+        self.held = false;
+        let (label, _) = self.selected.take()?;
+        Some((label, self.select(label)))
+    }
+
     /// Records the commit's latest selected main label.
     pub fn select(&mut self, label: &'static str) -> SelectOutcome {
         if self.selected.is_some_and(|(current, _)| current == label) {
@@ -71,7 +85,9 @@ impl StartupPresentation {
         self.next_selection += 1;
         let selection = self.next_selection;
         self.selected = Some((label, selection));
-        if self.presented || self.painted.contains(label) {
+        if self.held {
+            SelectOutcome::Unchanged
+        } else if self.presented || self.painted.contains(label) {
             self.presented = true;
             SelectOutcome::ShowNow
         } else {
@@ -83,7 +99,10 @@ impl StartupPresentation {
     /// present when this completes the initial presentation.
     pub fn main_painted(&mut self, label: &'static str) -> Option<&'static str> {
         self.painted.insert(label);
-        if !self.presented && self.selected.is_some_and(|(current, _)| current == label) {
+        if !self.held
+            && !self.presented
+            && self.selected.is_some_and(|(current, _)| current == label)
+        {
             self.presented = true;
             Some(label)
         } else {
@@ -95,7 +114,7 @@ impl StartupPresentation {
     /// while that selection is still the latest (PV2-P04: a newer selection
     /// cancels the older timer).
     pub fn fallback_due(&mut self, selection: u64) -> Option<&'static str> {
-        if self.presented {
+        if self.held || self.presented {
             return None;
         }
         if self
@@ -141,6 +160,28 @@ pub fn present_main_window<R: Runtime>(app: &AppHandle<R>, label: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cli_r4_a_held_start_arms_no_timer_and_shows_nothing() {
+        let mut p = StartupPresentation::default();
+        p.hold();
+        assert_eq!(p.select("login"), SelectOutcome::Unchanged);
+        assert_eq!(p.main_painted("login"), None);
+        assert_eq!(p.fallback_due(1), None);
+        assert!(!p.is_presented());
+    }
+
+    #[test]
+    fn cli_r4_release_shows_the_recorded_label() {
+        let mut p = StartupPresentation::default();
+        p.hold();
+        p.select("login");
+        let Some((label, SelectOutcome::Wait { selection })) = p.release() else {
+            panic!("expected paint wait")
+        };
+        assert_eq!(label, "login");
+        assert_eq!(p.fallback_due(selection), Some("login"));
+    }
 
     const LOGIN: &str = "login";
     const WORKSPACE: &str = "workspace";

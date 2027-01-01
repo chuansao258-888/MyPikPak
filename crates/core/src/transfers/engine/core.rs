@@ -316,6 +316,10 @@ pub(in crate::transfers) enum EngineCommand {
     },
     /// A job file failed at its start: feed and check outside of `pump`.
     JobFileFailed,
+    /// CLI-R16: folder jobs of an earlier run load paused, or go on.
+    HoldRestoredFolders {
+        hold: bool,
+    },
     UploadFolderTargetReady {
         job_id: String,
         epoch: u64,
@@ -393,6 +397,8 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) drop_wait_notified: HashSet<String>,
     /// Drops of which a job with failed files was removed before the drop ended.
     pub(in crate::transfers) removed_drop_failures: HashSet<String>,
+    /// CLI-R16: `true` in an app that was never shown.
+    pub(in crate::transfers) hold_restored: bool,
 }
 
 impl Engine {
