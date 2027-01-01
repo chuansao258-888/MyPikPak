@@ -421,6 +421,18 @@ export const UX01_CONFIRM_REGISTER: readonly Ux01ConfirmEntry[] = [
     reason: "Clearing the local cache waits for completion inside the confirmation dialog.",
   },
 
+  // features/settings/
+  {
+    file: "features/settings/SettingsModal.tsx",
+    component: "SettingsModal",
+    element: "ConfirmDialog",
+    index: 1,
+    kind: "steps-aside",
+    owner: "useSettings",
+    test: "sai_r13_delete_steps_aside",
+    testFile: "tests/unit/sai-settings.test.tsx",
+  },
+
   // features/shares/
   {
     file: "features/shares/SharesPage.tsx",

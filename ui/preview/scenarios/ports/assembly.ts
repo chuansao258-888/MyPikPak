@@ -471,9 +471,16 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     : undefined;
   if (search) wrapFirstCall(search.searchPort, "query", { fail: options.searchFail, messageKey: "drive.load_failed" });
   const settingsPort = m7bPreview || options.scenario === "col3-cinema" || Boolean(showcase)
-    ? createSyntheticSettingsPort(options.settingsMode)
+    ? createSyntheticSettingsPort(options.settingsMode, {
+      cliPreference: options.cliPreference,
+      saiParts: options.saiParts,
+      saiDeleteFail: options.saiDeleteFail,
+    })
     : undefined;
   if (settingsPort) wrapFirstCall(settingsPort, "update", { delayMs: options.settingsSaveDelayMs });
+  if (settingsPort?.deleteSubtitleAiParts) {
+    wrapFirstCall(settingsPort as Required<typeof settingsPort>, "deleteSubtitleAiParts", { delayMs: options.saiDeleteDelayMs });
+  }
   const accountPort = account?.port;
   const duplicatesPort = duplicatesPreview || Boolean(showcase)
     ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures, { firstFindDelayMs: options.duplicatesDelayMs })

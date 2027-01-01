@@ -100,6 +100,12 @@ export function usePreferences({
     onAskBeforeDownloadChanged: setAskBeforeDownload,
     onClipboardShareChanged: setClipboardShare,
     onClipboardMagnetChanged: setClipboardMagnet,
+    onSubtitleAiDeleted: (ok) => {
+      const t = zhCN.settings.download;
+      if (ok) publishFeedback(t.subtitleAiDeleted, "check");
+      else if (inlineFeedback) inlineFeedback.publish({ kind: "error", tone: "error", message: t.subtitleAiDeleteFailed, region: "app", replaceKey: "app-error" });
+      else publishFeedback(t.subtitleAiDeleteFailed);
+    },
   });
 
   const setWallpaperFromEntry = useCallback(async (entryId: string) => {

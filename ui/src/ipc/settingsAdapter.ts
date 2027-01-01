@@ -10,8 +10,10 @@ import type {
   UserPreferenceValue,
   WallpaperPreference,
 } from "../features/settings";
+import { CLI_PREFERENCE_WIRE_KEY, toWirePreferenceKey } from "./cliPreferenceSeam";
 import { callIpc, hasCapability, ipcError } from "./client";
 import { commands } from "./commands";
+import { subtitleAiStorageCommands } from "./subtitleAiSeam";
 import { type CapabilitySnapshotDto, type LoginItemState, type NotificationPermission, type PreferenceKey as IpcPreferenceKey, type PreferenceValueDto_Serialize as IpcPreferenceValueDto, type PreferenceValueInputDto_Serialize as IpcPreferenceValueInputDto, type ProxyInputDto_Serialize as IpcProxyInputDto, type ProxyValueDto_Serialize as IpcProxyValueDto, type SettingsApplyStatus as IpcSettingsApplyStatus, type SettingsCategory as IpcSettingsCategory, type SettingsSnapshotDto_Serialize as IpcSettingsSnapshotDto, type UpdateCheckResult_Serialize as IpcUpdateCheckResult, type WallpaperSelection, type WallpaperSelectionDto } from "./generated/bindings";
 
 export interface SettingsAdapterOptions {
@@ -19,7 +21,9 @@ export interface SettingsAdapterOptions {
   updateAvailable?: boolean;
 }
 
-const REQUIRED_KEYS: readonly PreferenceKey[] = [
+type RequiredKey = Exclude<PreferenceKey, "cliEnabled">;
+
+const REQUIRED_KEYS: readonly RequiredKey[] = [
   "desktop.launch_at_login",
   "general.prevent_sleep",
   "general.clipboard_magnet",
@@ -206,12 +210,12 @@ export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
     }
   }
 
-  const readBool = (key: PreferenceKey): boolean => {
+  const readBool = (key: RequiredKey): boolean => {
     const v = byKey.get(key);
     if (v?.kind !== "bool") throw ipcError("invalid_settings_snapshot", "errors.unknown", "manual");
     return v.value;
   };
-  const readInt = (key: PreferenceKey): number => {
+  const readInt = (key: RequiredKey): number => {
     const v = byKey.get(key);
     if (v?.kind !== "int") throw ipcError("invalid_settings_snapshot", "errors.unknown", "manual");
     return v.value;
@@ -265,6 +269,9 @@ export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
     "network.proxy": mapProxyFromDto(proxy.value, dto.summary.proxyHasPassword, dto.summary.activeProxyLabel),
   };
 
+  const cli = byKey.get(CLI_PREFERENCE_WIRE_KEY);
+  if (cli?.kind === "bool") values.cliEnabled = cli.value;
+
   const categories: SettingsCategoryId[] = [];
   for (const cat of dto.categories) {
     const mapped = mapCategory(cat);
@@ -273,7 +280,10 @@ export function mapSnapshotDto(dto: IpcSettingsSnapshotDto): SettingsSnapshot {
 
   return {
     categories,
-    recoveredKeys: dto.recoveredKeys.filter((k): k is PreferenceKey => (REQUIRED_KEYS as readonly string[]).includes(k)),
+    recoveredKeys: dto.recoveredKeys.flatMap((k): PreferenceKey[] => {
+      if (k === CLI_PREFERENCE_WIRE_KEY) return ["cliEnabled"];
+      return (REQUIRED_KEYS as readonly string[]).includes(k) ? [k as PreferenceKey] : [];
+    }),
     summary: {
       values,
       appVersion: dto.summary.version,
@@ -312,7 +322,7 @@ export function createSettingsAdapter(
       const status = await callIpc("settings_update", () =>
         commands.settingsUpdate({
           expectedSessionId,
-          key,
+          key: toWirePreferenceKey(key),
           value: mapPreferenceValueToInput(value),
         }));
       return mapApplyStatus(status);
@@ -377,6 +387,12 @@ export function createSettingsAdapter(
       return callIpc("diagnostics_export_bundle", () => commands.diagnosticsExportBundle());
     },
   };
+
+  const subtitleAi = subtitleAiStorageCommands();
+  if (subtitleAi) {
+    settingsPort.getSubtitleAiStorage = ({ expectedSessionId }) => subtitleAi.read(expectedSessionId);
+    settingsPort.deleteSubtitleAiParts = ({ expectedSessionId }) => subtitleAi.remove(expectedSessionId);
+  }
 
   if (allowProxy) {
     settingsPort.testProxy = async ({ expectedSessionId, proxy }) => {

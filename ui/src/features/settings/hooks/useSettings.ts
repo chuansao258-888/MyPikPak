@@ -22,6 +22,7 @@ import type {
   SettingsPort,
   SettingsSnapshot,
   SettingsValues,
+  SubtitleAiStorage,
 } from "../state/types";
 
 export type WallpaperEntryOutcome = "applied" | "failed" | "superseded";
@@ -35,6 +36,8 @@ interface UseSettingsOptions {
   onAskBeforeDownloadChanged?: (ask: boolean) => void;
   onClipboardShareChanged?: (enabled: boolean) => void;
   onClipboardMagnetChanged?: (enabled: boolean) => void;
+  /** SAI-R13: the answer to 「删除」, for the notice. */
+  onSubtitleAiDeleted?: (ok: boolean) => void;
 }
 export function useSettings({
   port,
@@ -44,6 +47,7 @@ export function useSettings({
   onAskBeforeDownloadChanged,
   onClipboardShareChanged,
   onClipboardMagnetChanged,
+  onSubtitleAiDeleted,
 }: UseSettingsOptions) {
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [values, setValues] = useState<SettingsValues | null>(null);
@@ -59,6 +63,11 @@ export function useSettings({
   const [diagnosticsExporting, setDiagnosticsExporting] = useState(false);
   const [diagnosticsExportFolder, setDiagnosticsExportFolder] = useState<string | null>(null);
   const [diagnosticsExportError, setDiagnosticsExportError] = useState<string | null>(null);
+
+  const [subtitleAi, setSubtitleAi] = useState<SubtitleAiStorage | null>(null);
+  const subtitleAiDeletingRef = useRef(false);
+  const onSubtitleAiDeletedRef = useRef(onSubtitleAiDeleted);
+  onSubtitleAiDeletedRef.current = onSubtitleAiDeleted;
 
   const activeSessionRef = useRef<string | null>(sessionId ?? null);
   activeSessionRef.current = sessionId ?? null;
@@ -137,6 +146,12 @@ export function useSettings({
       onAskRef.current?.(nextValues["transfer.ask_before_download"]);
       onClipboardShareRef.current?.(nextValues["general.clipboard_share"]);
       onClipboardMagnetRef.current?.(nextValues["general.clipboard_magnet"]);
+      if (port.getSubtitleAiStorage) {
+        // No answer, no row. A reload during a deletion must not bring the row back.
+        void port.getSubtitleAiStorage({ expectedSessionId: expected }).then((storage) => {
+          if (activeSessionRef.current === expected && !subtitleAiDeletingRef.current) setSubtitleAi(storage);
+        }).catch(() => {});
+      }
       if (port.getDiagnosticsStatus) {
         void port.getDiagnosticsStatus().then((status) => {
           if (activeSessionRef.current === expected) {
@@ -167,6 +182,8 @@ export function useSettings({
     loadingRef.current = false;
     failedRef.current = false;
     setValues(null);
+    setSubtitleAi(null);
+    subtitleAiDeletingRef.current = false;
     setLoading(false);
     setLoadError(false);
     setFeedback({});
@@ -402,6 +419,24 @@ export function useSettings({
     [port, sessionId, setKeyFeedback, setKeySaving, updatePreference],
   );
 
+  const deleteSubtitleAi = useCallback(async () => {
+    if (!port?.deleteSubtitleAiParts || !sessionId || !subtitleAi || subtitleAiDeletingRef.current) return;
+    const expected = sessionId;
+    const before = subtitleAi;
+    subtitleAiDeletingRef.current = true;
+    setSubtitleAi(null);
+    let ok = true;
+    try {
+      await port.deleteSubtitleAiParts({ expectedSessionId: expected });
+    } catch {
+      ok = false;
+    }
+    if (activeSessionRef.current !== expected) return;
+    subtitleAiDeletingRef.current = false;
+    if (!ok) setSubtitleAi(before);
+    onSubtitleAiDeletedRef.current?.(ok);
+  }, [port, sessionId, subtitleAi]);
+
   const clearCache = useCallback(async (): Promise<ClearCacheResult | null> => {
     if (!port?.clearCache || !sessionId || cacheClearing) return null;
     const expected = sessionId;
@@ -481,6 +516,8 @@ export function useSettings({
     loadError,
     savingKeys,
     feedback,
+    subtitleAi,
+    deleteSubtitleAi,
     cacheClearing,
     cacheClearedMsg,
     diagnosticsStatus,

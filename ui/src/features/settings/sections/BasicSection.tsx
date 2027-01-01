@@ -116,6 +116,22 @@ export function BasicSection({
           />
         )}
       />
+      {values.cliEnabled !== undefined ? (
+        <SettingRow
+          title={t.cliTitle}
+          description={t.cliDesc}
+          saving={savingKeys.cliEnabled}
+          feedback={feedback.cliEnabled}
+          control={(labelId) => (
+            <Toggle
+              labelledBy={labelId}
+              checked={Boolean(values.cliEnabled)}
+              busy={Boolean(savingKeys.cliEnabled)}
+              onChange={(next) => onUpdate("cliEnabled", next)}
+            />
+          )}
+        />
+      ) : null}
 
       <h3 className="mp-settings-group-title">{t.sectionRendering}</h3>
       <SettingRow

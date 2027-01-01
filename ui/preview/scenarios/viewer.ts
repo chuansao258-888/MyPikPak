@@ -223,7 +223,12 @@ export function createSyntheticPlaybackPort(
   };
 }
 
-export function createPreviewPlayback(failOpen: boolean | "timeout" = false, delayMs = 0, subtitlePreview = false) {
+export function createPreviewPlayback(
+  failOpen: boolean | "timeout" = false,
+  delayMs = 0,
+  subtitlePreview = false,
+  subtitleNotice?: { kind: "continues" | "done" | "failed"; stopFail?: boolean },
+) {
   const opens: PlaybackOpenInput[] = [];
   const defaultAppOpens: { entryId: string; expectedSessionId: string }[] = [];
   // R98b-2 e2e seam: preview has no player host, so it replays the host's
@@ -266,8 +271,24 @@ export function createPreviewPlayback(failOpen: boolean | "timeout" = false, del
       defaultAppOpens.push(input);
       return { opened: true };
     },
-    subscribeFeedback(_expectedSessionId: string, listener: (event: PreviewOpenOutcomeEvent) => void) {
+    async stopSubtitleRun(_input: { runId: string; expectedSessionId: string }) {
+      if (subtitleNotice?.stopFail) throw { code: "ipc_failed", retry: "manual" };
+    },
+    subscribeFeedback(expectedSessionId: string, listener: (event: PreviewOpenOutcomeEvent) => void) {
       feedbackListeners.add(listener);
+      if (subtitleNotice) {
+        setTimeout(() => {
+          if (!feedbackListeners.has(listener)) return;
+          // The kinds are not in the generated type yet (see ipc/subtitleAiSeam.ts).
+          listener({
+            kind: { continues: "subtitleAiContinues", done: "subtitleAiDone", failed: "subtitleAiFailed" }[subtitleNotice.kind],
+            workspaceWindowId: "workspace",
+            expectedSessionId,
+            runId: "preview-run-1",
+            name: "示例影片.mp4",
+          } as unknown as PreviewOpenOutcomeEvent);
+        }, 400);
+      }
       return () => {
         feedbackListeners.delete(listener);
       };

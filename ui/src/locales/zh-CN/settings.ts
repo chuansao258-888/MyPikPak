@@ -39,6 +39,7 @@ export const settings = {
     "notifications.task_completed": "上传、云下载、刮削和字幕查找结束时通知",
     "notifications.task_failed": "传输、刮削或字幕查找出错时通知",
     "network.proxy": "代理设置",
+    "cliEnabled": "允许命令行控制",
   } as const,
   recoveredNotice: (keys: string[]) => {
     const map = settings.keyTitles as Record<string, string>;
@@ -68,6 +69,8 @@ export const settings = {
     magnetProtocolDesc: "将 MyPikPak 注册为系统 magnet: 协议默认应用，在浏览器点击磁力链接时直接唤起添加。",
     clipboardShareTitle: "自动识别剪贴板分享链接",
     clipboardShareDesc: "窗口激活时识别 PikPak 分享链接并提示转存（默认开启）。",
+    cliTitle: "允许命令行控制",
+    cliDesc: "让终端和脚本用 mypikpak 命令操作网盘，不打开窗口。新开的终端里生效。",
     gpuAccelerationTitle: "硬件加速",
     gpuAccelerationDesc: "使用 GPU 加速界面渲染（关闭需重启生效）。",
     compatRenderingTitle: "兼容渲染模式",
@@ -130,6 +133,15 @@ export const settings = {
     chooseDir: "更改目录…",
     askBeforeDownloadTitle: "下载前询问保存位置",
     askBeforeDownloadDesc: "关闭后将直接使用默认下载目录开始下载。",
+    subtitleAiTitle: "AI 字幕模型",
+    subtitleAiDesc: (sizeText: string) => `占用 ${sizeText}。删除后下次翻译要重新下载。`,
+    subtitleAiDelete: "删除",
+    subtitleAiCancel: "取消",
+    subtitleAiConfirmTitle: "删除 AI 字幕模型？",
+    subtitleAiConfirmBody: (sizeText: string, busy: boolean) =>
+      `${busy ? "正在进行的翻译会一起停止。" : ""}将释放 ${sizeText}，下次翻译要重新下载。`,
+    subtitleAiDeleted: "已删除 AI 字幕模型",
+    subtitleAiDeleteFailed: "没能删除 AI 字幕模型，请重试",
   },
   notifications: {
     sectionAlerts: "任务提醒",
