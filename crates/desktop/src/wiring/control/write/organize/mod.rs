@@ -81,6 +81,15 @@ pub trait OrganizeContext: Send + Sync {
         events: Option<UnboundedSender<OrganizeProgressEvent>>,
     ) -> BoxFuture<'a, Result<String, DomainError>>;
 
+    /// Resolves many entry ids to `/A/B` paths in one index read (L12).
+    fn entry_paths<'a>(
+        &'a self,
+        _call: &'a Call<'_>,
+        _ids: Vec<String>,
+    ) -> BoxFuture<'a, std::collections::HashMap<String, String>> {
+        Box::pin(async { std::collections::HashMap::new() })
+    }
+
     /// Reads the latest organize run status.
     fn organize_status<'a>(
         &'a self,
@@ -230,6 +239,38 @@ impl OrganizeContext for AppOrganize {
         })
     }
 
+    fn entry_paths<'a>(
+        &'a self,
+        call: &'a Call<'_>,
+        ids: Vec<String>,
+    ) -> BoxFuture<'a, std::collections::HashMap<String, String>> {
+        let search = Arc::clone(&self.search);
+        let session_id = call.session_id.to_owned();
+        Box::pin(async move {
+            let mut unique: Vec<String> = Vec::new();
+            for id in ids {
+                if !id.is_empty() && !unique.contains(&id) {
+                    unique.push(id);
+                }
+            }
+            if unique.is_empty() {
+                return std::collections::HashMap::new();
+            }
+            let Ok(rows) = search.find_rows(&session_id, &unique) else {
+                return std::collections::HashMap::new();
+            };
+            rows.into_iter()
+                .map(|row| {
+                    let path = crate::wiring::control::paths::label_child_path(
+                        &row.location_label,
+                        &row.display_name,
+                    );
+                    (row.entry_id, path)
+                })
+                .collect()
+        })
+    }
+
     fn organize_status<'a>(
         &'a self,
         call: &'a Call<'_>,
@@ -348,14 +389,22 @@ async fn run_plan(
         Err(error) => return (ControlOutcome::Error(error), 0),
     };
     if dry_run {
+        let mut lookup_ids = folder_ids.clone();
+        lookup_ids.push(destination_id.clone());
+        let paths = ctx.entry_paths(call, lookup_ids).await;
+        let to_path = paths
+            .get(&destination_id)
+            .cloned()
+            .unwrap_or_else(|| destination_id.clone());
         let rows: Vec<ControlRow> = folder_ids
             .iter()
             .map(|id| {
+                let from_path = paths.get(id).cloned().unwrap_or_default();
                 ControlRow::Organize(OrganizeRow {
                     id: id.clone(),
                     work: id.clone(),
-                    from: String::new(),
-                    to: destination_id.clone(),
+                    from: from_path,
+                    to: to_path.clone(),
                     state: "would_plan".into(),
                     reason: None,
                 })
@@ -371,19 +420,14 @@ async fn run_plan(
         );
     }
     let plan = match ctx
-        .organize_preview(call, folder_ids, destination_id, all_together)
+        .organize_preview(call, folder_ids, destination_id.clone(), all_together)
         .await
     {
         Ok(plan) => plan,
         Err(error) => return (ControlOutcome::Error(map_organize_error(error)), 0),
     };
 
-    let mut all_rows: Vec<ControlRow> = plan
-        .page
-        .rows
-        .into_iter()
-        .map(domain_row_to_control)
-        .collect();
+    let mut raw_rows: Vec<DomainOrganizeRow> = plan.page.rows;
     let mut cursor = plan.page.next_cursor;
     while let Some(next) = cursor {
         let page = match ctx
@@ -393,9 +437,21 @@ async fn run_plan(
             Ok(page) => page,
             Err(error) => return (ControlOutcome::Error(map_organize_error(error)), 0),
         };
-        all_rows.extend(page.rows.into_iter().map(domain_row_to_control));
+        raw_rows.extend(page.rows);
         cursor = page.next_cursor;
     }
+
+    let mut lookup_ids: Vec<String> = raw_rows
+        .iter()
+        .filter_map(|row| row.entries.first().map(|entry| entry.parent_id.clone()))
+        .collect();
+    lookup_ids.push(destination_id.clone());
+    let paths = ctx.entry_paths(call, lookup_ids).await;
+    let dest_path = paths.get(&destination_id).map(String::as_str);
+    let all_rows: Vec<ControlRow> = raw_rows
+        .into_iter()
+        .map(|row| domain_row_to_control(row, &paths, dest_path))
+        .collect();
 
     let emitted = emit_rows_in_chunks(all_rows, sink).await;
     if dry_run {
@@ -434,7 +490,7 @@ async fn run_start(
         return (outcome, 0);
     }
     if dry_run {
-        let mut all_rows = Vec::new();
+        let mut raw_rows = Vec::new();
         let mut cursor: Option<String> = None;
         loop {
             let page = match ctx
@@ -446,7 +502,7 @@ async fn run_start(
             };
             for row in page.rows {
                 if selected_rows.is_none_or(|picked| picked.contains(&row.row_id())) {
-                    all_rows.push(domain_row_to_control(row));
+                    raw_rows.push(row);
                 }
             }
             cursor = page.next_cursor;
@@ -454,6 +510,15 @@ async fn run_start(
                 break;
             }
         }
+        let lookup_ids: Vec<String> = raw_rows
+            .iter()
+            .filter_map(|row| row.entries.first().map(|entry| entry.parent_id.clone()))
+            .collect();
+        let paths = ctx.entry_paths(call, lookup_ids).await;
+        let all_rows: Vec<ControlRow> = raw_rows
+            .into_iter()
+            .map(|row| domain_row_to_control(row, &paths, None))
+            .collect();
         let emitted = emit_rows_in_chunks(all_rows, sink).await;
         return (
             ControlOutcome::Data(ControlData::Written {
@@ -515,11 +580,18 @@ async fn run_status(
         }
         Err(error) => return (ControlOutcome::Error(map_organize_error(error)), 0),
     };
+    let dest_paths = ctx
+        .entry_paths(call, vec![view.run.destination_id.clone()])
+        .await;
+    let to = dest_paths
+        .get(&view.run.destination_id)
+        .cloned()
+        .unwrap_or_else(|| view.run.destination_id.clone());
     let mut rows = vec![ControlRow::Organize(OrganizeRow {
         id: view.run.run_id.clone(),
         work: view.run.plan_id.clone(),
         from: String::new(),
-        to: view.run.destination_id.clone(),
+        to,
         state: view.run.status.as_str().into(),
         reason: view.run.error_code.clone(),
     })];
@@ -746,15 +818,31 @@ async fn wait_for_organize_events(
 }
 
 // reuse-ignore: CLI control handler/adapter for domain_row_to_control; distinct from plan_entries
-fn domain_row_to_control(row: DomainOrganizeRow) -> ControlRow {
+fn domain_row_to_control(
+    row: DomainOrganizeRow,
+    paths: &std::collections::HashMap<String, String>,
+    dest_path: Option<&str>,
+) -> ControlRow {
     let id = row.row_id();
     let work = row.unit_id.unwrap_or_else(|| id.clone());
     let from = row
         .entries
         .first()
-        .map(|entry| entry.parent_id.clone())
+        .map(|entry| {
+            paths
+                .get(&entry.parent_id)
+                .cloned()
+                .unwrap_or_else(|| entry.parent_id.clone())
+        })
         .unwrap_or_default();
-    let to = row.target_folder_name.unwrap_or_default();
+    let to = match (dest_path, row.target_folder_name.as_deref()) {
+        (Some(base), Some(name)) if !name.is_empty() => {
+            crate::wiring::control::paths::join_child_path(base, name)
+        }
+        (Some(base), _) => base.to_owned(),
+        (None, Some(name)) => name.to_owned(),
+        (None, None) => String::new(),
+    };
     let state = match row.decision {
         OrganizeDecision::Pair => "pair",
         OrganizeDecision::OwnFolder => "own_folder",

@@ -31,7 +31,8 @@ use mypikpak_domain::{
 use super::super::{
     areas::Call,
     errors::{fixed_error, fixed_message, map_domain_error, to_control_error},
-    read::{BoxFuture, EventSink, emit_rows_in_chunks, join_child_path, resolve_error_to_control},
+    paths::{detail_parent_id, detail_parent_path, detail_path, join_child_path},
+    read::{BoxFuture, EventSink, emit_rows_in_chunks, resolve_error_to_control},
 };
 use crate::wiring::AppState;
 
@@ -396,12 +397,13 @@ async fn run_mkdir(
             .into_iter()
             .map(|(_, name, full_path)| {
                 ControlRow::Entry(EntryRow {
-                    id: String::new(),
+                    id: None,
                     name,
                     category: EntryCategory::Folder,
                     path: Some(full_path),
                     size_bytes: None,
                     modified_at: None,
+                    purge_at: None,
                     old_path: None,
                     starred: None,
                 })
@@ -563,7 +565,11 @@ async fn run_move_or_copy(
             .map(|(_, entry, detail)| {
                 let old_path = is_move.then(|| detail_path(&detail));
                 let new_path = join_child_path(&target_path, &entry.name);
-                ControlRow::Entry(entry_row(&entry, Some(new_path), old_path))
+                let mut row = entry_row(&entry, Some(new_path), old_path);
+                if !is_move {
+                    row.id = None;
+                }
+                ControlRow::Entry(row)
             })
             .collect();
         let emitted = emit_rows_in_chunks(rows, sink).await;
@@ -583,6 +589,17 @@ async fn run_move_or_copy(
     for (chunk_idx, chunk) in resolved.chunks(WRITE_BATCH_MAX).enumerate() {
         let req_id = chunk_request_id(&write.request_id, chunk_idx);
         let chunk_ids: Vec<EntryId> = chunk.iter().map(|(_, entry, _)| entry.id.clone()).collect();
+        let source_ids: HashSet<EntryId> = chunk_ids.iter().cloned().collect();
+        let before_ids: HashSet<EntryId> = if is_move {
+            HashSet::new()
+        } else {
+            ctx.list_folder_strict(session_id, target_id.as_ref())
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|entry| entry.id)
+                .collect()
+        };
         let results = if is_move {
             let hints = MoveHints {
                 captures: chunk
@@ -616,6 +633,18 @@ async fn run_move_or_copy(
             }
         };
 
+        let after_by_name: HashMap<String, DriveEntry> = if is_move {
+            HashMap::new()
+        } else {
+            ctx.list_folder_strict(session_id, target_id.as_ref())
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|entry| !source_ids.contains(&entry.id) && !before_ids.contains(&entry.id))
+                .map(|entry| (entry.name.clone(), entry))
+                .collect()
+        };
+
         let by_id: HashMap<&EntryId, &(String, DriveEntry, DriveEntryDetail)> =
             chunk.iter().map(|item| (&item.1.id, item)).collect();
 
@@ -639,12 +668,17 @@ async fn run_move_or_copy(
                     let new_path = join_child_path(&target_path, &final_name);
                     let old_path = is_move.then(|| detail_path(detail));
                     let mut updated = entry.clone();
-                    updated.name = final_name;
-                    rows.push(ControlRow::Entry(entry_row(
-                        &updated,
-                        Some(new_path),
-                        old_path,
-                    )));
+                    updated.name = final_name.clone();
+                    let mut row = entry_row(&updated, Some(new_path), old_path);
+                    if !is_move {
+                        if let Some(copied) = after_by_name.get(&final_name) {
+                            row.id = Some(copied.id.0.clone());
+                            row.modified_at = copied.modified_at.clone();
+                        } else {
+                            row.id = None;
+                        }
+                    }
+                    rows.push(ControlRow::Entry(row));
                 }
                 MutationOutcome::Failed => {
                     had_failure = true;
@@ -835,7 +869,7 @@ async fn run_rename_many(
             Ok(detail) => detail,
             Err(error) => return (ControlOutcome::Error(to_control_error(error)), 0),
         };
-        let parent_id = detail.location_path.last().and_then(|a| a.id.clone());
+        let parent_id = detail_parent_id(&detail);
         let parent_path = detail_parent_path(&detail);
         let old_path = detail_path(&detail);
         planned.push(PlannedRename {
@@ -1046,44 +1080,22 @@ async fn run_rename_many(
 
 fn entry_row(entry: &DriveEntry, path: Option<String>, old_path: Option<String>) -> EntryRow {
     EntryRow {
-        id: entry.id.0.clone(),
+        id: Some(entry.id.0.clone()),
         name: entry.name.clone(),
         category: entry.category,
         path,
         size_bytes: entry.size_bytes,
         modified_at: entry.modified_at.clone(),
+        purge_at: None,
         old_path,
         starred: Some(entry.starred),
     }
 }
 
-fn detail_path(detail: &DriveEntryDetail) -> String {
-    let mut path = String::new();
-    for ancestor in &detail.location_path {
-        path.push('/');
-        path.push_str(&ancestor.name);
-    }
-    path.push('/');
-    path.push_str(&detail.entry.name);
-    path
-}
-
-fn detail_parent_path(detail: &DriveEntryDetail) -> String {
-    if detail.location_path.is_empty() {
-        return String::from("/");
-    }
-    let mut path = String::new();
-    for ancestor in &detail.location_path {
-        path.push('/');
-        path.push_str(&ancestor.name);
-    }
-    path
-}
-
 fn detail_head(detail: &DriveEntryDetail) -> DriveEntryHead {
     DriveEntryHead {
         id: detail.entry.id.clone(),
-        parent_id: detail.location_path.last().and_then(|a| a.id.clone()),
+        parent_id: detail_parent_id(detail),
         name: detail.entry.name.clone(),
         kind: detail.entry.kind,
     }

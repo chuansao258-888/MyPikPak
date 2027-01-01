@@ -57,14 +57,31 @@ pub(crate) enum Action {
     Send(Box<Call>),
 }
 
+const GIT_BASH_HINT: &str =
+    "Write /A/B or id:<id>. Git Bash changes a leading /: write //A/B or set MSYS_NO_PATHCONV=1.";
+
+fn looks_like_windows_path(typed: &str) -> bool {
+    let bytes = typed.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'/' || bytes[2] == b'\\')
+}
+
 pub(crate) fn item_of(typed: &str) -> Result<String, ControlError> {
+    if let Some(rest) = typed.strip_prefix("//") {
+        let stripped = rest.trim_start_matches('/');
+        return Ok(format!("/{stripped}"));
+    }
     if typed.starts_with('/') || typed.strip_prefix("id:").is_some_and(|id| !id.is_empty()) {
         return Ok(typed.to_owned());
     }
-    Err(usage(
-        format!("Not an item of the drive: {typed}"),
-        "Write /A/B or id:<id>.",
-    ))
+    let hint = if looks_like_windows_path(typed) {
+        GIT_BASH_HINT
+    } else {
+        "Write /A/B or id:<id>."
+    };
+    Err(usage(format!("Not an item of the drive: {typed}"), hint))
 }
 
 pub(super) struct TwoOperands<'a> {

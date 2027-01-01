@@ -23,11 +23,10 @@ use mypikpak_domain::{
 use super::super::{
     areas::Call,
     errors::{fixed_error, to_control_error},
-    read::{BoxFuture, EventSink, join_child_path, resolve_error_to_control},
+    paths::label_child_path,
+    read::{BoxFuture, EventSink, resolve_error_to_control},
 };
 use crate::wiring::AppState;
-
-const INDEX_ROOT_LABEL: &str = "全部文件";
 
 /// Narrow services required by `find` (CLI-R17).
 pub trait FindContext: Send + Sync {
@@ -221,31 +220,15 @@ fn parse_optional_utc(value: Option<&str>, flag: &str) -> Result<Option<i64>, Co
 }
 
 fn indexed_to_row(row: IndexedRow) -> ControlRow {
-    let base = row
-        .location_label
-        .strip_prefix(INDEX_ROOT_LABEL)
-        .unwrap_or(row.location_label.as_str());
-    let base = if base.is_empty() {
-        "/"
-    } else if base.starts_with('/') {
-        base
-    } else {
-        row.location_label.as_str()
-    };
-    let path = if base == "/" {
-        format!("/{}", row.display_name)
-    } else if base.starts_with('/') {
-        join_child_path(base, &row.display_name)
-    } else {
-        join_child_path(&format!("/{base}"), &row.display_name)
-    };
+    let path = label_child_path(&row.location_label, &row.display_name);
     ControlRow::Entry(EntryRow {
-        id: row.entry_id,
+        id: Some(row.entry_id),
         name: row.display_name,
         category: row.category,
         path: Some(path),
         size_bytes: row.size_bytes,
         modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
+        purge_at: None,
         old_path: None,
         starred: Some(row.starred),
     })
@@ -459,7 +442,7 @@ mod tests {
         assert_eq!(sink.rows.len(), 1);
         match &sink.rows[0] {
             ControlRow::Entry(row) => {
-                assert_eq!(row.id, "old-big");
+                assert_eq!(row.id.as_deref(), Some("old-big"));
                 assert_eq!(row.path.as_deref(), Some("/MovieA.mkv"));
                 assert_eq!(row.size_bytes, Some(2_000));
                 assert_eq!(row.modified_at.as_deref(), Some("2025-06-01T00:00:00.000Z"));
@@ -523,7 +506,7 @@ mod tests {
         );
         match &sink.rows[0] {
             ControlRow::Entry(row) => {
-                assert_eq!(row.id, "in-child");
+                assert_eq!(row.id.as_deref(), Some("in-child"));
                 assert_eq!(row.path.as_deref(), Some("/Target/Sub/a.mkv"));
             }
             _ => panic!("expected entry row"),

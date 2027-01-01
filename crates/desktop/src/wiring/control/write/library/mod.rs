@@ -658,22 +658,11 @@ fn valid_entity_kind(kind: &str) -> bool {
     )
 }
 
-fn detail_path(detail: &DriveEntryDetail) -> String {
-    let mut path = String::new();
-    for ancestor in &detail.location_path {
-        path.push('/');
-        path.push_str(&ancestor.name);
-    }
-    path.push('/');
-    path.push_str(&detail.entry.name);
-    path
-}
-
 async fn folder_path(ctx: &dyn LibraryContext, call: &Call<'_>, id: &str) -> Option<String> {
     ctx.get_entry(call.session_id, &EntryId(id.to_owned()))
         .await
         .ok()
-        .map(|detail| detail_path(&detail))
+        .map(|detail| crate::wiring::control::paths::detail_path(&detail))
 }
 
 // reuse-ignore: CLI control handler/adapter for detail_to_work_row; distinct from WorkDetail

@@ -2,32 +2,35 @@
 
 use mypikpak_domain::session::AccountScope;
 
-#[cfg(test)]
-use super::{AuthLaunchTicket, AuthRemote};
-use super::{CredentialStore, PortResult, StoredCredential};
-#[cfg(test)]
+use super::{AuthLaunchTicket, AuthRemote, CredentialStore, PortResult, StoredCredential};
 use mypikpak_domain::session::AttemptId;
 
-#[cfg(test)]
-pub(crate) struct StubAuth {
+/// Test double for [`AuthRemote`] returning a fixed credential on login/refresh.
+pub struct StubAuth {
     verified: StoredCredential,
     refresh_uses_scope: bool,
 }
 
-#[cfg(test)]
 impl StubAuth {
-    pub(crate) fn synthetic() -> Self {
+    /// Creates a stub remote returning `verified` from login and refresh.
+    pub fn new(verified: StoredCredential) -> Self {
         Self {
-            verified: StoredCredential {
-                account_scope: "synthetic-account".into(),
-                account_label: "Synthetic".into(),
-                access_token: "synthetic-access".into(),
-                refresh_token: "synthetic-refresh".into(),
-            },
+            verified,
             refresh_uses_scope: false,
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn synthetic() -> Self {
+        Self::new(StoredCredential {
+            account_scope: "synthetic-account".into(),
+            account_label: "Synthetic".into(),
+            access_token: "synthetic-access".into(),
+            refresh_token: "synthetic-refresh".into(),
+        })
+    }
+
+    #[cfg(test)]
     pub(crate) fn runner() -> Self {
         Self {
             verified: StoredCredential {
@@ -54,7 +57,6 @@ impl StubAuth {
     }
 }
 
-#[cfg(test)]
 impl AuthRemote for StubAuth {
     fn begin_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket> {
         Box::pin(async {
@@ -86,16 +88,28 @@ impl AuthRemote for StubAuth {
     }
 }
 
+type LoadHook = dyn Fn() -> PortResult<'static, Option<StoredCredential>> + Send + Sync;
+
 /// No-op credential store for tests: reads are empty and writes are discarded.
 #[derive(Default)]
 pub struct StubCredentialStore {
     on_drop: Option<Box<dyn Fn() + Send + Sync>>,
+    on_load: Option<Box<LoadHook>>,
 }
 
 impl StubCredentialStore {
     /// Runs `on_drop` when the store is dropped.
     pub fn with_on_drop(mut self, on_drop: impl Fn() + Send + Sync + 'static) -> Self {
         self.on_drop = Some(Box::new(on_drop));
+        self
+    }
+
+    /// Overrides [`CredentialStore::load`] for tests that hold or script restore.
+    pub fn with_load(
+        mut self,
+        on_load: impl Fn() -> PortResult<'static, Option<StoredCredential>> + Send + Sync + 'static,
+    ) -> Self {
+        self.on_load = Some(Box::new(on_load));
         self
     }
 }
@@ -110,7 +124,10 @@ impl Drop for StubCredentialStore {
 
 impl CredentialStore for StubCredentialStore {
     fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
-        Box::pin(async { Ok(None) })
+        match &self.on_load {
+            Some(on_load) => on_load(),
+            None => Box::pin(async { Ok(None) }),
+        }
     }
 
     fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()> {

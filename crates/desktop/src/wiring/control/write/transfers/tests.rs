@@ -348,3 +348,87 @@ async fn cli_download_into_a_missing_folder_is_refused() {
     assert!(matches!(result, ControlOutcome::Error(_)));
     assert_eq!(*fake.calls.lock().unwrap(), vec!["list", "exists"]);
 }
+
+#[tokio::test]
+async fn cli_transfers_list_shows_the_open_ones_first() {
+    let mut done = task("t-done", TransferState::Completed);
+    done.total_bytes = Some(487_900);
+    done.transferred_bytes = 0;
+    done.completed_at_ms = Some(100);
+    let mut running = task("t-run", TransferState::Running);
+    running.total_bytes = Some(1_000);
+    running.transferred_bytes = 500;
+    let fake = Fake::new(vec![done, running], vec![]);
+    let mut out = sink();
+    let (result, count) = run(
+        &fake,
+        &call(),
+        &ControlRequest::TransfersList {
+            state: None,
+            limit: None,
+        },
+        &mut out,
+    )
+    .await;
+    assert_eq!(count, 2);
+    assert!(matches!(
+        result,
+        ControlOutcome::Data(ControlData::Listed {
+            rows: 2,
+            more: false
+        })
+    ));
+    match (&out.rows[0], &out.rows[1]) {
+        (ControlRow::Transfer(first), ControlRow::Transfer(second)) => {
+            assert_eq!(first.id, "t-run");
+            assert_eq!(first.done_bytes, 500);
+            assert_eq!(second.id, "t-done");
+            // L9: completed transfer shows done = total.
+            assert_eq!(second.done_bytes, 487_900);
+            assert_eq!(second.total_bytes, Some(487_900));
+        }
+        _ => panic!("expected transfer rows"),
+    }
+
+    // --state open filters out completed rows.
+    let mut open_out = sink();
+    let (_, open_count) = run(
+        &fake,
+        &call(),
+        &ControlRequest::TransfersList {
+            state: Some("open".into()),
+            limit: Some(1),
+        },
+        &mut open_out,
+    )
+    .await;
+    assert_eq!(open_count, 1);
+    assert!(matches!(
+        &open_out.rows[0],
+        ControlRow::Transfer(row) if row.id == "t-run"
+    ));
+}
+
+#[tokio::test]
+async fn cli_wait_tells_each_item_once() {
+    let fake = Fake::new(
+        vec![task("a", TransferState::Running)],
+        vec![event("a", TransferState::Completed, 2)],
+    );
+    let mut out = sink();
+    let (result, count) =
+        wait::for_transfers(&fake, &call(), &["a".into()], ControlWait::Done, &mut out).await;
+    assert!(matches!(
+        result,
+        ControlOutcome::Data(ControlData::Written {
+            rows: 1,
+            dry_run: false
+        })
+    ));
+    assert_eq!(count, 1);
+    assert_eq!(out.rows.len(), 1);
+    assert!(matches!(
+        &out.rows[0],
+        ControlRow::Transfer(row) if row.id == "a" && row.state == TransferState::Completed
+    ));
+}

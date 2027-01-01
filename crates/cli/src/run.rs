@@ -421,6 +421,9 @@ fn send(
             &mut |row| output.change(row),
         )?;
     }
+    if matches!(call.request, ControlRequest::OrganizeStatus) {
+        output.set_empty_message("No organize work.\n");
+    }
     let Some(answer) = answer else {
         return Ok(DONE);
     };

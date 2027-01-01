@@ -7,6 +7,7 @@ mod errors;
 mod gate;
 mod gauge;
 mod hello;
+pub mod paths;
 pub mod read;
 mod session;
 mod table;
@@ -44,7 +45,7 @@ use mypikpak_core::{
 use mypikpak_domain::{
     account::AccountQuota,
     control::{AppFrame, ClientFrame, ControlEvent, ControlReply, ControlRow},
-    drive::{DriveEntryDetail, DriveListQuery, DrivePage, EntryId},
+    drive::{DriveEntryDetail, EntryId},
     error::DomainError,
     search::{SearchFilter, SearchIndexPhase, SearchPage},
     session::SessionPhase,
@@ -61,6 +62,36 @@ struct AppSessionCheck {
     session: Option<Arc<SessionService>>,
 }
 
+fn session_state_of(projection: mypikpak_core::session::Projection) -> SessionState {
+    if projection.phase == SessionPhase::Authenticated {
+        let (account, account_scope, session_id) = match projection.session {
+            Some(snap) => (
+                Some(snap.account_label),
+                Some(snap.account_scope),
+                Some(snap.session_id),
+            ),
+            None => (None, None, None),
+        };
+        SessionState::Ready {
+            account,
+            account_scope,
+            session_id,
+        }
+    } else if super::captcha_challenge::human_check_needs_window() {
+        SessionState::CaptchaRequired
+    } else {
+        SessionState::SignedOut
+    }
+}
+
+fn failed_session_state(error: DomainError) -> SessionState {
+    if super::captcha_challenge::human_check_needs_window() {
+        SessionState::CaptchaRequired
+    } else {
+        SessionState::Failed(error)
+    }
+}
+
 impl SessionCheck for AppSessionCheck {
     // reuse-ignore: control-pipe session wait over SessionService; SessionService::wait_restored is the service method
     fn wait_restored(&self) -> Pin<Box<dyn Future<Output = SessionState> + Send + '_>> {
@@ -72,37 +103,23 @@ impl SessionCheck for AppSessionCheck {
             if super::captcha_challenge::human_check_needs_window() {
                 return SessionState::CaptchaRequired;
             }
-            match session.restore_or_get_session().await {
-                Ok(projection) if projection.phase == SessionPhase::Authenticated => {
-                    let (account, account_scope, session_id) = match projection.session {
-                        Some(snap) => (
-                            Some(snap.account_label),
-                            Some(snap.account_scope),
-                            Some(snap.session_id),
-                        ),
-                        None => (None, None, None),
-                    };
-                    SessionState::Ready {
-                        account,
-                        account_scope,
-                        session_id,
-                    }
+            let projection = match session.restore_or_get_session().await {
+                Ok(projection) => projection,
+                Err(error) => return failed_session_state(error),
+            };
+            let projection = if projection.phase == SessionPhase::Restoring {
+                match session.wait_restored().await {
+                    Ok(()) | Err(DomainError::SessionChanged) => {}
+                    Err(error) => return failed_session_state(error),
                 }
-                Ok(_) => {
-                    if super::captcha_challenge::human_check_needs_window() {
-                        SessionState::CaptchaRequired
-                    } else {
-                        SessionState::SignedOut
-                    }
+                match session.restore_or_get_session().await {
+                    Ok(projection) => projection,
+                    Err(error) => return failed_session_state(error),
                 }
-                Err(error) => {
-                    if super::captcha_challenge::human_check_needs_window() {
-                        SessionState::CaptchaRequired
-                    } else {
-                        SessionState::Failed(error)
-                    }
-                }
-            }
+            } else {
+                projection
+            };
+            session_state_of(projection)
         })
     }
 
@@ -185,19 +202,20 @@ impl ReadContext for AppReadContext {
         })
     }
 
-    // reuse-ignore: ReadContext adapter over DriveService::list_directory
-    fn list_directory(
+    // reuse-ignore: ReadContext adapter over DriveService::list_folder_live
+    fn list_folder_live(
         &self,
         session_id: &str,
-        query: DriveListQuery,
-    ) -> BoxFuture<'_, Result<DrivePage, DomainError>> {
+        folder: Option<&EntryId>,
+    ) -> BoxFuture<'_, Result<Vec<mypikpak_domain::drive::DriveEntry>, DomainError>> {
         let drive = self.drive.clone();
         let session_id = session_id.to_owned();
+        let folder = folder.cloned();
         Box::pin(async move {
             let Some(drive) = drive else {
                 return Err(DomainError::UnsupportedCapability);
             };
-            drive.list_directory(&session_id, query).await
+            drive.list_folder_live(&session_id, folder.as_ref()).await
         })
     }
 
@@ -697,5 +715,107 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(3), gate.wait_running(false))
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn cli_r6_a_command_during_the_restore_waits_for_it() {
+        use mypikpak_core::{
+            capability::{AdapterKind, CapabilityService},
+            session::{
+                SessionService, StoredCredential,
+                test_support::{StubAuth, StubCredentialStore},
+            },
+        };
+        use std::sync::Mutex;
+        use tokio::sync::oneshot;
+
+        let cred = StoredCredential {
+            account_scope: "acct-restore".into(),
+            account_label: "Restored account".into(),
+            access_token: "tok-a".into(),
+            refresh_token: "tok-r".into(),
+        };
+        let (entered_tx, entered_rx) = oneshot::channel();
+        let (release_tx, release_rx) = oneshot::channel();
+        let entered = Arc::new(Mutex::new(Some(entered_tx)));
+        let release = Arc::new(tokio::sync::Mutex::new(Some(release_rx)));
+        let load_cred = cred.clone();
+        let store = Arc::new(StubCredentialStore::default().with_load(move || {
+            let entered = Arc::clone(&entered);
+            let release = Arc::clone(&release);
+            let cred = load_cred.clone();
+            Box::pin(async move {
+                if let Some(tx) = entered.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                let rx = release.lock().await.take();
+                if let Some(rx) = rx {
+                    let _ = rx.await;
+                }
+                Ok(Some(cred))
+            })
+        }));
+        let capability = Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../../specs/providers/pikpak/catalog.json"),
+                &[
+                    ("auth.session.login", AdapterKind::Fake),
+                    ("auth.session.restore", AdapterKind::Fake),
+                    ("auth.session.refresh", AdapterKind::Fake),
+                ],
+            )
+            .unwrap(),
+        );
+        let session = Arc::new(SessionService::new(
+            "cli-r6-restore".into(),
+            capability,
+            Some(Arc::new(StubAuth::new(cred.clone()))),
+            store,
+        ));
+        let check = Arc::new(AppSessionCheck {
+            session: Some(Arc::clone(&session)),
+        });
+
+        let restore_task = {
+            let session = Arc::clone(&session);
+            tokio::spawn(async move { session.restore_or_get_session().await })
+        };
+        entered_rx.await.unwrap();
+
+        let status_check = Arc::clone(&check);
+        let status_task = tokio::spawn(async move {
+            require_session(
+                &ControlRequest::AppStatus,
+                status_check.as_ref(),
+                std::time::Duration::from_secs(5),
+            )
+            .await
+        });
+        let quota_check = Arc::clone(&check);
+        let quota_task = tokio::spawn(async move {
+            require_session(
+                &ControlRequest::Quota,
+                quota_check.as_ref(),
+                std::time::Duration::from_secs(5),
+            )
+            .await
+        });
+
+        tokio::task::yield_now().await;
+        assert!(!status_task.is_finished(), "status must wait for restore");
+        assert!(!quota_task.is_finished(), "quota must wait for restore");
+
+        release_tx.send(()).unwrap();
+        let restored = restore_task.await.unwrap().expect("restore succeeds");
+        assert_eq!(restored.phase, SessionPhase::Authenticated);
+
+        let status_id = status_task.await.unwrap().expect("status succeeds");
+        assert_eq!(status_id.account.as_deref(), Some("Restored account"));
+        assert_eq!(status_id.account_scope.as_deref(), Some("acct-restore"));
+        assert!(status_id.session_id.is_some());
+
+        let quota_id = quota_task.await.unwrap().expect("quota let through");
+        assert_eq!(quota_id.account_scope.as_deref(), Some("acct-restore"));
+        assert!(quota_id.session_id.is_some());
     }
 }

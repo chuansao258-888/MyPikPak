@@ -8,12 +8,41 @@ use mypikpak_domain::{
 
 use super::{DriveService, FACET_OPERATION, GET_OPERATION, LIST_OPERATION, service::FacetChainKey};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum PageSource {
+    Cached,
+    LiveStrict,
+    Live,
+}
+
 impl DriveService {
     /// CLI-R9: every page of a folder, live, and an unreadable row is an error.
     pub async fn list_folder_strict(
         &self,
         session_id: &str,
         folder: Option<&EntryId>,
+    ) -> Result<Vec<DriveEntry>, DomainError> {
+        self.list_folder_with_source(session_id, folder, PageSource::LiveStrict)
+            .await
+    }
+
+    /// CLI-R9: every page of a folder, live, for reading.
+    /// Unreadable rows are skipped instead of failing the listing, and internal
+    /// staging names stay hidden.
+    pub async fn list_folder_live(
+        &self,
+        session_id: &str,
+        folder: Option<&EntryId>,
+    ) -> Result<Vec<DriveEntry>, DomainError> {
+        self.list_folder_with_source(session_id, folder, PageSource::Live)
+            .await
+    }
+
+    async fn list_folder_with_source(
+        &self,
+        session_id: &str,
+        folder: Option<&EntryId>,
+        source: PageSource,
     ) -> Result<Vec<DriveEntry>, DomainError> {
         let mut query = DriveListQuery {
             parent_id: folder.cloned(),
@@ -22,7 +51,7 @@ impl DriveService {
         let mut entries = Vec::new();
         loop {
             let page = self
-                .list_directory_page(session_id, query.clone(), true)
+                .list_directory_page(session_id, query.clone(), source)
                 .await?;
             entries.extend(
                 page.items
@@ -42,7 +71,7 @@ impl DriveService {
         query: DriveListQuery,
     ) -> Result<DrivePage, DomainError> {
         let mut page = self
-            .list_directory_page(expected_session_id, query, false)
+            .list_directory_page(expected_session_id, query, PageSource::Cached)
             .await?;
         page.items
             .retain(|entry| !mypikpak_domain::drive::is_internal_staging_name(&entry.name));
@@ -56,7 +85,7 @@ impl DriveService {
         expected_session_id: &str,
         query: DriveListQuery,
     ) -> Result<DrivePage, DomainError> {
-        self.list_directory_page(expected_session_id, query, true)
+        self.list_directory_page(expected_session_id, query, PageSource::LiveStrict)
             .await
     }
 
@@ -65,7 +94,7 @@ impl DriveService {
         &self,
         expected_session_id: &str,
         mut query: DriveListQuery,
-        live: bool,
+        source: PageSource,
     ) -> Result<DrivePage, DomainError> {
         let _fg = self.foreground_gate.enter();
         let remote = self.remote(LIST_OPERATION)?;
@@ -87,7 +116,7 @@ impl DriveService {
         }
 
         let cursor = query.cursor.take();
-        let scope = (query.clone(), live);
+        let scope = (query.clone(), source);
         let (epoch, account, continuation) = crate::shared::cursor_chain::with_session_cursor(
             &self.session,
             expected_session_id,
@@ -101,10 +130,10 @@ impl DriveService {
             },
         )?;
         query.cursor = continuation.as_ref().map(|(_, upstream)| upstream.clone());
-        let result = if live {
-            remote.list_directory_live(&account, &query).await
-        } else {
-            remote.list_directory(&account, &query).await
+        let result = match source {
+            PageSource::LiveStrict => remote.list_directory_live(&account, &query).await,
+            PageSource::Live => remote.list_directory_reconcile(&account, &query).await,
+            PageSource::Cached => remote.list_directory(&account, &query).await,
         };
 
         self.session

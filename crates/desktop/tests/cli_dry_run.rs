@@ -200,7 +200,10 @@ fn all_requests(upload_path: &str) -> Vec<ControlRequest> {
             local_folder: None,
             wait: ControlWait::Queued,
         },
-        TransfersList,
+        TransfersList {
+            state: None,
+            limit: None,
+        },
         TransfersPause {
             write: dry_write("dry-tr-pause"),
             transfers: TransferSelection::All,
@@ -445,7 +448,7 @@ fn assert_classified(request: &ControlRequest) {
         | Info { .. }
         | Search { .. }
         | TrashList { .. }
-        | TransfersList
+        | TransfersList { .. }
         | TasksList { .. }
         | Find { .. }
         | Duplicates { .. }

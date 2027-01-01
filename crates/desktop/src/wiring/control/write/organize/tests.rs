@@ -133,6 +133,29 @@ impl OrganizeContext for FakeOrganize {
         })
     }
 
+    fn entry_paths<'a>(
+        &'a self,
+        _call: &'a Call<'_>,
+        ids: Vec<String>,
+    ) -> BoxFuture<'a, std::collections::HashMap<String, String>> {
+        let mut map = std::collections::HashMap::new();
+        for id in ids {
+            match id.as_str() {
+                "src-1" => {
+                    map.insert(id, "/Inbox".to_owned());
+                }
+                "dest-1" => {
+                    map.insert(id, "/Library".to_owned());
+                }
+                "folder-1" => {
+                    map.insert(id, "/Inbox/ABC-001".to_owned());
+                }
+                _ => {}
+            }
+        }
+        Box::pin(async move { map })
+    }
+
     fn organize_status<'a>(
         &'a self,
         _call: &'a Call<'_>,
@@ -229,6 +252,12 @@ async fn cli_r18_an_organize_plan_lists_every_row() {
         })
         .collect();
     assert_eq!(ids, vec!["ABC|001", "ABC|002", "ABC|003"]);
+    if let ControlRow::Organize(first) = &sink.rows[0] {
+        assert_eq!(first.from, "/Inbox");
+        assert_eq!(first.to, "/Library/ABC-001");
+    } else {
+        panic!("expected organize row");
+    }
 }
 
 #[tokio::test]

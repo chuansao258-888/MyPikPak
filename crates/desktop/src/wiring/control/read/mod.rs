@@ -13,7 +13,7 @@ use mypikpak_core::drive::resolve::{ResolveError, ResolvedPath};
 use mypikpak_domain::{
     account::AccountQuota,
     control::{ControlError, ControlErrorCode, ControlRow, EntryRow},
-    drive::{DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage, EntryId, EntryKind},
+    drive::{DriveEntry, DriveEntryDetail, EntryId, EntryKind},
     error::DomainError,
     limits::{CONTROL_EVENT_MAX_ROWS, CONTROL_LIST_DEFAULT_ROWS},
     search::{SearchFilter, SearchPage},
@@ -77,13 +77,14 @@ pub trait ReadContext: Send + Sync {
         address: &str,
     ) -> BoxFuture<'_, Result<ResolvedPath, ResolveError>>;
 
-    /// Live directory page listing.
-    // reuse-ignore: ReadContext listing used by ls; DriveService::list_directory is the page service
-    fn list_directory(
+    /// Live directory listing for reading (every page, unreadable rows skipped,
+    /// internal staging names hidden, CLI-R9).
+    // reuse-ignore: ReadContext live listing used by ls; DriveService::list_folder_live is the service method
+    fn list_folder_live(
         &self,
         session_id: &str,
-        query: DriveListQuery,
-    ) -> BoxFuture<'_, Result<DrivePage, DomainError>>;
+        folder: Option<&EntryId>,
+    ) -> BoxFuture<'_, Result<Vec<DriveEntry>, DomainError>>;
 
     /// Entry detail used to build the displayed path for `info`.
     // reuse-ignore: ReadContext entry detail used by info; DriveService::get_entry is the page service
@@ -107,37 +108,19 @@ pub trait ReadContext: Send + Sync {
 // reuse-ignore: maps a drive entry onto a control EntryRow; DriveEntry is the service type
 pub(super) fn entry_to_row(entry: &DriveEntry, path: Option<String>) -> EntryRow {
     EntryRow {
-        id: entry.id.0.clone(),
+        id: Some(entry.id.0.clone()),
         name: entry.name.clone(),
         category: entry.category,
         path,
         size_bytes: entry.size_bytes,
         modified_at: entry.modified_at.clone(),
+        purge_at: None,
         old_path: None,
         starred: Some(entry.starred),
     }
 }
 
-// reuse-ignore: builds the displayed path from a live entry detail for info
-pub(super) fn detail_path(detail: &DriveEntryDetail) -> String {
-    let mut path = String::new();
-    for ancestor in &detail.location_path {
-        path.push('/');
-        path.push_str(&ancestor.name);
-    }
-    path.push('/');
-    path.push_str(&detail.entry.name);
-    path
-}
-
-// reuse-ignore: joins one child name onto a CLI folder path
-pub(super) fn join_child_path(parent: &str, name: &str) -> String {
-    if parent == "/" {
-        format!("/{name}")
-    } else {
-        format!("{parent}/{name}")
-    }
-}
+pub(super) use super::paths::{detail_path, join_child_path};
 
 // reuse-ignore: maps ResolveError onto ControlError; map_domain_error covers DomainError
 pub(super) fn resolve_error_to_control(error: ResolveError) -> ControlError {

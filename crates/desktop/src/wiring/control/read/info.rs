@@ -14,12 +14,13 @@ pub async fn run(ctx: &dyn ReadContext, session_id: &str, item: &str) -> (Contro
         Ok(ResolvedPath::Root) => {
             return (
                 ControlOutcome::Data(ControlData::Entry(EntryRow {
-                    id: String::new(),
+                    id: None,
                     name: "/".to_owned(),
                     category: EntryCategory::Folder,
                     path: Some("/".to_owned()),
                     size_bytes: None,
                     modified_at: None,
+                    purge_at: None,
                     old_path: None,
                     starred: None,
                 })),

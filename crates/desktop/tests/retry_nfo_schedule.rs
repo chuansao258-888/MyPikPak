@@ -21,12 +21,19 @@ fn nfo_schedule_is_bounded(source: &str) -> bool {
     };
     let [
         Stmt::Expr(Expr::If(empty), _),
+        Stmt::Local(work_guard),
         Stmt::Expr(Expr::MethodCall(spawn), _),
     ] = schedule.block.stmts.as_slice()
     else {
         return false;
     };
-    if !matches!(empty.cond.as_ref(), Expr::MethodCall(c) if c.method == "is_empty" && named(&c.receiver,"op_ids"))
+    let holds_busy_gauge = matches!(&work_guard.pat, Pat::Ident(id) if id.ident == "work")
+        && matches!(
+            work_guard.init.as_ref().map(|init| init.expr.as_ref()),
+            Some(Expr::MethodCall(enter)) if enter.method == "enter_request" && enter.args.is_empty()
+        );
+    if !holds_busy_gauge
+        || !matches!(empty.cond.as_ref(), Expr::MethodCall(c) if c.method == "is_empty" && named(&c.receiver,"op_ids"))
         || !matches!(
             empty.then_branch.stmts.as_slice(),
             [Stmt::Expr(Expr::Return(_), _)]
@@ -41,12 +48,19 @@ fn nfo_schedule_is_bounded(source: &str) -> bool {
         return false;
     };
     let [
+        Stmt::Local(moved_guard),
         Stmt::Expr(Expr::Await(delay), _),
         Stmt::Expr(Expr::ForLoop(batch), _),
     ] = task.block.stmts.as_slice()
     else {
         return false;
     };
+    if !matches!(
+        moved_guard.init.as_ref().map(|init| init.expr.as_ref()),
+        Some(expr) if named(expr, "work")
+    ) {
+        return false;
+    }
     let Expr::Call(sleep) = delay.base.as_ref() else {
         return false;
     };

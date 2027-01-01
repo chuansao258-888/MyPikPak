@@ -61,12 +61,13 @@ pub(super) async fn run_history_list(
             };
             rows.push(ControlRow::History(HistoryRow {
                 entry: EntryRow {
-                    id,
+                    id: Some(id),
                     name,
                     category,
                     path: None,
                     size_bytes,
                     modified_at,
+                    purge_at: None,
                     old_path: None,
                     starred: None,
                 },

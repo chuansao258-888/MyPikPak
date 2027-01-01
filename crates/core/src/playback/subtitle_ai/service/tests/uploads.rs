@@ -117,6 +117,14 @@ async fn sai_r9_signing_out_ends_every_step_and_writes_nothing_more() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn sai_r4_empty_parts_list_is_not_ready() {
+    let bench = Bench::new().await;
+    bench.world.parts.send_replace(Vec::new());
+    let refusal = bench.service.start(&bench.login, request("a")).await;
+    assert_eq!(refusal, Ok(StartOutcome::PartsMissing));
+}
+
+#[tokio::test(start_paused = true)]
 async fn sai_r4_a_start_waits_for_its_download_and_runs_without_the_player() {
     let bench = Bench::new().await;
     let missing = || {

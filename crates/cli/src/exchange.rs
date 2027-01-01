@@ -26,7 +26,7 @@ pub(crate) fn write_of(request: &ControlRequest) -> Option<&ControlWrite> {
         | Search { .. }
         | Find { .. }
         | TrashList { .. }
-        | TransfersList
+        | TransfersList { .. }
         | TasksList { .. }
         | Duplicates { .. }
         | ArchiveList { .. }
@@ -94,7 +94,7 @@ pub(crate) fn write_of_mut(request: &mut ControlRequest) -> Option<&mut ControlW
         | Search { .. }
         | Find { .. }
         | TrashList { .. }
-        | TransfersList
+        | TransfersList { .. }
         | TasksList { .. }
         | Duplicates { .. }
         | ArchiveList { .. }
@@ -240,6 +240,19 @@ fn failure(request: &ControlRequest, broken: Broken) -> ControlError {
     ControlError::new(ControlErrorCode::AppUnreachable, message, "Try again.")
 }
 
+/// The answer after `--follow` shows each row as it ended, not as it began.
+fn keep_last(rows: &mut [ControlRow], changed: ControlRow) {
+    let is_same = |row: &ControlRow| match (row, &changed) {
+        (ControlRow::Item(old), ControlRow::Item(new)) => old.item == new.item,
+        (ControlRow::Transfer(old), ControlRow::Transfer(new)) => old.id == new.id,
+        (ControlRow::Task(old), ControlRow::Task(new)) => old.id == new.id,
+        _ => false,
+    };
+    if let Some(at) = rows.iter().position(is_same) {
+        rows[at] = changed;
+    }
+}
+
 /// `None`: nobody reads the changes any more.
 fn talk(
     session: &mut Session,
@@ -256,6 +269,7 @@ fn talk(
                 if !on_change(&row) {
                     return Ok(None);
                 }
+                keep_last(&mut rows, *row);
             }
             AppFrame::Reply(reply) => {
                 return Ok(Some(Answer {

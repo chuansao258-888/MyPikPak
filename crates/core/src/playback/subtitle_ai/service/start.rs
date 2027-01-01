@@ -117,10 +117,11 @@ impl SubtitleAiService {
 
     fn refusal(&self, request: &StartRequest) -> Option<StartOutcome> {
         let parts = self.deps.parts.watch();
-        if parts
-            .borrow()
-            .iter()
-            .any(|part| !matches!(part.state, PartState::Ready(_)))
+        let list = parts.borrow();
+        if list.is_empty()
+            || list
+                .iter()
+                .any(|part| !matches!(part.state, PartState::Ready(_)))
         {
             return Some(StartOutcome::PartsMissing);
         }

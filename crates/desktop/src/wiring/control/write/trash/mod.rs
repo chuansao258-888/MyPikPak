@@ -438,12 +438,13 @@ async fn run_trash_restore(
             .into_iter()
             .map(|id| {
                 ControlRow::Entry(EntryRow {
-                    id: id.0,
+                    id: Some(id.0),
                     name: String::new(),
                     category: EntryCategory::Other,
                     path: None,
                     size_bytes: None,
                     modified_at: None,
+                    purge_at: None,
                     old_path: None,
                     starred: None,
                 })
@@ -496,12 +497,13 @@ async fn run_trash_restore(
                         MutationOutcome::Succeeded => {
                             let name = item.final_name.unwrap_or(item.name);
                             rows.push(ControlRow::Entry(EntryRow {
-                                id: item.entry_id.0,
+                                id: Some(item.entry_id.0),
                                 name,
                                 category: EntryCategory::Other,
                                 path: None,
                                 size_bytes: None,
                                 modified_at: None,
+                                purge_at: None,
                                 old_path: None,
                                 starred: None,
                             }));
@@ -584,12 +586,14 @@ async fn run_trash_restore(
 
 fn trash_entry_row(entry: &TrashEntry) -> EntryRow {
     EntryRow {
-        id: entry.id.0.clone(),
+        id: Some(entry.id.0.clone()),
         name: entry.name.clone(),
         category: entry.category,
-        path: (!entry.original_path_label.is_empty()).then(|| entry.original_path_label.clone()),
+        path: (!entry.original_path_label.is_empty())
+            .then(|| crate::wiring::control::paths::label_to_path(&entry.original_path_label)),
         size_bytes: entry.size_bytes,
-        modified_at: entry.purge_at.clone(),
+        modified_at: None,
+        purge_at: entry.purge_at.clone(),
         old_path: None,
         starred: None,
     }

@@ -1993,18 +1993,42 @@
       "doc": ""
     },
     {
+      "kind": "rust-enum",
+      "name": "PageSource",
+      "path": "crates/core/src/drive/browse.rs",
+      "line": 12,
+      "signature": "pub(super) enum PageSource",
+      "doc": ""
+    },
+    {
       "kind": "rust-fn",
       "name": "list_folder_strict",
       "path": "crates/core/src/drive/browse.rs",
-      "line": 13,
+      "line": 20,
       "signature": "pub async fn list_folder_strict( &self, session_id: &str, folder: Option<&EntryId>, ) -> Result<Vec<DriveEntry>, DomainError>",
       "doc": "CLI-R9: every page of a folder, live, and an unreadable row is an error."
     },
     {
       "kind": "rust-fn",
+      "name": "list_folder_live",
+      "path": "crates/core/src/drive/browse.rs",
+      "line": 32,
+      "signature": "pub async fn list_folder_live( &self, session_id: &str, folder: Option<&EntryId>, ) -> Result<Vec<DriveEntry>, DomainError>",
+      "doc": "CLI-R9: every page of a folder, live, for reading."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "list_folder_with_source",
+      "path": "crates/core/src/drive/browse.rs",
+      "line": 41,
+      "signature": "async fn list_folder_with_source( &self, session_id: &str, folder: Option<&EntryId>, source: PageSource, ) -> Result<Vec<DriveEntry>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "list_directory",
       "path": "crates/core/src/drive/browse.rs",
-      "line": 39,
+      "line": 68,
       "signature": "pub async fn list_directory( &self, expected_session_id: &str, query: DriveListQuery, ) -> Result<DrivePage, DomainError>",
       "doc": ""
     },
@@ -2012,7 +2036,7 @@
       "kind": "rust-fn",
       "name": "list_directory_raw",
       "path": "crates/core/src/drive/browse.rs",
-      "line": 54,
+      "line": 83,
       "signature": "pub async fn list_directory_raw( &self, expected_session_id: &str, query: DriveListQuery, ) -> Result<DrivePage, DomainError>",
       "doc": "Unfiltered directory listing used by internal cloud-write reconciliation,"
     },
@@ -2020,15 +2044,15 @@
       "kind": "rust-fn",
       "name": "list_directory_page",
       "path": "crates/core/src/drive/browse.rs",
-      "line": 64,
-      "signature": "async fn list_directory_page( &self, expected_session_id: &str, mut query: DriveListQuery, live: bool, ) -> Result<DrivePage, DomainError>",
+      "line": 93,
+      "signature": "async fn list_directory_page( &self, expected_session_id: &str, mut query: DriveListQuery, source: PageSource, ) -> Result<DrivePage, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "list_facet",
       "path": "crates/core/src/drive/browse.rs",
-      "line": 127,
+      "line": 156,
       "signature": "pub async fn list_facet( &self, expected_session_id: &str, mut query: DriveFacetQuery, ) -> Result<DrivePage, DomainError>",
       "doc": "Read-only recent/starred continuous browse with cursor chains bound to"
     },
@@ -2036,7 +2060,7 @@
       "kind": "rust-fn",
       "name": "get_entry",
       "path": "crates/core/src/drive/browse.rs",
-      "line": 180,
+      "line": 209,
       "signature": "pub async fn get_entry( &self, expected_session_id: &str, id: &EntryId, ) -> Result<DriveEntryDetail, DomainError>",
       "doc": ""
     },
@@ -2044,7 +2068,7 @@
       "kind": "rust-fn",
       "name": "entry_head",
       "path": "crates/core/src/drive/browse.rs",
-      "line": 204,
+      "line": 233,
       "signature": "pub async fn entry_head( &self, expected_session_id: &str, id: &EntryId, ) -> Result<DriveEntryHead, DomainError>",
       "doc": "LIB-B44: light read of one entry; one provider request, no ancestors."
     },
@@ -2052,7 +2076,7 @@
       "kind": "rust-fn",
       "name": "list_folders",
       "path": "crates/core/src/drive/browse.rs",
-      "line": 227,
+      "line": 256,
       "signature": "pub async fn list_folders( &self, expected_session_id: &str, parent_id: Option<EntryId>, cursor: Option<String>, ) -> Result<DrivePage, DomainError>",
       "doc": ""
     },
@@ -2396,7 +2420,7 @@
       "kind": "rust-fn",
       "name": "parse_drive_path",
       "path": "crates/core/src/drive/resolve.rs",
-      "line": 212,
+      "line": 205,
       "signature": "pub fn parse_drive_path(address: &str) -> Option<Vec<&str>>",
       "doc": "Splits an absolute `/a/b/c` drive address into validated path segments."
     },
@@ -13130,9 +13154,17 @@
     },
     {
       "kind": "rust-fn",
-      "name": "busy",
+      "name": "parts_watch",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
       "line": 100,
+      "signature": "pub fn parts_watch(&self) -> watch::Receiver<Vec<super::PartStatus>>",
+      "doc": "Current component readiness snapshot (empty before the first look finishes)."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "busy",
+      "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
+      "line": 105,
       "signature": "pub fn busy(&self) -> bool",
       "doc": "Work that must keep a hidden app alive, including a download before its first progress update."
     },
@@ -13140,7 +13172,7 @@
       "kind": "rust-fn",
       "name": "snapshot",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 114,
+      "line": 119,
       "signature": "pub fn snapshot(&self, run_id: &str) -> Option<RunSnapshot>",
       "doc": ""
     },
@@ -13148,7 +13180,7 @@
       "kind": "rust-fn",
       "name": "run_of_entry",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 119,
+      "line": 124,
       "signature": "pub fn run_of_entry(&self, entry: &mypikpak_domain::playback::EntryId) -> Option<RunSnapshot>",
       "doc": "A run that works or waits, else the one of this video that ended last."
     },
@@ -13156,7 +13188,7 @@
       "kind": "rust-fn",
       "name": "player_is_open",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 125,
+      "line": 130,
       "signature": "pub fn player_is_open(&self, playback_id: &mypikpak_domain::playback::PlaybackId) -> bool",
       "doc": ""
     },
@@ -13164,7 +13196,7 @@
       "kind": "rust-fn",
       "name": "publish",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 129,
+      "line": 134,
       "signature": "fn publish(&self, state: &State)",
       "doc": ""
     },
@@ -13172,7 +13204,7 @@
       "kind": "rust-fn",
       "name": "set_state",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 134,
+      "line": 139,
       "signature": "fn set_state(&self, run: &ActiveRun, to: RunState)",
       "doc": "Changes nothing once the run was stopped, replaced or ended."
     },
@@ -13180,7 +13212,7 @@
       "kind": "rust-fn",
       "name": "check_account",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 143,
+      "line": 148,
       "signature": "fn check_account(&self, run: &ActiveRun) -> Result<(), DomainError>",
       "doc": "The account of the run is still the one that is signed in."
     },
@@ -13188,7 +13220,7 @@
       "kind": "rust-fn",
       "name": "save",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 152,
+      "line": 157,
       "signature": "async fn save(&self, run: &ActiveRun) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -13196,7 +13228,7 @@
       "kind": "rust-fn",
       "name": "save_as",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 157,
+      "line": 162,
       "signature": "async fn save_as(&self, run: &ActiveRun, state: RunState) -> Result<(), DomainError>",
       "doc": "Compares the account again when the write is over."
     },
@@ -13204,7 +13236,7 @@
       "kind": "rust-fn",
       "name": "choose_run_of_entry",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 174,
+      "line": 179,
       "signature": "pub fn choose_run_of_entry( runs: &[RunSnapshot], entry: &mypikpak_domain::playback::EntryId, ) -> Option<RunSnapshot>",
       "doc": "A run that works or waits comes before one that has ended. `runs` lists a"
     },
@@ -13580,7 +13612,7 @@
       "kind": "rust-fn",
       "name": "join_active",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 136,
+      "line": 137,
       "signature": "fn join_active(&self, key: &RunKey, request: &StartRequest) -> Option<RunSnapshot>",
       "doc": "A second start of a run that is there already only changes its place."
     },
@@ -13588,7 +13620,7 @@
       "kind": "rust-fn",
       "name": "admit",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 149,
+      "line": 150,
       "signature": "async fn admit( self: &Arc<Self>, run: Arc<ActiveRun>, first: bool, ) -> Result<RunSnapshot, DomainError>",
       "doc": ""
     },
@@ -13596,7 +13628,7 @@
       "kind": "rust-fn",
       "name": "ensure_worker",
       "path": "crates/core/src/playback/subtitle_ai/service/start.rs",
-      "line": 177,
+      "line": 178,
       "signature": "fn ensure_worker( self: &Arc<Self>, state: &mut State, account: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16986,9 +17018,73 @@
     },
     {
       "kind": "rust-struct",
+      "name": "StubAuth",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 9,
+      "signature": "pub struct StubAuth",
+      "doc": "Test double for [`AuthRemote`] returning a fixed credential on login/refresh."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 16,
+      "signature": "pub fn new(verified: StoredCredential) -> Self",
+      "doc": "Creates a stub remote returning `verified` from login and refresh."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "refreshed",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 46,
+      "signature": "fn refreshed(&self, scope: &AccountScope) -> StoredCredential",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "begin_login",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 61,
+      "signature": "fn begin_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "verify_login",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 69,
+      "signature": "fn verify_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, StoredCredential>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cancel_login",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 73,
+      "signature": "fn cancel_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, ()>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "refresh_tokens",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 77,
+      "signature": "fn refresh_tokens<'a>( &'a self, scope: &'a AccountScope, _: &'a str, ) -> PortResult<'a, StoredCredential>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "revoke_tokens",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 86,
+      "signature": "fn revoke_tokens<'a>(&'a self, _: &'a AccountScope, _: &'a str) -> PortResult<'a, ()>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
       "name": "StubCredentialStore",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 91,
+      "line": 95,
       "signature": "pub struct StubCredentialStore",
       "doc": "No-op credential store for tests: reads are empty and writes are discarded."
     },
@@ -16996,15 +17092,23 @@
       "kind": "rust-fn",
       "name": "with_on_drop",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 97,
+      "line": 102,
       "signature": "pub fn with_on_drop(mut self, on_drop: impl Fn() + Send + Sync + 'static) -> Self",
       "doc": "Runs `on_drop` when the store is dropped."
     },
     {
       "kind": "rust-fn",
+      "name": "with_load",
+      "path": "crates/core/src/session/test_support.rs",
+      "line": 108,
+      "signature": "pub fn with_load( mut self, on_load: impl Fn() -> PortResult<'static, Option<StoredCredential>> + Send + Sync + 'static, ) -> Self",
+      "doc": "Overrides [`CredentialStore::load`] for tests that hold or script restore."
+    },
+    {
+      "kind": "rust-fn",
       "name": "drop",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 104,
+      "line": 118,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -17012,7 +17116,7 @@
       "kind": "rust-fn",
       "name": "load",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 112,
+      "line": 126,
       "signature": "fn load(&self) -> PortResult<'_, Option<StoredCredential>>",
       "doc": ""
     },
@@ -17020,7 +17124,7 @@
       "kind": "rust-fn",
       "name": "save",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 116,
+      "line": 133,
       "signature": "fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()>",
       "doc": ""
     },
@@ -17028,7 +17132,7 @@
       "kind": "rust-fn",
       "name": "clear",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 120,
+      "line": 137,
       "signature": "fn clear(&self) -> PortResult<'_, ()>",
       "doc": ""
     },
@@ -17036,7 +17140,7 @@
       "kind": "rust-fn",
       "name": "read_revocation",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 124,
+      "line": 141,
       "signature": "fn read_revocation(&self) -> PortResult<'_, Option<AccountScope>>",
       "doc": ""
     },
@@ -17044,7 +17148,7 @@
       "kind": "rust-fn",
       "name": "write_revocation",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 128,
+      "line": 145,
       "signature": "fn write_revocation<'a>(&'a self, _: &'a AccountScope) -> PortResult<'a, ()>",
       "doc": ""
     },
@@ -17052,7 +17156,7 @@
       "kind": "rust-fn",
       "name": "remove_revocation",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 132,
+      "line": 149,
       "signature": "fn remove_revocation(&self) -> PortResult<'_, ()>",
       "doc": ""
     },
@@ -32348,7 +32452,7 @@
       "kind": "rust-fn",
       "name": "wait_restored",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 66,
+      "line": 97,
       "signature": "fn wait_restored(&self) -> Pin<Box<dyn Future<Output = SessionState> + Send + '_>>",
       "doc": ""
     },
@@ -32356,7 +32460,7 @@
       "kind": "rust-fn",
       "name": "captcha_required",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 110,
+      "line": 127,
       "signature": "fn captcha_required(&self) -> bool",
       "doc": ""
     },
@@ -32364,7 +32468,7 @@
       "kind": "rust-fn",
       "name": "index_status",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 125,
+      "line": 142,
       "signature": "fn index_status( &self, session_id: Option<&str>, ) -> BoxFuture<'_, Result<IndexStatusSnapshot, DomainError>>",
       "doc": ""
     },
@@ -32372,7 +32476,7 @@
       "kind": "rust-fn",
       "name": "quota",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 153,
+      "line": 170,
       "signature": "fn quota(&self, session_id: &str) -> BoxFuture<'_, Result<AccountQuota, DomainError>>",
       "doc": ""
     },
@@ -32380,23 +32484,23 @@
       "kind": "rust-fn",
       "name": "resolve_for_read",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 166,
+      "line": 183,
       "signature": "fn resolve_for_read( &self, session_id: &str, address: &str, ) -> BoxFuture<'_, Result<ResolvedPath, ResolveError>>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
-      "name": "list_directory",
+      "name": "list_folder_live",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 189,
-      "signature": "fn list_directory( &self, session_id: &str, query: DriveListQuery, ) -> BoxFuture<'_, Result<DrivePage, DomainError>>",
+      "line": 206,
+      "signature": "fn list_folder_live( &self, session_id: &str, folder: Option<&EntryId>, ) -> BoxFuture<'_, Result<Vec<mypikpak_domain::drive::DriveEntry>, DomainError>>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "get_entry",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 205,
+      "line": 223,
       "signature": "fn get_entry( &self, session_id: &str, id: &EntryId, ) -> BoxFuture<'_, Result<DriveEntryDetail, DomainError>>",
       "doc": ""
     },
@@ -32404,7 +32508,7 @@
       "kind": "rust-fn",
       "name": "search_query",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 222,
+      "line": 240,
       "signature": "fn search_query( &self, session_id: &str, keyword: &str, filter: Option<SearchFilter>, cursor: Option<&str>, ) -> BoxFuture<'_, Result<SearchPage, DomainError>>",
       "doc": ""
     },
@@ -32412,7 +32516,7 @@
       "kind": "rust-fn",
       "name": "send_rows",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 252,
+      "line": 270,
       "signature": "fn send_rows(&mut self, rows: Vec<ControlRow>) -> BoxFuture<'_, bool>",
       "doc": ""
     },
@@ -32420,7 +32524,7 @@
       "kind": "rust-fn",
       "name": "send_changed",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 262,
+      "line": 280,
       "signature": "fn send_changed(&mut self, row: ControlRow) -> BoxFuture<'_, bool>",
       "doc": ""
     },
@@ -32428,7 +32532,7 @@
       "kind": "rust-fn",
       "name": "closed",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 272,
+      "line": 290,
       "signature": "fn closed(&mut self) -> BoxFuture<'_, ()>",
       "doc": ""
     },
@@ -32436,7 +32540,7 @@
       "kind": "rust-fn",
       "name": "handle",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 292,
+      "line": 310,
       "signature": "fn handle(&self, mut connection: Connection) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>",
       "doc": ""
     },
@@ -32444,7 +32548,7 @@
       "kind": "rust-fn",
       "name": "work_under_way",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 427,
+      "line": 445,
       "signature": "fn work_under_way(&self) -> usize",
       "doc": ""
     },
@@ -32452,7 +32556,7 @@
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 438,
+      "line": 456,
       "signature": "pub(super) fn start<R: Runtime>(app: &AppHandle<R>)",
       "doc": ""
     },
@@ -32460,9 +32564,65 @@
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/desktop/src/wiring/control/mod.rs",
-      "line": 496,
+      "line": 514,
       "signature": "pub(super) fn start<R: Runtime>(_app: &AppHandle<R>)",
       "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "INDEX_ROOT_LABEL",
+      "path": "crates/desktop/src/wiring/control/paths.rs",
+      "line": 9,
+      "signature": "pub const INDEX_ROOT_LABEL: &str = \"全部文件\"",
+      "doc": "Root label emitted by the index, trash, and duplicate views."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "detail_path",
+      "path": "crates/desktop/src/wiring/control/paths.rs",
+      "line": 13,
+      "signature": "pub fn detail_path(detail: &DriveEntryDetail) -> String",
+      "doc": "(a) Full `/A/B` path of a `DriveEntryDetail`."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "detail_parent_path",
+      "path": "crates/desktop/src/wiring/control/paths.rs",
+      "line": 19,
+      "signature": "pub fn detail_parent_path(detail: &DriveEntryDetail) -> String",
+      "doc": "(b) Parent `/A` path of a `DriveEntryDetail` (`/` directly under root)."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "detail_parent_id",
+      "path": "crates/desktop/src/wiring/control/paths.rs",
+      "line": 36,
+      "signature": "pub fn detail_parent_id(detail: &DriveEntryDetail) -> Option<EntryId>",
+      "doc": "Closest real parent id of a `DriveEntryDetail` (`None` directly under root)."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "label_to_path",
+      "path": "crates/desktop/src/wiring/control/paths.rs",
+      "line": 48,
+      "signature": "pub fn label_to_path(label: &str) -> String",
+      "doc": "(c) Converts a label from the index, trash, or duplicates (`全部文件/a/b`,"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "label_child_path",
+      "path": "crates/desktop/src/wiring/control/paths.rs",
+      "line": 74,
+      "signature": "pub fn label_child_path(label: &str, name: &str) -> String",
+      "doc": "Joins a child name onto a label path from the index, trash, or duplicates."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "join_child_path",
+      "path": "crates/desktop/src/wiring/control/paths.rs",
+      "line": 79,
+      "signature": "pub fn join_child_path(parent: &str, name: &str) -> String",
+      "doc": "(d) Joins one child name onto a `/A/B` folder path."
     },
     {
       "kind": "rust-fn",
@@ -32516,31 +32676,15 @@
       "kind": "rust-fn",
       "name": "entry_to_row",
       "path": "crates/desktop/src/wiring/control/read/mod.rs",
-      "line": 108,
+      "line": 109,
       "signature": "pub(super) fn entry_to_row(entry: &DriveEntry, path: Option<String>) -> EntryRow",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "detail_path",
-      "path": "crates/desktop/src/wiring/control/read/mod.rs",
-      "line": 122,
-      "signature": "pub(super) fn detail_path(detail: &DriveEntryDetail) -> String",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "join_child_path",
-      "path": "crates/desktop/src/wiring/control/read/mod.rs",
-      "line": 134,
-      "signature": "pub(super) fn join_child_path(parent: &str, name: &str) -> String",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "resolve_error_to_control",
       "path": "crates/desktop/src/wiring/control/read/mod.rs",
-      "line": 143,
+      "line": 126,
       "signature": "pub(super) fn resolve_error_to_control(error: ResolveError) -> ControlError",
       "doc": ""
     },
@@ -32548,7 +32692,7 @@
       "kind": "rust-fn",
       "name": "list_cap",
       "path": "crates/desktop/src/wiring/control/read/mod.rs",
-      "line": 163,
+      "line": 146,
       "signature": "pub(super) fn list_cap(limit: Option<u32>) -> usize",
       "doc": ""
     },
@@ -32556,7 +32700,7 @@
       "kind": "rust-fn",
       "name": "resolve_folder_id",
       "path": "crates/desktop/src/wiring/control/read/mod.rs",
-      "line": 167,
+      "line": 150,
       "signature": "pub(super) fn resolve_folder_id( resolved: Result<ResolvedPath, ResolveError>, ) -> Result<Option<EntryId>, ControlError>",
       "doc": ""
     },
@@ -32564,7 +32708,7 @@
       "kind": "rust-fn",
       "name": "emit_rows_in_chunks",
       "path": "crates/desktop/src/wiring/control/read/mod.rs",
-      "line": 181,
+      "line": 164,
       "signature": "pub(super) async fn emit_rows_in_chunks(rows: Vec<ControlRow>, sink: &mut dyn EventSink) -> u64",
       "doc": ""
     },
@@ -32580,7 +32724,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/desktop/src/wiring/control/read/search.rs",
-      "line": 13,
+      "line": 14,
       "signature": "pub async fn run( ctx: &dyn ReadContext, session_id: &str, text: &str, filter: Option<SearchFilter>, limit: Option<u32>, sink: &mut dyn EventSink, ) -> (ControlOutcome, u64)",
       "doc": ""
     },
@@ -32972,7 +33116,7 @@
       "kind": "rust-trait",
       "name": "DriveContext",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 39,
+      "line": 40,
       "signature": "pub trait DriveContext: Send + Sync",
       "doc": "Narrow drive service surface for CLI write commands."
     },
@@ -32980,7 +33124,7 @@
       "kind": "rust-struct",
       "name": "AppDrive",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 108,
+      "line": 109,
       "signature": "pub struct AppDrive",
       "doc": "`AppState` adapter for drive write commands."
     },
@@ -32988,7 +33132,7 @@
       "kind": "rust-fn",
       "name": "from_state",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 114,
+      "line": 115,
       "signature": "pub fn from_state(state: &AppState) -> Self",
       "doc": ""
     },
@@ -32996,7 +33140,7 @@
       "kind": "rust-fn",
       "name": "resolve_for_write_cached",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 124,
+      "line": 125,
       "signature": "fn resolve_for_write_cached<'a>( &'a self, session_id: &'a str, address: &'a str, cache: &'a mut WriteFolderCache, ) -> BoxFuture<'a, Result<ResolvedPath, ResolveError>>",
       "doc": ""
     },
@@ -33004,7 +33148,7 @@
       "kind": "rust-fn",
       "name": "list_folder_strict",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 140,
+      "line": 141,
       "signature": "fn list_folder_strict<'a>( &'a self, session_id: &'a str, folder: Option<&'a EntryId>, ) -> BoxFuture<'a, Result<Vec<DriveEntry>, DomainError>>",
       "doc": ""
     },
@@ -33012,7 +33156,7 @@
       "kind": "rust-fn",
       "name": "get_entry",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 148,
+      "line": 149,
       "signature": "fn get_entry<'a>( &'a self, session_id: &'a str, id: &'a EntryId, ) -> BoxFuture<'a, Result<DriveEntryDetail, DomainError>>",
       "doc": ""
     },
@@ -33020,7 +33164,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 156,
+      "line": 157,
       "signature": "fn create_folder<'a>( &'a self, session_id: &'a str, request_id: &'a str, parent_id: Option<EntryId>, name: String, ) -> BoxFuture<'a, Result<FolderCreateOutcome, DomainError>>",
       "doc": ""
     },
@@ -33028,7 +33172,7 @@
       "kind": "rust-fn",
       "name": "rename_entry",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 170,
+      "line": 171,
       "signature": "fn rename_entry<'a>( &'a self, session_id: &'a str, request_id: &'a str, entry_id: EntryId, new_name: String, ) -> BoxFuture<'a, Result<RenameOutcome, DomainError>>",
       "doc": ""
     },
@@ -33036,7 +33180,7 @@
       "kind": "rust-fn",
       "name": "move_entries_with_hints",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 184,
+      "line": 185,
       "signature": "fn move_entries_with_hints<'a>( &'a self, session_id: &'a str, request_id: &'a str, entry_ids: Vec<EntryId>, target: Option<EntryId>, hints: MoveHints, ) -> BoxFuture<'a, Result<Vec<BatchItemResult>, DomainError>>",
       "doc": ""
     },
@@ -33044,7 +33188,7 @@
       "kind": "rust-fn",
       "name": "copy_entries",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 199,
+      "line": 200,
       "signature": "fn copy_entries<'a>( &'a self, session_id: &'a str, request_id: &'a str, entry_ids: Vec<EntryId>, target: Option<EntryId>, ) -> BoxFuture<'a, Result<Vec<BatchItemResult>, DomainError>>",
       "doc": ""
     },
@@ -33052,7 +33196,7 @@
       "kind": "rust-fn",
       "name": "pending_receipt",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 213,
+      "line": 214,
       "signature": "fn pending_receipt<'a>( &'a self, session_id: &'a str, request_id: &'a str, ) -> BoxFuture<'a, Result<MutationReceiptId, DomainError>>",
       "doc": ""
     },
@@ -33060,7 +33204,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 224,
+      "line": 225,
       "signature": "pub async fn run( ctx: &dyn DriveContext, call: &Call<'_>, request: &ControlRequest, sink: &mut dyn EventSink, ) -> (ControlOutcome, u64)",
       "doc": ""
     },
@@ -33068,7 +33212,7 @@
       "kind": "rust-fn",
       "name": "unknown_outcome_error",
       "path": "crates/desktop/src/wiring/control/write/drive/mod.rs",
-      "line": 1137,
+      "line": 1149,
       "signature": "pub(super) async fn unknown_outcome_error( ctx: &dyn DriveContext, session_id: &str, request_id: &str, known_receipt: Option<&MutationReceiptId>, ) -> ControlError",
       "doc": ""
     },
@@ -33108,7 +33252,7 @@
       "kind": "rust-fn",
       "name": "build",
       "path": "crates/desktop/src/wiring/control/write/extras/duplicates.rs",
-      "line": 159,
+      "line": 160,
       "signature": "fn build(folders: &[DuplicateFolder]) -> Self",
       "doc": ""
     },
@@ -33116,7 +33260,7 @@
       "kind": "rust-fn",
       "name": "chain",
       "path": "crates/desktop/src/wiring/control/write/extras/duplicates.rs",
-      "line": 178,
+      "line": 179,
       "signature": "fn chain<'a>(&'a self, entry: &'a DuplicateEntry) -> Vec<&'a str>",
       "doc": ""
     },
@@ -33124,7 +33268,7 @@
       "kind": "rust-fn",
       "name": "depth",
       "path": "crates/desktop/src/wiring/control/write/extras/duplicates.rs",
-      "line": 188,
+      "line": 189,
       "signature": "fn depth(&self, entry: &DuplicateEntry) -> usize",
       "doc": ""
     },
@@ -33132,7 +33276,7 @@
       "kind": "rust-fn",
       "name": "in_folder",
       "path": "crates/desktop/src/wiring/control/write/extras/duplicates.rs",
-      "line": 195,
+      "line": 196,
       "signature": "fn in_folder(&self, entry: &DuplicateEntry, folder_id: &str) -> bool",
       "doc": ""
     },
@@ -33140,7 +33284,7 @@
       "kind": "rust-fn",
       "name": "is_work",
       "path": "crates/desktop/src/wiring/control/write/extras/duplicates.rs",
-      "line": 199,
+      "line": 200,
       "signature": "fn is_work(&self, entry: &DuplicateEntry) -> bool",
       "doc": ""
     },
@@ -33148,7 +33292,7 @@
       "kind": "rust-fn",
       "name": "is_single",
       "path": "crates/desktop/src/wiring/control/write/extras/duplicates.rs",
-      "line": 205,
+      "line": 206,
       "signature": "fn is_single(&self, entry: &DuplicateEntry) -> bool",
       "doc": ""
     },
@@ -33316,7 +33460,7 @@
       "kind": "rust-trait",
       "name": "FindContext",
       "path": "crates/desktop/src/wiring/control/write/find.rs",
-      "line": 33,
+      "line": 32,
       "signature": "pub trait FindContext: Send + Sync",
       "doc": "Narrow services required by `find` (CLI-R17)."
     },
@@ -33324,7 +33468,7 @@
       "kind": "rust-struct",
       "name": "AppFind",
       "path": "crates/desktop/src/wiring/control/write/find.rs",
-      "line": 57,
+      "line": 56,
       "signature": "pub struct AppFind",
       "doc": "`AppState` adapter for `find`."
     },
@@ -33332,7 +33476,7 @@
       "kind": "rust-fn",
       "name": "from_state",
       "path": "crates/desktop/src/wiring/control/write/find.rs",
-      "line": 63,
+      "line": 62,
       "signature": "pub fn from_state(state: &AppState) -> Self",
       "doc": ""
     },
@@ -33340,7 +33484,7 @@
       "kind": "rust-fn",
       "name": "resolve_for_read",
       "path": "crates/desktop/src/wiring/control/write/find.rs",
-      "line": 72,
+      "line": 71,
       "signature": "fn resolve_for_read(&self, session: &str, path: &str) -> super::common::ResolveFuture<'_>",
       "doc": ""
     },
@@ -33348,7 +33492,7 @@
       "kind": "rust-fn",
       "name": "find_ids",
       "path": "crates/desktop/src/wiring/control/write/find.rs",
-      "line": 76,
+      "line": 75,
       "signature": "fn find_ids( &self, session_id: &str, query: FindQuery, ) -> BoxFuture<'_, Result<Option<FindHits>, DomainError>>",
       "doc": ""
     },
@@ -33356,7 +33500,7 @@
       "kind": "rust-fn",
       "name": "find_rows",
       "path": "crates/desktop/src/wiring/control/write/find.rs",
-      "line": 90,
+      "line": 89,
       "signature": "fn find_rows( &self, session_id: &str, entry_ids: Vec<String>, ) -> BoxFuture<'_, Result<Vec<IndexedRow>, DomainError>>",
       "doc": ""
     },
@@ -33364,7 +33508,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/desktop/src/wiring/control/write/find.rs",
-      "line": 107,
+      "line": 106,
       "signature": "pub async fn run( ctx: &dyn FindContext, call: &Call<'_>, request: &ControlRequest, sink: &mut dyn EventSink, ) -> (ControlOutcome, u64)",
       "doc": ""
     },
@@ -33532,7 +33676,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/desktop/src/wiring/control/write/library/mod.rs",
-      "line": 705,
+      "line": 694,
       "signature": "pub async fn run( ctx: &dyn LibraryContext, call: &Call<'_>, request: &ControlRequest, sink: &mut dyn EventSink, ) -> (ControlOutcome, u64)",
       "doc": ""
     },
@@ -33548,7 +33692,7 @@
       "kind": "rust-struct",
       "name": "AppOrganize",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 113,
+      "line": 122,
       "signature": "pub struct AppOrganize",
       "doc": "Production adapter backed by `AppState` services."
     },
@@ -33556,7 +33700,7 @@
       "kind": "rust-fn",
       "name": "from_state",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 121,
+      "line": 130,
       "signature": "pub fn from_state(state: &AppState) -> Self",
       "doc": ""
     },
@@ -33564,7 +33708,7 @@
       "kind": "rust-fn",
       "name": "service",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 130,
+      "line": 139,
       "signature": "fn service(&self) -> Result<Arc<LibraryService>, DomainError>",
       "doc": ""
     },
@@ -33572,7 +33716,7 @@
       "kind": "rust-fn",
       "name": "busy_count",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 138,
+      "line": 147,
       "signature": "pub fn busy_count(&self) -> usize",
       "doc": ""
     },
@@ -33580,7 +33724,7 @@
       "kind": "rust-fn",
       "name": "find_works",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 146,
+      "line": 155,
       "signature": "fn find_works<'a>( &'a self, call: &'a Call<'_>, works: &'a [String], ) -> super::common::WorkIdsFuture<'a>",
       "doc": ""
     },
@@ -33588,7 +33732,7 @@
       "kind": "rust-fn",
       "name": "resolve_folder",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 156,
+      "line": 165,
       "signature": "fn resolve_folder<'a>( &'a self, call: &'a Call<'_>, folder: &'a str, ) -> BoxFuture<'a, Result<String, ControlError>>",
       "doc": ""
     },
@@ -33596,7 +33740,7 @@
       "kind": "rust-fn",
       "name": "organize_preview",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 192,
+      "line": 201,
       "signature": "fn organize_preview<'a>( &'a self, call: &'a Call<'_>, folder_ids: Vec<String>, destination_id: String, all_together: bool, ) -> BoxFuture<'a, Result<OrganizePlanStart, DomainError>>",
       "doc": ""
     },
@@ -33604,7 +33748,7 @@
       "kind": "rust-fn",
       "name": "organize_plan_page",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 206,
+      "line": 215,
       "signature": "fn organize_plan_page<'a>( &'a self, call: &'a Call<'_>, plan_id: &'a str, cursor: Option<&'a str>, limit: u32, ) -> BoxFuture<'a, Result<OrganizePlanPage, DomainError>>",
       "doc": ""
     },
@@ -33612,15 +33756,23 @@
       "kind": "rust-fn",
       "name": "organize_start",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 219,
+      "line": 228,
       "signature": "fn organize_start<'a>( &'a self, call: &'a Call<'_>, plan_id: &'a str, selected_rows: Option<Vec<String>>, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> BoxFuture<'a, Result<String, DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "entry_paths",
+      "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
+      "line": 242,
+      "signature": "fn entry_paths<'a>( &'a self, call: &'a Call<'_>, ids: Vec<String>, ) -> BoxFuture<'a, std::collections::HashMap<String, String>>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "organize_status",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 233,
+      "line": 274,
       "signature": "fn organize_status<'a>( &'a self, call: &'a Call<'_>, ) -> BoxFuture<'a, Result<Option<OrganizeStatusView>, DomainError>>",
       "doc": ""
     },
@@ -33628,7 +33780,7 @@
       "kind": "rust-fn",
       "name": "organize_stop",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 240,
+      "line": 281,
       "signature": "fn organize_stop<'a>( &'a self, call: &'a Call<'_>, run_id: Option<&'a str>, ) -> BoxFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -33636,7 +33788,7 @@
       "kind": "rust-fn",
       "name": "organize_resume",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 256,
+      "line": 297,
       "signature": "fn organize_resume<'a>( &'a self, call: &'a Call<'_>, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> BoxFuture<'a, Result<String, DomainError>>",
       "doc": ""
     },
@@ -33644,7 +33796,7 @@
       "kind": "rust-fn",
       "name": "organize_undo",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 268,
+      "line": 309,
       "signature": "fn organize_undo<'a>( &'a self, call: &'a Call<'_>, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> BoxFuture<'a, Result<String, DomainError>>",
       "doc": ""
     },
@@ -33652,7 +33804,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/desktop/src/wiring/control/write/organize/mod.rs",
-      "line": 279,
+      "line": 320,
       "signature": "pub async fn run( ctx: &dyn OrganizeContext, call: &Call<'_>, request: &ControlRequest, sink: &mut dyn EventSink, ) -> (ControlOutcome, u64)",
       "doc": ""
     },
@@ -33892,7 +34044,7 @@
       "kind": "rust-struct",
       "name": "AppSubtitle",
       "path": "crates/desktop/src/wiring/control/write/subtitle.rs",
-      "line": 67,
+      "line": 73,
       "signature": "pub struct AppSubtitle",
       "doc": "`AppState` adapter for the CLI `subtitle` command."
     },
@@ -33900,7 +34052,7 @@
       "kind": "rust-fn",
       "name": "from_state",
       "path": "crates/desktop/src/wiring/control/write/subtitle.rs",
-      "line": 75,
+      "line": 81,
       "signature": "pub fn from_state(state: &AppState) -> Self",
       "doc": ""
     },
@@ -33908,7 +34060,7 @@
       "kind": "rust-fn",
       "name": "resolve_for_write",
       "path": "crates/desktop/src/wiring/control/write/subtitle.rs",
-      "line": 85,
+      "line": 91,
       "signature": "fn resolve_for_write<'a>( &'a self, session_id: &'a str, address: &'a str, ) -> BoxFuture<'a, Result<ResolvedPath, ResolveError>>",
       "doc": ""
     },
@@ -33916,7 +34068,7 @@
       "kind": "rust-fn",
       "name": "get_entry",
       "path": "crates/desktop/src/wiring/control/write/subtitle.rs",
-      "line": 93,
+      "line": 99,
       "signature": "fn get_entry<'a>( &'a self, sid: &'a str, id: &'a EntryId, ) -> super::common::EntryDetailFuture<'a>",
       "doc": ""
     },
@@ -33924,15 +34076,23 @@
       "kind": "rust-fn",
       "name": "watch",
       "path": "crates/desktop/src/wiring/control/write/subtitle.rs",
-      "line": 101,
+      "line": 107,
       "signature": "fn watch(&self) -> watch::Receiver<Vec<RunSnapshot>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "wait_for_parts_look",
+      "path": "crates/desktop/src/wiring/control/write/subtitle.rs",
+      "line": 111,
+      "signature": "fn wait_for_parts_look(&self) -> BoxFuture<'_, bool>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/desktop/src/wiring/control/write/subtitle.rs",
-      "line": 105,
+      "line": 123,
       "signature": "fn start<'a>( &'a self, session_id: &'a str, request: StartRequest, ) -> BoxFuture<'a, Result<StartOutcome, DomainError>>",
       "doc": ""
     },
@@ -33940,7 +34100,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/desktop/src/wiring/control/write/subtitle.rs",
-      "line": 116,
+      "line": 134,
       "signature": "pub async fn run( ctx: &dyn SubtitleContext, call: &Call<'_>, request: &ControlRequest, sink: &mut dyn EventSink, ) -> (ControlOutcome, u64)",
       "doc": ""
     },
@@ -34084,7 +34244,7 @@
       "kind": "rust-fn",
       "name": "task_to_row",
       "path": "crates/desktop/src/wiring/control/write/transfers/mod.rs",
-      "line": 811,
+      "line": 842,
       "signature": "pub(super) fn task_to_row(task: &TransferTaskView) -> TransferRow",
       "doc": ""
     },
@@ -34092,7 +34252,7 @@
       "kind": "rust-fn",
       "name": "job_to_row",
       "path": "crates/desktop/src/wiring/control/write/transfers/mod.rs",
-      "line": 832,
+      "line": 867,
       "signature": "pub(super) fn job_to_row(job: &UploadFolderJobView) -> TransferRow",
       "doc": ""
     },
@@ -34100,7 +34260,7 @@
       "kind": "rust-fn",
       "name": "wait_ended",
       "path": "crates/desktop/src/wiring/control/write/transfers/mod.rs",
-      "line": 861,
+      "line": 901,
       "signature": "pub(super) fn wait_ended(state: TransferState) -> bool",
       "doc": ""
     },
@@ -34284,7 +34444,7 @@
       "kind": "rust-fn",
       "name": "for_transfers",
       "path": "crates/desktop/src/wiring/control/write/wait.rs",
-      "line": 20,
+      "line": 21,
       "signature": "pub async fn for_transfers( ctx: &dyn TransfersContext, call: &Call<'_>, ids: &[String], wait: ControlWait, sink: &mut dyn EventSink, ) -> (ControlOutcome, u64)",
       "doc": ""
     },
@@ -39732,7 +39892,7 @@
       "kind": "rust-struct",
       "name": "TransferRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 78,
+      "line": 80,
       "signature": "pub struct TransferRow",
       "doc": ""
     },
@@ -39740,7 +39900,7 @@
       "kind": "rust-struct",
       "name": "TaskRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 92,
+      "line": 94,
       "signature": "pub struct TaskRow",
       "doc": "An offline task."
     },
@@ -39748,7 +39908,7 @@
       "kind": "rust-struct",
       "name": "ItemRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 104,
+      "line": 106,
       "signature": "pub struct ItemRow",
       "doc": ""
     },
@@ -39756,7 +39916,7 @@
       "kind": "rust-struct",
       "name": "DuplicateRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 112,
+      "line": 114,
       "signature": "pub struct DuplicateRow",
       "doc": ""
     },
@@ -39764,7 +39924,7 @@
       "kind": "rust-struct",
       "name": "ArchiveRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 121,
+      "line": 123,
       "signature": "pub struct ArchiveRow",
       "doc": ""
     },
@@ -39772,7 +39932,7 @@
       "kind": "rust-struct",
       "name": "HistoryRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 130,
+      "line": 132,
       "signature": "pub struct HistoryRow",
       "doc": ""
     },
@@ -39780,7 +39940,7 @@
       "kind": "rust-struct",
       "name": "WorkRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 139,
+      "line": 141,
       "signature": "pub struct WorkRow",
       "doc": ""
     },
@@ -39788,7 +39948,7 @@
       "kind": "rust-struct",
       "name": "WorkMore",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 155,
+      "line": 157,
       "signature": "pub struct WorkMore",
       "doc": ""
     },
@@ -39796,7 +39956,7 @@
       "kind": "rust-struct",
       "name": "NameRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 167,
+      "line": 169,
       "signature": "pub struct NameRow",
       "doc": ""
     },
@@ -39804,7 +39964,7 @@
       "kind": "rust-struct",
       "name": "RootRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 175,
+      "line": 177,
       "signature": "pub struct RootRow",
       "doc": ""
     },
@@ -39812,7 +39972,7 @@
       "kind": "rust-struct",
       "name": "ScrapeCandidate",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 183,
+      "line": 185,
       "signature": "pub struct ScrapeCandidate",
       "doc": ""
     },
@@ -39820,7 +39980,7 @@
       "kind": "rust-struct",
       "name": "ScrapeRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 192,
+      "line": 194,
       "signature": "pub struct ScrapeRow",
       "doc": ""
     },
@@ -39828,7 +39988,7 @@
       "kind": "rust-struct",
       "name": "OrganizeRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 202,
+      "line": 204,
       "signature": "pub struct OrganizeRow",
       "doc": ""
     },
@@ -39836,7 +39996,7 @@
       "kind": "rust-struct",
       "name": "CollectionRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 213,
+      "line": 215,
       "signature": "pub struct CollectionRow",
       "doc": ""
     },
@@ -39844,7 +40004,7 @@
       "kind": "rust-struct",
       "name": "ShareRow",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 221,
+      "line": 223,
       "signature": "pub struct ShareRow",
       "doc": ""
     },
@@ -39852,7 +40012,7 @@
       "kind": "rust-struct",
       "name": "ControlReply",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 235,
+      "line": 237,
       "signature": "pub struct ControlReply",
       "doc": "Last frame of a connection."
     },
@@ -39860,7 +40020,7 @@
       "kind": "rust-enum",
       "name": "ControlOutcome",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 243,
+      "line": 245,
       "signature": "pub enum ControlOutcome",
       "doc": ""
     },
@@ -39868,7 +40028,7 @@
       "kind": "rust-enum",
       "name": "ControlData",
       "path": "crates/domain/src/control/reply.rs",
-      "line": 255,
+      "line": 257,
       "signature": "pub enum ControlData",
       "doc": ""
     },
@@ -41722,9 +41882,17 @@
     },
     {
       "kind": "rust-const",
+      "name": "SEARCH_FIND_FOLDER_WALK_MAX",
+      "path": "crates/domain/src/limits.rs",
+      "line": 208,
+      "signature": "pub const SEARCH_FIND_FOLDER_WALK_MAX: usize = 2_000",
+      "doc": "CLI-R17 `find <folder>`: walk subfolders via `idx_search_entries_folder` and"
+    },
+    {
+      "kind": "rust-const",
       "name": "SHARED_HANDLE_CAP",
       "path": "crates/domain/src/limits.rs",
-      "line": 207,
+      "line": 211,
       "signature": "pub const SHARED_HANDLE_CAP: usize = 16",
       "doc": "Per-account in-memory external share handle cap (LC-116)."
     },

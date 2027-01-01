@@ -202,6 +202,10 @@ pub const LIBRARY_ENTITY_PAGE_MAX: u32 = 500;
 pub const LIBRARY_WORKS_PAGE_MAX: u32 = 96;
 /// CLI-R17 `find`: keep a bounded heap below this result limit, else sort all.
 pub const SEARCH_FIND_HEAP_CAP_THRESHOLD: usize = 10_000;
+/// CLI-R17 `find <folder>`: walk subfolders via `idx_search_entries_folder` and
+/// read direct children via `idx_search_entries_parent` while the tree stays
+/// below this folder count; larger subtrees fall back to one pass.
+pub const SEARCH_FIND_FOLDER_WALK_MAX: usize = 2_000;
 
 /// Per-account in-memory external share handle cap (LC-116).
 pub const SHARED_HANDLE_CAP: usize = 16;

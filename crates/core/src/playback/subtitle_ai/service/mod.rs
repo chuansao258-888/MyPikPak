@@ -96,6 +96,11 @@ impl SubtitleAiService {
         self.snapshots.subscribe()
     }
 
+    /// Current component readiness snapshot (empty before the first look finishes).
+    pub fn parts_watch(&self) -> watch::Receiver<Vec<super::PartStatus>> {
+        self.deps.parts.watch()
+    }
+
     /// Work that must keep a hidden app alive, including a download before its first progress update.
     pub fn busy(&self) -> bool {
         let state = lock(&self.state);

@@ -117,19 +117,20 @@ pub(super) async fn run_duplicates(
             let path = if entry.parent_path.is_empty() || entry.parent_path == "/" {
                 format!("/{}", entry.name)
             } else {
-                format!("{}/{}", entry.parent_path.trim_end_matches('/'), entry.name)
+                crate::wiring::control::paths::label_child_path(&entry.parent_path, &entry.name)
             };
             rows.push(ControlRow::Duplicate(DuplicateRow {
                 group: group_number,
                 keep,
                 verified,
                 entry: EntryRow {
-                    id: entry.id.0,
+                    id: Some(entry.id.0),
                     name: entry.name,
                     category: EntryCategory::Other,
                     path: Some(path),
                     size_bytes: Some(size_bytes),
                     modified_at: entry.modified_at_ms.map(format_rfc3339_utc_ms),
+                    purge_at: None,
                     old_path: None,
                     starred: Some(entry.starred),
                 },

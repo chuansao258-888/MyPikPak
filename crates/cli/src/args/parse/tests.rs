@@ -142,7 +142,13 @@ fn cli_r11_every_command_becomes_its_request() {
                 wait: ControlWait::Done,
             },
         ),
-        ("transfers list", TransfersList),
+        (
+            "transfers list",
+            TransfersList {
+                state: None,
+                limit: Some(100),
+            },
+        ),
         (
             "transfers pause --all",
             TransfersPause {
@@ -352,4 +358,58 @@ fn cli_r18_service_batch_limits_are_enforced() {
         let error = refused(&line(max + 1));
         assert!(error.message.contains(&max.to_string()), "{prefix}");
     }
+}
+
+#[test]
+fn cli_r9_git_bash_paths() {
+    assert_eq!(item_of("//A/B").unwrap(), "/A/B");
+    assert_eq!(item_of("///A/B").unwrap(), "/A/B");
+    let err = item_of("C:/Program Files/Git/A/B").unwrap_err();
+    assert_eq!(err.code, ControlErrorCode::Usage);
+    assert!(
+        err.hint
+            .contains("Git Bash changes a leading /: write //A/B or set MSYS_NO_PATHCONV=1."),
+        "{}",
+        err.hint
+    );
+    let err_bs = item_of(r"D:\A\B").unwrap_err();
+    assert!(
+        err_bs.hint.contains("MSYS_NO_PATHCONV=1"),
+        "{}",
+        err_bs.hint
+    );
+
+    // Local paths of upload and download --to are untouched.
+    let parsed_upload = parse(&words(r"upload C:\tmp\a.mkv --to //Movies")).unwrap();
+    assert!(matches!(
+        parsed_upload.1,
+        Action::Send(call)
+            if matches!(&call.request, ControlRequest::Upload { local_paths, folder, .. }
+                if local_paths == &[r"C:\tmp\a.mkv"] && folder == "/Movies")
+    ));
+    let parsed_dl = parse(&words(r"download //Movies/a.mkv --to D:\Videos")).unwrap();
+    assert!(matches!(
+        parsed_dl.1,
+        Action::Send(call)
+            if matches!(&call.request, ControlRequest::Download { items, local_folder, .. }
+                if items == &["/Movies/a.mkv"] && local_folder.as_deref() == Some(r"D:\Videos"))
+    ));
+
+    // Help mentions the same hint in text and JSON.
+    assert!(
+        crate::args::help::overview()
+            .contains("Git Bash changes a leading /: write //A/B or set MSYS_NO_PATHCONV=1.")
+    );
+    assert!(
+        crate::args::help_tree(None)["gitBashHint"]
+            .as_str()
+            .unwrap()
+            .contains("MSYS_NO_PATHCONV=1")
+    );
+    let name_help = crate::args::text_of(Some("find"));
+    assert!(
+        name_help.contains("Name contains this text; * and ? make a pattern of the whole name")
+    );
+    let dup_help = crate::args::text_of(Some("duplicates"));
+    assert!(dup_help.contains("Only files larger than this size (1MB)"));
 }

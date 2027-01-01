@@ -449,10 +449,10 @@ async fn cli_r18_duplicates_deletes_nothing() {
     assert_eq!(sink.rows.len(), 2);
     match (&sink.rows[0], &sink.rows[1]) {
         (ControlRow::Duplicate(a), ControlRow::Duplicate(b)) => {
-            assert_eq!(a.entry.id, "orig");
+            assert_eq!(a.entry.id.as_deref(), Some("orig"));
             assert!(a.keep);
             assert_eq!(a.verified, Some(true));
-            assert_eq!(b.entry.id, "copy");
+            assert_eq!(b.entry.id.as_deref(), Some("copy"));
             assert!(!b.keep);
             assert_eq!(b.verified, Some(true));
         }
@@ -618,7 +618,7 @@ async fn cli_r18_history_is_read_only() {
     );
     match &sink.rows[0] {
         ControlRow::History(row) => {
-            assert_eq!(row.entry.id, "f-1");
+            assert_eq!(row.entry.id.as_deref(), Some("f-1"));
             assert_eq!(row.position_ms, Some(12_000));
             assert_eq!(row.duration_ms, Some(60_000));
         }

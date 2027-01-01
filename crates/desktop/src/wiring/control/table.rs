@@ -72,7 +72,7 @@ pub async fn dispatch(
             Ok(call) => write::extras::run(areas.extras.as_ref(), &call, request, sink).await,
             Err(code) => (ControlOutcome::Error(fixed_error(code)), 0),
         },
-        ControlRequest::TransfersList
+        ControlRequest::TransfersList { .. }
         | ControlRequest::TransfersPause { .. }
         | ControlRequest::TransfersResume { .. }
         | ControlRequest::TransfersCancel { .. }
@@ -262,7 +262,7 @@ pub fn request_write(request: &ControlRequest) -> Option<&ControlWrite> {
         | ControlRequest::Info { .. }
         | ControlRequest::Search { .. }
         | ControlRequest::TrashList { .. }
-        | ControlRequest::TransfersList
+        | ControlRequest::TransfersList { .. }
         | ControlRequest::TasksList { .. }
         | ControlRequest::Find { .. }
         | ControlRequest::Duplicates { .. }
@@ -337,7 +337,7 @@ pub fn command_op(request: &ControlRequest) -> &'static str {
         ControlRequest::TrashRestore { .. } => "cli.trash.restore",
         ControlRequest::Upload { .. } => "cli.upload",
         ControlRequest::Download { .. } => "cli.download",
-        ControlRequest::TransfersList => "cli.transfers.list",
+        ControlRequest::TransfersList { .. } => "cli.transfers.list",
         ControlRequest::TransfersPause { .. } => "cli.transfers.pause",
         ControlRequest::TransfersResume { .. } => "cli.transfers.resume",
         ControlRequest::TransfersCancel { .. } => "cli.transfers.cancel",
@@ -396,10 +396,7 @@ mod tests {
     use mypikpak_domain::{
         account::AccountQuota,
         control::{ControlData, ControlRow, ControlWait},
-        drive::{
-            DriveEntry, DriveEntryDetail, DriveListQuery, DrivePage, EntryCategory, EntryId,
-            EntryKind,
-        },
+        drive::{DriveEntry, DriveEntryDetail, DrivePage, EntryCategory, EntryId, EntryKind},
         error::DomainError,
         limits::CONTROL_EVENT_MAX_ROWS,
         search::{SearchCoverage, SearchFilter, SearchPage},
@@ -457,16 +454,19 @@ mod tests {
             Box::pin(async move { result })
         }
 
-        fn list_directory(
+        fn list_folder_live(
             &self,
             _session_id: &str,
-            _query: DriveListQuery,
-        ) -> BoxFuture<'_, Result<DrivePage, DomainError>> {
-            let page = self.pages.lock().unwrap().pop_front().unwrap_or(DrivePage {
-                items: Vec::new(),
-                next_cursor: None,
-            });
-            Box::pin(async move { Ok(page) })
+            _folder: Option<&EntryId>,
+        ) -> BoxFuture<'_, Result<Vec<DriveEntry>, DomainError>> {
+            let items = self
+                .pages
+                .lock()
+                .unwrap()
+                .drain(..)
+                .flat_map(|page| page.items)
+                .collect();
+            Box::pin(async move { Ok(items) })
         }
 
         fn get_entry(
@@ -656,7 +656,7 @@ mod tests {
             })
         );
         match &sink.chunks[0][0] {
-            ControlRow::Entry(row) => assert_eq!(row.id, "dir-1"),
+            ControlRow::Entry(row) => assert_eq!(row.id.as_deref(), Some("dir-1")),
             _ => panic!("expected entry row"),
         }
     }
