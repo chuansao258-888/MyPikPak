@@ -116,7 +116,11 @@ pub const SAI_ROUND_END_SILENCE_MS: u64 = 300;
 /// before later rounds stop searching for the spoken language.
 pub const SAI_LANGUAGE_SURE_SUM: f32 = 3.0;
 /// Milliseconds of finished film worth one prior vote when a run resumes.
-pub const SAI_LANGUAGE_MS_PER_VOTE: f32 = 60_000.0;
+pub const SAI_LANGUAGE_MS_PER_VOTE: f32 = 600_000.0;
+/// Prior vote given to a language hinted by the film name.
+pub const SAI_LANGUAGE_HINT_VOTE: f32 = 1.5;
+/// Lines per minute at which a round's language votes count at full weight.
+pub const SAI_LANGUAGE_LINES_PER_MINUTE: f32 = 5.0;
 /// SAI-R5: a seek further than this outside the finished part moves the start.
 pub const SAI_SEEK_MOVES_START_MS: u64 = 60_000;
 /// Lines of one block for the translator, and the lines before it as background.

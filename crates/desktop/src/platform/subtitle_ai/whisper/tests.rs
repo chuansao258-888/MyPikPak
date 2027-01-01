@@ -267,7 +267,7 @@ fn sai_r8_the_log_of_listening_holds_numbers_only() {
         (PartId::SileroVad, vad),
     ]));
     let runner = Arc::new(ScriptedRunner::new(move |index, spec| {
-        if index == 0 {
+        if index == 0 || index == 2 {
             return Ok(ok_output(
                 b"Speech segment 0: start = 10, end = 80\n",
                 marker.as_bytes(),
@@ -288,8 +288,15 @@ fn sai_r8_the_log_of_listening_holds_numbers_only() {
     }));
     let engine = WhisperEngine::with_runner(paths.clone(), runner);
 
-    let (result, events) = capture_events(|| runtime.block_on(engine.listen(&sound, None, &[])));
-    let heard = result.unwrap();
+    let (result, events) = capture_events(|| {
+        runtime.block_on(async {
+            let found = engine.find_language(&sound).await?;
+            let heard = engine.listen(&sound, None, &[]).await?;
+            Ok::<_, DomainError>((found, heard))
+        })
+    });
+    let (found, heard) = result.unwrap();
+    assert_eq!(found.len(), 1);
     assert_eq!(heard.lines.len(), 1);
     assert_eq!(events.len(), 2);
     let (_, lang_target, lang_line) = &events[0];
@@ -394,7 +401,7 @@ async fn sai_r3_a_found_or_picked_model_is_used_where_it_is() {
         vad,
     });
     let runner = Arc::new(ScriptedRunner::new(|index, spec| {
-        if index == 0 {
+        if index == 0 || index == 2 {
             return Ok(ok_output(b"Speech segment 0: start = 0, end = 50\n", b""));
         }
         if index == 1 {
@@ -408,19 +415,21 @@ async fn sai_r3_a_found_or_picked_model_is_used_where_it_is() {
         Ok(ok_output(b"", b""))
     }));
     let engine = WhisperEngine::with_runner(paths, runner.clone());
+    engine.find_language(&sound).await.unwrap();
     engine.listen(&sound, None, &[]).await.unwrap();
 
     let calls = runner.calls();
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 4);
     assert!(calls[0].program.ends_with(VAD_EXE));
     assert!(calls[1].program.ends_with(CLI_EXE));
-    assert!(calls[2].program.ends_with(CLI_EXE));
+    assert!(calls[2].program.ends_with(VAD_EXE));
+    assert!(calls[3].program.ends_with(CLI_EXE));
     assert_eq!(
         arg_after(&calls[1], "-m").as_deref(),
         Some(picked_model.to_string_lossy().as_ref())
     );
     assert_eq!(
-        arg_after(&calls[2], "-m").as_deref(),
+        arg_after(&calls[3], "-m").as_deref(),
         Some(picked_model.to_string_lossy().as_ref())
     );
     assert!(picked_model.exists());
@@ -587,11 +596,11 @@ async fn sai_r5_the_language_is_found_at_several_places() {
     let sound = make_sound_file(dir.path(), 0, 600_000);
 
     let paths = Arc::new(MapPaths::new(vec![
-        (PartId::WhisperCpu, engine_dir),
-        (PartId::WhisperLargeV3, model),
-        (PartId::SileroVad, vad),
+        (PartId::WhisperCpu, engine_dir.clone()),
+        (PartId::WhisperLargeV3, model.clone()),
+        (PartId::SileroVad, vad.clone()),
     ]));
-    let runner = Arc::new(ScriptedRunner::new(|index, spec| {
+    let runner = Arc::new(ScriptedRunner::new(|index, _spec| {
         if index == 0 {
             let mut out = String::new();
             for i in 0..40u64 {
@@ -603,24 +612,19 @@ async fn sai_r5_the_language_is_found_at_several_places() {
             }
             return Ok(ok_output(out.as_bytes(), b""));
         }
-        if index == 1 {
-            let stderr = "\
+        let stderr = "\
 whisper_full_with_state: auto-detected language: en (p = 0.90)
 whisper_full_with_state: auto-detected language: ja (p = 0.60)
 whisper_full_with_state: auto-detected language: ja (p = 0.60)
 whisper_full_with_state: auto-detected language: ja (p = 0.60)
 ";
-            return Ok(ok_output(b"", stderr.as_bytes()));
-        }
-        let stem = arg_after(spec, "-of").unwrap();
-        std::fs::write(format!("{stem}.json"), sample_ojf("ok")).unwrap();
-        Ok(ok_output(b"", b""))
+        Ok(ok_output(b"", stderr.as_bytes()))
     }));
-    let engine = WhisperEngine::with_runner(paths, runner.clone());
+    let engine = WhisperEngine::with_runner(paths.clone(), runner.clone());
 
-    let heard = engine.listen(&sound, None, &[]).await.unwrap();
+    let found = engine.find_language(&sound).await.unwrap();
     let calls = runner.calls();
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 2);
 
     let lang_call = &calls[1];
     assert!(lang_call.program.ends_with(CLI_EXE));
@@ -629,13 +633,36 @@ whisper_full_with_state: auto-detected language: ja (p = 0.60)
     assert!(!lang_call.args.iter().any(|arg| arg == "-np"));
     assert!(args_after(lang_call, "-f").len() >= 4);
 
-    let first_pass = &calls[2];
-    assert_eq!(arg_after(first_pass, "-l").as_deref(), Some("ja"));
-    assert_eq!(heard.votes.len(), 2);
-    assert_eq!(heard.votes[0].0.as_str(), "en");
-    assert!((heard.votes[0].1 - 0.9).abs() < 1e-4);
-    assert_eq!(heard.votes[1].0.as_str(), "ja");
-    assert!((heard.votes[1].1 - 1.8).abs() < 1e-4);
+    // Raw per-place entries, not summed.
+    assert_eq!(found.len(), 4);
+    assert_eq!(found[0].0.as_str(), "en");
+    assert!((found[0].1 - 0.9).abs() < 1e-4);
+    assert!(
+        found[1..]
+            .iter()
+            .all(|(code, p)| code.as_str() == "ja" && (*p - 0.6).abs() < 1e-4)
+    );
+    assert!(remaining_part_files(dir.path()).is_empty());
+    assert!(sound.path.exists());
+
+    // Cut files are also removed after an engine error.
+    let failing = Arc::new(ScriptedRunner::new(|index, _spec| {
+        if index == 0 {
+            let out = "Speech segment 0: start = 0, end = 1000\n";
+            return Ok(ok_output(out.as_bytes(), b""));
+        }
+        Ok(Output {
+            code: Some(1),
+            stdout: Vec::new(),
+            stderr: b"boom".to_vec(),
+            cut: false,
+        })
+    }));
+    let engine = WhisperEngine::with_runner(paths, failing);
+    assert_eq!(
+        engine.find_language(&sound).await.unwrap_err(),
+        DomainError::FileFailed
+    );
     assert!(remaining_part_files(dir.path()).is_empty());
     assert!(sound.path.exists());
 }

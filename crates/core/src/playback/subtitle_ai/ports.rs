@@ -46,9 +46,16 @@ pub trait SoundSource: Send + Sync {
 }
 
 pub trait SpeechEngine: Send + Sync {
+    /// Finds the spoken language at several voice places, returning one raw
+    /// `(code, p)` entry per place (not summed). Empty when nobody speaks or
+    /// nothing was readable.
+    fn find_language<'a>(
+        &'a self,
+        sound: &'a SoundFile,
+    ) -> PinFuture<'a, Result<Vec<(LanguageCode, f32)>, DomainError>>;
     /// First pass: `pieces` is empty and the whole file is heard with the voice
     /// detector. Second pass: only `pieces`, each written down alone.
-    /// `language`: `None` lets the engine find it.
+    /// `language`: `None` lets the engine listen with auto detection.
     // reuse-ignore: port function; `Heard` is what it returns
     fn listen<'a>(
         &'a self,

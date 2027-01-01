@@ -159,6 +159,28 @@ impl SoundSource for World {
 }
 
 impl SpeechEngine for World {
+    fn find_language<'a>(
+        &'a self,
+        sound: &'a SoundFile,
+    ) -> PinFuture<'a, Result<Vec<(LanguageCode, f32)>, DomainError>> {
+        Box::pin(async move {
+            self.pass(format!("find_language {}", sound.piece.start_ms))
+                .await?;
+            if let Some(queued) = lock(&self.votes_queue).pop_front() {
+                return Ok(queued);
+            }
+            if self.silent.load(Ordering::Relaxed) {
+                return Ok(Vec::new());
+            }
+            let found = if sound.piece.start_ms < self.english_until.load(Ordering::Relaxed) {
+                "en"
+            } else {
+                "ja"
+            };
+            Ok(vec![(LanguageCode::parse(found).unwrap(), 1.0)])
+        })
+    }
+
     fn listen<'a>(
         &'a self,
         sound: &'a SoundFile,
@@ -200,18 +222,10 @@ impl SpeechEngine for World {
                 })
                 .collect();
             let detected = LanguageCode::parse(found).unwrap();
-            let votes = if language.is_some() || is_silent {
-                Vec::new()
-            } else if let Some(queued) = lock(&self.votes_queue).pop_front() {
-                queued
-            } else {
-                vec![(detected.clone(), 1.0)]
-            };
             Ok(Heard {
                 language: language.cloned().unwrap_or(detected),
                 lines,
                 voices,
-                votes,
             })
         })
     }

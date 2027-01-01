@@ -434,6 +434,7 @@ fn all_requests(upload_path: &str) -> Vec<ControlRequest> {
             write: dry_write("dry-subtitle"),
             video: "/a.mkv".into(),
             to_lang: "zh".into(),
+            from_lang: None,
             wait: ControlWait::Queued,
         },
     ]

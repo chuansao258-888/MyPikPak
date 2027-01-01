@@ -33,8 +33,8 @@ struct Work {
     cursor: Cursor,
     /// Sum of language votes across rounds, in memory only.
     votes: Vec<(LanguageCode, f32)>,
-    /// Earlier rounds are forgotten at most once when the leader changes.
-    restarted_for_language: bool,
+    /// Languages in which kept rounds of this run were heard before becoming sure.
+    heard_languages: Vec<LanguageCode>,
 }
 
 impl ActiveRun {
@@ -44,6 +44,12 @@ impl ActiveRun {
         position_ms: u64,
         shared: bool,
     ) -> Self {
+        let mut heard_languages = Vec::new();
+        if (!stored.lines.is_empty() || !stored.done_pieces.is_empty())
+            && let Some(source) = &stored.source
+        {
+            heard_languages.push(source.clone());
+        }
         Self {
             run_id: stored.request_id.clone(),
             key: stored.key.clone(),
@@ -55,7 +61,7 @@ impl ActiveRun {
                 votes: language::first_votes(&stored),
                 stored,
                 cursor: Cursor::at(position_ms),
-                restarted_for_language: false,
+                heard_languages,
             }),
         }
     }
@@ -162,38 +168,57 @@ impl ActiveRun {
         language::sure(&work.votes)
     }
 
-    /// Adds a round's votes, updates `stored.source` to the leader, and forgets
-    /// earlier rounds once if the leader differs from the previous source.
-    // reuse-ignore: Locks run state, delegates vote summing to language::add_votes, and manages one-shot restart.
-    pub(super) fn record_votes(&self, votes: &[(LanguageCode, f32)]) -> Option<LanguageCode> {
-        let mut work = lock(&self.work);
-        if work.stored.asked_source.is_some() {
-            return None;
-        }
-        language::add_votes(&mut work.votes, votes);
-        let leader = language::leader(&work.votes)?;
-        let changed = work
-            .stored
-            .source
-            .as_ref()
-            .is_some_and(|prev| prev != &leader);
-        if changed
-            && !work.restarted_for_language
-            && (!work.stored.lines.is_empty() || !work.stored.done_pieces.is_empty())
-        {
-            work.stored.lines.clear();
-            work.stored.done_pieces.clear();
-            work.restarted_for_language = true;
-        }
-        work.stored.source = Some(leader.clone());
-        Some(leader)
+    /// Picks the language to listen in for this round from votes so far plus
+    /// squared votes of `found` (without the line-rate factor).
+    pub(super) fn pick_language(&self, found: &[(LanguageCode, f32)]) -> Option<LanguageCode> {
+        let work = lock(&self.work);
+        let mut candidate = work.votes.clone();
+        language::add_votes(&mut candidate, &language::squared_votes(found));
+        language::leader(&candidate)
     }
 
-    pub(super) fn set_source(&self, language: LanguageCode) {
-        let stored = &mut lock(&self.work).stored;
-        if stored.asked_source.is_none() && stored.source.is_none() {
-            stored.source = Some(language);
+    /// Adds a looked-for round's weighted votes. Once the language becomes sure,
+    /// forgets earlier rounds if any kept round (or this one) used another
+    /// language. Returns `false` when this round itself used another language
+    /// and must be left out so the cursor hears it again.
+    // reuse-ignore: Updates in-memory votes after a looked-for round and forgets wrong-language rounds once sure.
+    pub(super) fn finish_language_round(
+        &self,
+        found: &[(LanguageCode, f32)],
+        round_language: &LanguageCode,
+        kept_lines: usize,
+        piece_ms: u64,
+    ) -> bool {
+        let mut work = lock(&self.work);
+        if work.stored.asked_source.is_some() {
+            return true;
         }
+        let round_votes = language::votes_of(found, kept_lines, piece_ms);
+        language::add_votes(&mut work.votes, &round_votes);
+        if let Some(sure_lang) = language::sure(&work.votes) {
+            let any_other = work.heard_languages.iter().any(|lang| lang != &sure_lang)
+                || round_language != &sure_lang;
+            if any_other {
+                work.stored.lines.clear();
+                work.stored.done_pieces.clear();
+                work.heard_languages.clear();
+            }
+            work.stored.source = Some(sure_lang.clone());
+            if round_language != &sure_lang {
+                return false;
+            }
+            if !work.heard_languages.contains(round_language) {
+                work.heard_languages.push(round_language.clone());
+            }
+            return true;
+        }
+        if kept_lines > 0 {
+            work.stored.source = Some(round_language.clone());
+            if !work.heard_languages.contains(round_language) {
+                work.heard_languages.push(round_language.clone());
+            }
+        }
+        true
     }
 
     /// A piece that is done again loses the lines of the try before.

@@ -189,6 +189,14 @@ pub(super) struct MissingSpeech;
 
 impl SpeechEngine for MissingSpeech {
     // reuse-ignore: SpeechEngine port method
+    fn find_language<'a>(
+        &'a self,
+        _sound: &'a SoundFile,
+    ) -> PinFuture<'a, Result<Vec<(LanguageCode, f32)>, DomainError>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+
+    // reuse-ignore: SpeechEngine port method
     fn listen<'a>(
         &'a self,
         _sound: &'a SoundFile,

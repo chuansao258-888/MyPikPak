@@ -193,6 +193,7 @@ fn cli_r11_every_command_becomes_its_request() {
                 write: write(false),
                 video: "/a.mkv".into(),
                 to_lang: "zh".into(),
+                from_lang: None,
                 wait: ControlWait::Queued,
             },
         ),
@@ -200,6 +201,45 @@ fn cli_r11_every_command_becomes_its_request() {
     for (line, expected) in table {
         assert_eq!(call(line).request, expected, "{line}");
     }
+}
+
+#[test]
+fn cli_r18_subtitle_takes_the_spoken_language() {
+    use ControlRequest::Subtitle;
+    let write = |dry_run| ControlWrite {
+        request_id: String::new(),
+        dry_run,
+    };
+    assert_eq!(
+        call("subtitle /a.mkv --from-lang ja").request,
+        Subtitle {
+            write: write(false),
+            video: "/a.mkv".into(),
+            to_lang: "zh".into(),
+            from_lang: Some("ja".into()),
+            wait: ControlWait::Queued,
+        }
+    );
+    assert_eq!(
+        call("subtitle /a.mkv").request,
+        Subtitle {
+            write: write(false),
+            video: "/a.mkv".into(),
+            to_lang: "zh".into(),
+            from_lang: None,
+            wait: ControlWait::Queued,
+        }
+    );
+    assert_eq!(
+        call("subtitle /a.mkv --from-lang auto").request,
+        Subtitle {
+            write: write(false),
+            video: "/a.mkv".into(),
+            to_lang: "zh".into(),
+            from_lang: Some("auto".into()),
+            wait: ControlWait::Queued,
+        }
+    );
 }
 
 #[test]

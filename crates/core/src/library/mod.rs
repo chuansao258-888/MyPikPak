@@ -14,7 +14,7 @@ pub use jobs::{
     PreviewQueue, ScrapeDetail, ScrapeJobEvent, ScrapeJobStart, ScrapeOwner, ScrapePlacement,
     ScrapeResultsPage, ScrapeStage, ScrapeStageEvent, ScrapeStatus,
 };
-mod code;
+pub(crate) mod code;
 pub mod cover;
 mod discover;
 pub mod merge;

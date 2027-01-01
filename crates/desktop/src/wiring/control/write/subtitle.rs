@@ -11,7 +11,7 @@ use mypikpak_core::{
     },
     playback::subtitle_ai::{
         LanguageCode, RunSnapshot, RunState, StartOutcome, StartRequest, SubtitleAiService,
-        can_translate_into,
+        can_listen_to, can_translate_into,
     },
     search::SearchService,
 };
@@ -141,6 +141,7 @@ pub async fn run(
         write,
         video,
         to_lang,
+        from_lang,
         wait,
     } = request
     else {
@@ -162,6 +163,14 @@ pub async fn run(
                 0,
             );
         }
+    };
+
+    let source = match from_lang.as_deref() {
+        None => None,
+        Some(raw) => match LanguageCode::parse(raw) {
+            Ok(code) if can_listen_to(code.as_str()) => Some(code),
+            _ => return (ControlOutcome::Error(invalid_from_lang_error()), 0),
+        },
     };
 
     let resolved = match ctx.resolve_for_write(call.session_id, video).await {
@@ -209,6 +218,7 @@ pub async fn run(
             run.key.account == call.account_scope
                 && run.key.entry == detail.entry.id
                 && run.key.target == target
+                && (source.is_none() || run.source == source)
                 && is_under_way(run.state)
         })
         .cloned();
@@ -221,7 +231,7 @@ pub async fn run(
         let start_request = StartRequest {
             entry: detail.entry.id,
             target,
-            source: None,
+            source,
             audio_track: None,
             position_ms: 0,
             duration_ms: 0,
@@ -376,6 +386,14 @@ fn not_a_video_error() -> ControlError {
         ControlErrorCode::Usage,
         "The target item is not a video.",
         "Pass the path or id:<id> of a video file.",
+    )
+}
+
+fn invalid_from_lang_error() -> ControlError {
+    ControlError::new(
+        ControlErrorCode::Usage,
+        "The spoken language value is not valid.",
+        "Pass a language code such as ja, en or zh, or leave --from-lang out to detect it.",
     )
 }
 
@@ -572,6 +590,7 @@ mod tests {
             },
             video: "/Videos/film.mp4".into(),
             to_lang: "zh".into(),
+            from_lang: None,
             wait,
         }
     }
@@ -839,5 +858,83 @@ mod tests {
                 if err.code == ControlErrorCode::Failed
                     && err.message.contains("not downloaded yet")
         ));
+    }
+
+    #[tokio::test]
+    async fn cli_r18_subtitle_takes_the_spoken_language() {
+        let make_req = |from_lang: Option<&str>| ControlRequest::Subtitle {
+            write: ControlWrite {
+                request_id: "req-1".into(),
+                dry_run: false,
+            },
+            video: "/Videos/film.mp4".into(),
+            to_lang: "zh".into(),
+            from_lang: from_lang.map(str::to_owned),
+            wait: ControlWait::Queued,
+        };
+
+        // Given valid language -> passed through as StartRequest.source.
+        let started_snap = run_snapshot("run-1", "acc-1", "v1", "zh", RunState::Waiting, None);
+        let ctx = FakeSubtitle::new(
+            video_entry("v1", "film.mp4"),
+            Some(EntryId("folder-1".into())),
+            Vec::new(),
+            StartOutcome::Started(started_snap.clone()),
+        );
+        let mut sink = RecordingSink::default();
+        let (outcome, _) = run(&ctx, &call(), &make_req(Some("ja")), &mut sink).await;
+        assert!(matches!(outcome, ControlOutcome::Data(_)));
+        assert_eq!(
+            ctx.started.lock().unwrap()[0]
+                .source
+                .as_ref()
+                .map(LanguageCode::as_str),
+            Some("ja")
+        );
+
+        // A run that listens for another language does not answer for this one.
+        let mut other = run_snapshot("run-0", "acc-1", "v1", "zh", RunState::Listening, None);
+        other.source = LanguageCode::parse("ko").ok();
+        for (asked, starts) in [(Some("ja"), 1), (Some("ko"), 0), (None, 0)] {
+            let ctx = FakeSubtitle::new(
+                video_entry("v1", "film.mp4"),
+                Some(EntryId("folder-1".into())),
+                vec![other.clone()],
+                StartOutcome::Started(started_snap.clone()),
+            );
+            let mut sink = RecordingSink::default();
+            run(&ctx, &call(), &make_req(asked), &mut sink).await;
+            assert_eq!(ctx.started.lock().unwrap().len(), starts, "{asked:?}");
+        }
+
+        // Left out -> StartRequest.source is None.
+        let ctx = FakeSubtitle::new(
+            video_entry("v1", "film.mp4"),
+            Some(EntryId("folder-1".into())),
+            Vec::new(),
+            StartOutcome::Started(started_snap),
+        );
+        let mut sink = RecordingSink::default();
+        let (outcome, _) = run(&ctx, &call(), &make_req(None), &mut sink).await;
+        assert!(matches!(outcome, ControlOutcome::Data(_)));
+        assert_eq!(ctx.started.lock().unwrap()[0].source, None);
+
+        // Invalid values (including "auto") -> Usage error, nothing started.
+        for bad in ["auto", "AUTO", "1", "", "zz9"] {
+            let ctx = FakeSubtitle::new(
+                video_entry("v1", "film.mp4"),
+                Some(EntryId("folder-1".into())),
+                Vec::new(),
+                StartOutcome::PartsMissing,
+            );
+            let mut sink = RecordingSink::default();
+            let (outcome, count) = run(&ctx, &call(), &make_req(Some(bad)), &mut sink).await;
+            assert_eq!(count, 0);
+            assert!(ctx.started.lock().unwrap().is_empty());
+            assert!(
+                matches!(outcome, ControlOutcome::Error(err) if err.code == ControlErrorCode::Usage),
+                "expected Usage error for --from-lang {bad:?}"
+            );
+        }
     }
 }
