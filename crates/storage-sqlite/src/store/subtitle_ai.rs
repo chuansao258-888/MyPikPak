@@ -8,6 +8,7 @@ use mypikpak_domain::{error::DomainError, playback::EntryId};
 use rusqlite::{Row, params};
 
 const LOAD: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms FROM subtitle_ai_runs WHERE account_scope=?1 AND entry_id=?2 AND target_lang=?3";
+const LOAD_ENTRY: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms FROM subtitle_ai_runs WHERE account_scope=?1 AND entry_id=?2";
 const OPEN: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms FROM subtitle_ai_runs WHERE account_scope=?1 AND state IN ('uploading','upload_failed')";
 const SAVE: &str = "INSERT INTO subtitle_ai_runs(account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15) ON CONFLICT(account_scope,entry_id,target_lang) DO UPDATE SET source_lang=excluded.source_lang,audio_track=excluded.audio_track,video_name=excluded.video_name,parent_id=excluded.parent_id,done_ranges=excluded.done_ranges,lines=excluded.lines,state=excluded.state,request_id=excluded.request_id,uploaded_entry_id=excluded.uploaded_entry_id,updated_at=excluded.updated_at,asked_source_lang=excluded.asked_source_lang,duration_ms=excluded.duration_ms";
 
@@ -88,6 +89,25 @@ impl RunStore for SqliteTransferStore {
                 .and_then(|row| read_run(row).ok()))
         })
     }
+    fn load_runs_of_entry(
+        &self,
+        account: &str,
+        entry: &EntryId,
+    ) -> Result<Vec<StoredRun>, DomainError> {
+        let account = account.to_owned();
+        let entry = entry.0.clone();
+        self.call_search_read(move |conn| {
+            let mut stmt = conn.prepare(LOAD_ENTRY).map_err(storage_error)?;
+            let mut rows = stmt.query(params![account, entry]).map_err(storage_error)?;
+            let mut result = Vec::new();
+            while let Some(row) = rows.next().map_err(storage_error)? {
+                if let Ok(run) = read_run(row) {
+                    result.push(run);
+                }
+            }
+            Ok(result)
+        })
+    }
     fn save_run(&self, run: &StoredRun) -> Result<(), DomainError> {
         self.write_subtitle_run(run)
     }
@@ -164,6 +184,11 @@ mod tests {
             (
                 LOAD,
                 vec!["account", "entry", "zh"],
+                "sqlite_autoindex_subtitle_ai_runs_1",
+            ),
+            (
+                LOAD_ENTRY,
+                vec!["account", "entry"],
                 "sqlite_autoindex_subtitle_ai_runs_1",
             ),
             (OPEN, vec!["account"], "idx_subtitle_ai_open_uploads"),

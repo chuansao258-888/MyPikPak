@@ -322,6 +322,7 @@ impl AppState {
                 observer,
             );
         subtitle_runtime.view.attach_playback(&playback);
+        playback.set_ai_subtitles(subtitle_runtime.service.clone());
         let organize_cloud: Arc<dyn mypikpak_core::library::organize::OrganizeCloud> =
             Arc::new(crate::wiring::library::organize::CloudOrganize::new(
                 drive_service.clone(),

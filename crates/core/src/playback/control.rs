@@ -128,6 +128,7 @@ impl PlaybackService {
         {
             self.observer.closed(key, &old_entry);
             self.observer.opened(&opened.key, entry);
+            self.prefetch_ai_lines(&opened.key, entry);
         }
         result
     }

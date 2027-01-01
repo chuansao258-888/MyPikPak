@@ -6,6 +6,7 @@
 mod account;
 mod active;
 mod download;
+mod lines;
 mod observer;
 mod queue;
 mod round;

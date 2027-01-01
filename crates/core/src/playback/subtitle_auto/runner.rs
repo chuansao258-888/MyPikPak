@@ -287,6 +287,11 @@ impl PlaybackService {
                 {
                     remembered_key = Some(choice.key);
                 }
+                "ai" => {
+                    let _ = self
+                        .apply_remembered_ai(&record, &key, generation_snapshot)
+                        .await;
+                }
                 _ => {}
             }
         }
