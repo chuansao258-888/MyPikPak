@@ -24,8 +24,8 @@ export function Select({ id, value, onChange, size = "md", children }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
-  /** CONS-R16: "sm" is the 36 px / 13 px toolbar scale; "md" stays the 40 px form field. */
-  size?: "md" | "sm";
+  /** CONS-R16: "xs" is the 28 px / 12 px scale of small panels, "sm" the 36 px / 13 px toolbar scale; "md" stays the 40 px form field. */
+  size?: "md" | "sm" | "xs";
   children: ReactNode;
 }) {
   const options: OptionData[] = [];
@@ -137,7 +137,7 @@ export function Select({ id, value, onChange, size = "md", children }: {
   };
 
   return <>
-    <button ref={trigger} type="button" id={id} className={`mp-select-trigger${size === "sm" ? " mp-select-trigger--sm" : ""}`} role="combobox"
+    <button ref={trigger} type="button" id={id} className={`mp-select-trigger${size === "md" ? "" : ` mp-select-trigger--${size}`}`} role="combobox"
       aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
       onClick={() => (open ? close(true) : openList())}
       onKeyDown={(event) => {
@@ -147,7 +147,7 @@ export function Select({ id, value, onChange, size = "md", children }: {
         }
       }}>
       <Truncate className="mp-select-value" text={current?.label ?? ""} />
-      <Icon name="chevron-down" size={16} />
+      <Icon name="chevron-down" size={size === "xs" ? 14 : 16} />
     </button>
     {mounted ? createPortal(
       <ul ref={list} id={listId} role="listbox" tabIndex={-1} className="mp-select-list"

@@ -57,6 +57,24 @@ for (const size of SIZES) {
       });
     }
 
+    test("sai_r1_languages_stand_in_one_low_line", async ({ page }) => {
+      const panel = await openPanel(page, "player-ai-done");
+      const boxes = panel.getByRole("combobox");
+      await expect(boxes).toHaveCount(2);
+      const fields = await boxes.evaluateAll((all) => all.map((element) => {
+        const box = element.getBoundingClientRect();
+        const label = document.querySelector(`label[for="${element.id}"]`)!.getBoundingClientRect();
+        const value = element.querySelector<HTMLElement>(".mp-select-value")!;
+        return { top: box.top, height: box.height, gap: box.left - label.right, cut: value.scrollWidth > value.clientWidth };
+      }));
+      expect(fields[1]!.top).toBe(fields[0]!.top);
+      for (const field of fields) {
+        expect(field.height).toBe(28);
+        expect(field.gap).toBeLessThanOrEqual(8);
+        expect(field.cut).toBe(false);
+      }
+    });
+
     for (const scenario of ["player-ai-upload-failed", "player-ai-battery", "player-ai-download-failed"]) {
       test(`sai_r6_notice_button_stands_at_the_right_edge ${scenario}`, async ({ page }) => {
         await openPanel(page, scenario);

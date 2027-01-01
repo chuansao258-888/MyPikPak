@@ -87,6 +87,15 @@
   border-radius: var(--radius-control);
   font-size: var(--font-size-control);
 }
+/* CONS-R16 (user 2027-01-02): small panels, 28 px / 12 px. */
+.mp-select-trigger--xs {
+  gap: var(--space-4);
+  height: 28px;
+  min-height: 28px;
+  padding: 0 var(--space-6) 0 var(--space-8);
+  border-radius: var(--radius-9);
+  font-size: var(--font-size-12);
+}
 .mp-select-trigger svg { transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-select-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .mp-select-trigger:focus-visible,

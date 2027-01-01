@@ -131,22 +131,24 @@ function FormStage({ ai, durationMs }: { ai: SubtitleAiController; durationMs: n
           action={<Button variant="secondary" size="sm" onClick={ai.retryDownload}>{copy.retry}</Button>}
         />
       ) : null}
-      <div className="mp-player-field-row">
-        <label htmlFor={sourceId} className="mp-player-field-label">{copy.source}</label>
-        <div className="mp-player-ai-select">
-          <Select id={sourceId} size="sm" value={ai.sourceLang ?? AUTO}
-            onChange={(code) => ai.setSourceLang(code === AUTO ? null : code)}>
-            <option value={AUTO}>{copy.sourceAuto}</option>
-            {SOURCE_LANGUAGES.map((code) => <option key={code} value={code}>{formatLanguageName(code)}</option>)}
-          </Select>
+      <div className="mp-player-ai-langs">
+        <div className="mp-player-ai-lang">
+          <label htmlFor={sourceId} className="mp-player-field-label">{copy.source}</label>
+          <div className="mp-player-ai-select">
+            <Select id={sourceId} size="xs" value={ai.sourceLang ?? AUTO}
+              onChange={(code) => ai.setSourceLang(code === AUTO ? null : code)}>
+              <option value={AUTO}>{copy.sourceAuto}</option>
+              {SOURCE_LANGUAGES.map((code) => <option key={code} value={code}>{formatLanguageName(code)}</option>)}
+            </Select>
+          </div>
         </div>
-      </div>
-      <div className="mp-player-field-row">
-        <label htmlFor={targetId} className="mp-player-field-label">{copy.target}</label>
-        <div className="mp-player-ai-select">
-          <Select id={targetId} size="sm" value={ai.targetLang} onChange={ai.setTargetLang}>
-            {targets.map((code) => <option key={code} value={code}>{targetLanguageName(code)}</option>)}
-          </Select>
+        <div className="mp-player-ai-lang">
+          <label htmlFor={targetId} className="mp-player-field-label">{copy.target}</label>
+          <div className="mp-player-ai-select">
+            <Select id={targetId} size="xs" value={ai.targetLang} onChange={ai.setTargetLang}>
+              {targets.map((code) => <option key={code} value={code}>{targetLanguageName(code)}</option>)}
+            </Select>
+          </div>
         </div>
       </div>
       {!parts || parts.status === "checking" ? (
