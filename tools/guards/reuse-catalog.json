@@ -36490,6 +36490,22 @@
     },
     {
       "kind": "ts-function",
+      "name": "formatLanguageName",
+      "path": "ui/src/domain/format.ts",
+      "line": 162,
+      "signature": "export function formatLanguageName(code: string): string",
+      "doc": "Chinese name of a language code (`ja` → 日语); an unknown code stays as it is."
+    },
+    {
+      "kind": "ts-function",
+      "name": "formatByteProgress",
+      "path": "ui/src/domain/format.ts",
+      "line": 171,
+      "signature": "export function formatByteProgress(doneBytes: number, totalBytes: number): string",
+      "doc": "Progress in bytes with one unit for both numbers, for example \"2.1 / 7.5 GB\"."
+    },
+    {
+      "kind": "ts-function",
       "name": "newRequestId",
       "path": "ui/src/domain/id.ts",
       "line": 2,
