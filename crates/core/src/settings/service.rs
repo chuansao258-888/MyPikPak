@@ -18,9 +18,9 @@ use crate::{capability::CapabilityService, session::SessionService};
 use super::{
     PROXY_PASSWORD_SLOT, UPDATE_OPERATION,
     ports::{
-        BuildInfo, DefaultDownloadDirectory, DirectoryGrantPort, LoadedPreferences, LoginItemPort,
-        MagnetProtocolPort, NotificationPort, PreferenceStore, ProxyConsumer, ProxyTester,
-        RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock, SettingsPorts,
+        BuildInfo, CliSwitch, DefaultDownloadDirectory, DirectoryGrantPort, LoadedPreferences,
+        LoginItemPort, MagnetProtocolPort, NotificationPort, PreferenceStore, ProxyConsumer,
+        ProxyTester, RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock, SettingsPorts,
         StoredPreferenceValue, UpdateFeed, WallpaperSource, WallpaperStore,
     },
     registry::{ApplyKind, apply_kind, categories, default_stored, scope_for, validate_input},
@@ -54,6 +54,7 @@ pub struct SettingsService {
     pub(crate) secrets: Option<Arc<dyn SecretStore>>,
     pub(crate) login_item: Option<Arc<dyn LoginItemPort>>,
     pub(crate) magnet_protocol: Option<Arc<dyn MagnetProtocolPort>>,
+    pub(crate) cli_switch: Option<Arc<dyn CliSwitch>>,
     pub(crate) notifications: Option<Arc<dyn NotificationPort>>,
     pub(crate) directory_grants: Option<Arc<dyn DirectoryGrantPort>>,
     pub(crate) wallpaper: Option<Arc<dyn WallpaperStore>>,
@@ -77,6 +78,7 @@ impl SettingsService {
             secrets: ports.secrets,
             login_item: ports.login_item,
             magnet_protocol: ports.magnet_protocol,
+            cli_switch: ports.cli_switch,
             notifications: ports.notifications,
             directory_grants: ports.directory_grants,
             wallpaper: ports.wallpaper,
@@ -303,6 +305,22 @@ impl SettingsService {
         }
 
         failed
+    }
+
+    /// CLI-R2: reads the persisted device-scoped `cliEnabled` preference;
+    /// missing rows default to `false`, unreadable storage returns `Err`.
+    pub async fn cli_enabled(&self) -> Result<bool, DomainError> {
+        let loaded = self.load_preferences(PreferenceScope::Device).await?;
+        if loaded.corrupted_keys.contains(&PreferenceKey::CliEnabled) {
+            return Err(DomainError::StorageFailed);
+        }
+        Ok(matches!(
+            loaded
+                .entries
+                .get(&PreferenceKey::CliEnabled)
+                .map(|entry| &entry.value),
+            Some(StoredPreferenceValue::Bool(true))
+        ))
     }
 
     pub async fn default_download_directory(

@@ -7,9 +7,9 @@ use std::{
 };
 
 use mypikpak_core::settings::{
-    DirectoryGrantPort, LoginItemPort, MagnetProtocolPort, NotificationPort, PickedWallpaper,
-    ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers, SecretStore, SettingsClock,
-    SettingsFuture, UpdateFeed, WallpaperStore,
+    CliSwitch, DirectoryGrantPort, LoginItemPort, MagnetProtocolPort, NotificationPort,
+    PickedWallpaper, ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers, SecretStore,
+    SettingsClock, SettingsFuture, UpdateFeed, WallpaperStore,
 };
 use mypikpak_core::sync;
 use mypikpak_domain::{
@@ -194,6 +194,50 @@ impl MagnetProtocolPort for FakeMagnetProtocolPort {
 
     fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome> {
         self.0.set(enabled)
+    }
+}
+
+/// CLI-R2: in-memory command-line switch; never touches the host registry.
+pub struct FakeCliSwitchPort {
+    enabled: AtomicBool,
+    fail: AtomicBool,
+    calls: Mutex<Vec<bool>>,
+}
+
+impl Default for FakeCliSwitchPort {
+    fn default() -> Self {
+        Self {
+            enabled: AtomicBool::new(false),
+            fail: AtomicBool::new(false),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl FakeCliSwitchPort {
+    pub fn set_fail(&self, fail: bool) {
+        self.fail.store(fail, Ordering::Relaxed);
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn calls(&self) -> Vec<bool> {
+        sync::lock(&self.calls).clone()
+    }
+}
+
+impl CliSwitch for FakeCliSwitchPort {
+    fn set(&self, enabled: bool) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            sync::lock(&self.calls).push(enabled);
+            if self.fail.load(Ordering::Relaxed) {
+                return Err(DomainError::PermissionDenied);
+            }
+            self.enabled.store(enabled, Ordering::Relaxed);
+            Ok(())
+        })
     }
 }
 

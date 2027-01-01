@@ -348,6 +348,7 @@ pub fn build_real_state(
             secrets: Some(Arc::new(InMemorySecretStore::default())),
             login_item: None,
             magnet_protocol: None,
+            cli_switch: None,
             notifications: None,
             wallpaper: None,
             proxy_tester: None,

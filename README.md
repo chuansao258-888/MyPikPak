@@ -106,6 +106,25 @@ Your films line up as a wall of covers. The interface is in Simplified Chinese.
 </details>
 
 <details>
+<summary><b>Command line</b></summary>
+
+`mypikpak` runs MyPikPak commands from a terminal, script or AI agent without opening a window. If the app is not running, it starts hidden and exits when idle.
+
+Turn it on at **设置 → 基本 → 允许命令行控制** (off by default).
+
+```powershell
+mypikpak status
+mypikpak ls /
+mypikpak search movie
+mypikpak upload ./film.mkv --to /Videos --wait
+mypikpak download /Videos/film.mkv
+```
+
+Add `--json` for machine-readable JSON on stdout. Run `mypikpak --help` for all commands and options.
+
+</details>
+
+<details>
 <summary><b>FAQ</b></summary>
 
 **Is this the official client?** No, it is an independent third-party open-source project.

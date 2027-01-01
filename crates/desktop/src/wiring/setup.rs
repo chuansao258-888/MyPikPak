@@ -25,6 +25,7 @@ use super::{
     state::AppState,
 };
 use crate::platform::{
+    cli_switch::WindowsCliSwitchPort,
     clock::MonotonicClock,
     diag,
     login_item::WindowsLoginItemPort,
@@ -209,6 +210,7 @@ pub fn production_host_services<R: Runtime>(
                 secrets: Some(Arc::new(WindowsSecretStore::new())),
                 login_item: Some(Arc::new(WindowsLoginItemPort::new())),
                 magnet_protocol: Some(Arc::new(WindowsMagnetProtocolPort::new())),
+                cli_switch: Some(Arc::new(WindowsCliSwitchPort::new())),
                 notifications: Some(Arc::new(TauriNotificationPort::new(handle.clone()))),
                 wallpaper: Some(wallpaper_store.clone()),
                 proxy_tester: None,
@@ -254,6 +256,7 @@ pub fn production_host_services<R: Runtime>(
                 secrets: None,
                 login_item: None,
                 magnet_protocol: None,
+                cli_switch: None,
                 notifications: Some(Arc::new(TauriNotificationPort::new(handle.clone()))),
                 wallpaper: None,
                 proxy_tester: None,
@@ -513,6 +516,19 @@ pub fn setup<R: Runtime>(
     // while debug logging is on; nothing is written otherwise.
     super::start_diag_pump();
     super::control::start(app.handle());
+    let cli_repair_settings = app.handle().state::<AppState>().settings.clone();
+    watcher_tasks.spawn(
+        "setup.cli_switch_repair",
+        mypikpak_core::tasks::TaskScope::Global,
+        async move {
+            if let Ok(enabled) = cli_repair_settings.cli_enabled().await {
+                let _ = mypikpak_core::tasks::spawn_blocking(move || {
+                    crate::platform::cli_switch::repair(enabled)
+                })
+                .await;
+            }
+        },
+    );
     let handle = app.handle().clone();
     watcher_tasks.spawn(
         "setup.commit_watcher",

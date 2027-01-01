@@ -3802,7 +3802,9 @@ export type PlaybackViewerReadyInputDto = {
 	attempt: number,
 };
 
-export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.magnet_protocol" | "general.clipboard_share" | "general.link_preview" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.max_concurrent_uploads" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter" | "player.volume";
+export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.magnet_protocol" | "general.clipboard_share" | "general.link_preview" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.max_concurrent_uploads" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | 
+/**  CLI-R2: allow the command-line client. Off until the user turns it on. */
+"cliEnabled" | "history.view_mode" | "history.filter" | "player.volume";
 
 export type PreferenceValueDto = PreferenceValueDto_Serialize | PreferenceValueDto_Deserialize;
 

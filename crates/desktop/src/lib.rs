@@ -494,6 +494,11 @@ fn refuse_exit(code: Option<i32>, shown: bool) -> bool {
 }
 
 pub fn run() {
+    if let Some(code) =
+        bootstrap::run_remove_cli_path_arg(std::env::args(), wiring::remove_cli_path)
+    {
+        std::process::exit(code);
+    }
     let mode = bootstrap::LaunchMode::from_args(std::env::args());
     wiring::mark_startup_origin();
     let boot_preferences =

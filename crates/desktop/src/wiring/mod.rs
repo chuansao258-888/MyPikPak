@@ -42,6 +42,12 @@ mod wallpaper_source;
 
 pub(crate) use proxy::read_boot_preferences;
 
+/// CLI-R2 (F7): uninstall entry point for `--remove-cli-path`, kept in wiring
+/// so `lib.rs` does not reach into `platform` directly.
+pub(crate) fn remove_cli_path() -> Result<(), mypikpak_domain::error::DomainError> {
+    crate::platform::cli_switch::remove_all()
+}
+
 use std::sync::{Mutex, OnceLock};
 
 static STARTUP_ORIGIN: OnceLock<std::time::Instant> = OnceLock::new();

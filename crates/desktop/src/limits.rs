@@ -23,6 +23,8 @@ pub const CONTROL_MAX_CONNECTIONS: usize = 8;
 pub const CONTROL_ANSWER_KEEP: Duration = Duration::from_secs(600);
 /// CLI-R5: an app that was never shown ends after this time without work.
 pub const HEADLESS_IDLE_END: Duration = Duration::from_secs(60);
+/// CLI-R2: timeout for broadcasting `WM_SETTINGCHANGE` after editing user `Path`.
+pub(crate) const USER_PATH_BROADCAST_TIMEOUT_MS: u32 = 500;
 
 // Diagnostics
 

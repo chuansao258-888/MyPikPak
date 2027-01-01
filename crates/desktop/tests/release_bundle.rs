@@ -148,3 +148,169 @@ fn scripts_parse_registered_dll_sha256_without_hardcoding() {
         );
     }
 }
+
+#[test]
+fn cli_rel_the_client_is_bundled_beside_the_app() {
+    let release_conf = read_text(&desktop_dir().join("tauri.release.conf.json"));
+    let release_json: Value =
+        serde_json::from_str(&release_conf).expect("tauri.release.conf.json is valid JSON");
+    let resources = release_json
+        .get("bundle")
+        .and_then(|b| b.get("resources"))
+        .and_then(Value::as_object)
+        .expect("tauri.release.conf.json defines bundle.resources as a map");
+
+    assert_eq!(
+        resources
+            .get("../../target/release/mypikpak.exe")
+            .and_then(Value::as_str),
+        Some("mypikpak.exe"),
+        "mypikpak.exe must ship at the resource root beside mypikpak-desktop.exe"
+    );
+
+    let dev_conf = read_text(&desktop_dir().join("tauri.conf.json"));
+    let dev_json: Value = serde_json::from_str(&dev_conf).expect("tauri.conf.json is valid JSON");
+    if let Some(dev_resources) = dev_json.get("bundle").and_then(|b| b.get("resources")) {
+        assert!(
+            !dev_resources.to_string().contains("mypikpak.exe"),
+            "tauri.conf.json must not require mypikpak.exe"
+        );
+    }
+
+    let build_script = read_text(&repo_root().join("scripts/build-release.ps1"));
+    assert!(
+        build_script.contains("mypikpak-cli"),
+        "build-release.ps1 must build mypikpak-cli"
+    );
+    assert!(
+        build_script.contains("target/release/mypikpak.exe"),
+        "build-release.ps1 must verify target/release/mypikpak.exe exists"
+    );
+    assert!(
+        build_script.contains("--version"),
+        "build-release.ps1 must check the CLI binary version"
+    );
+
+    let fake_scan = read_text(&repo_root().join("tools/check-release-fake.ps1"));
+    assert!(
+        fake_scan.contains("target/release/mypikpak-desktop.exe"),
+        "check-release-fake.ps1 must default to scanning mypikpak-desktop.exe"
+    );
+    assert!(
+        fake_scan.contains("target/release/mypikpak.exe"),
+        "check-release-fake.ps1 must default to scanning mypikpak.exe"
+    );
+}
+
+#[test]
+fn cli_rel_only_the_uninstaller_takes_the_path_away() {
+    let hooks = read_text(&desktop_dir().join("installer/hooks.nsh"));
+
+    let preinstall_start = hooks
+        .find("!macro NSIS_HOOK_PREINSTALL")
+        .expect("hooks.nsh must define NSIS_HOOK_PREINSTALL");
+    let postinstall_start = hooks
+        .find("!macro NSIS_HOOK_POSTINSTALL")
+        .expect("hooks.nsh must keep NSIS_HOOK_POSTINSTALL");
+    let preuninstall_start = hooks
+        .find("!macro NSIS_HOOK_PREUNINSTALL")
+        .expect("hooks.nsh must keep NSIS_HOOK_PREUNINSTALL");
+
+    let preinstall = &hooks[preinstall_start..postinstall_start];
+    assert!(
+        !hooks.to_ascii_lowercase().contains("taskkill"),
+        "hooks.nsh must never taskkill by image name"
+    );
+    assert!(
+        preinstall.contains("nsExec::Exec") && preinstall.contains("mypikpak.exe"),
+        "NSIS_HOOK_PREINSTALL must stop a running mypikpak.exe hidden"
+    );
+    assert!(
+        !preinstall.contains("${MAINBINARYNAME}.exe"),
+        "NSIS_HOOK_PREINSTALL must let Tauri ask before closing the desktop app"
+    );
+
+    let postinstall = &hooks[postinstall_start..preuninstall_start];
+    assert!(
+        postinstall.contains(r#"Software\Classes\magnet"#),
+        "NSIS_HOOK_POSTINSTALL must keep magnet: registration"
+    );
+
+    let preuninstall = &hooks[preuninstall_start..];
+    assert!(
+        preuninstall.contains("--remove-cli-path"),
+        "NSIS_HOOK_PREUNINSTALL must call --remove-cli-path"
+    );
+    assert!(
+        preuninstall.contains("$UpdateMode"),
+        "NSIS_HOOK_PREUNINSTALL must skip --remove-cli-path during an update"
+    );
+    assert!(
+        preuninstall.contains("nsExec::Exec"),
+        "NSIS_HOOK_PREUNINSTALL must run --remove-cli-path hidden and wait"
+    );
+    assert!(
+        preuninstall.contains(r#"Software\Classes\magnet"#),
+        "NSIS_HOOK_PREUNINSTALL must keep magnet: cleanup"
+    );
+}
+
+#[test]
+fn cli_rel_the_installer_ends_only_the_client_of_its_own_folder() {
+    let hooks = read_text(&desktop_dir().join("installer/hooks.nsh"));
+    assert!(
+        !hooks.to_ascii_lowercase().contains("taskkill"),
+        "hooks.nsh must not contain taskkill by image name"
+    );
+
+    let preinstall_start = hooks
+        .find("!macro NSIS_HOOK_PREINSTALL")
+        .expect("hooks.nsh must define NSIS_HOOK_PREINSTALL");
+    let postinstall_start = hooks
+        .find("!macro NSIS_HOOK_POSTINSTALL")
+        .expect("hooks.nsh must define NSIS_HOOK_POSTINSTALL");
+    let preinstall = &hooks[preinstall_start..postinstall_start];
+
+    assert!(
+        !preinstall.contains("${MAINBINARYNAME}.exe"),
+        "NSIS_HOOK_PREINSTALL must not stop the desktop app before Tauri asks"
+    );
+    assert!(
+        preinstall.contains("nsExec::Exec"),
+        "NSIS_HOOK_PREINSTALL must run hidden through nsExec"
+    );
+    assert!(
+        preinstall.contains("powershell.exe") && preinstall.contains("-WindowStyle Hidden"),
+        "NSIS_HOOK_PREINSTALL must invoke hidden PowerShell"
+    );
+    assert!(
+        preinstall.contains(r#"$INSTDIR\mypikpak.exe"#),
+        "NSIS_HOOK_PREINSTALL must compare against $INSTDIR\\mypikpak.exe"
+    );
+    assert!(
+        preinstall.contains("$$_.Path") && preinstall.contains("OrdinalIgnoreCase"),
+        "NSIS_HOOK_PREINSTALL must compare the full process path case-insensitively"
+    );
+    assert!(
+        preinstall.contains("Stop-Process") && preinstall.contains("-ErrorAction SilentlyContinue"),
+        "NSIS_HOOK_PREINSTALL must continue cleanly when nothing is found"
+    );
+
+    let pushes = preinstall
+        .lines()
+        .filter(|l| l.trim_start().starts_with("Push "))
+        .count();
+    let execs = preinstall
+        .lines()
+        .filter(|l| l.trim_start().starts_with("nsExec::Exec"))
+        .count();
+    let pops = preinstall
+        .lines()
+        .filter(|l| l.trim_start().starts_with("Pop "))
+        .count();
+    assert_eq!(
+        pushes + execs,
+        pops,
+        "NSIS_HOOK_PREINSTALL stack must stay balanced"
+    );
+}

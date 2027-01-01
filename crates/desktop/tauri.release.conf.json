@@ -45,6 +45,7 @@
     },
     "resources": {
       "../../third_party/mpv/libmpv-2.dll": "libmpv-2.dll",
+      "../../target/release/mypikpak.exe": "mypikpak.exe",
       "third-party/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
       "third-party/LGPL-2.1.txt": "LGPL-2.1.txt",
       "third-party/LGPL-3.0.txt": "LGPL-3.0.txt",

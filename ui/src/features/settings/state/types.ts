@@ -85,8 +85,7 @@ export interface SettingsValues {
   "notifications.task_completed": boolean;
   "notifications.task_failed": boolean;
   "network.proxy": ProxyPreference;
-  /** CLI-R2: absent while the backend does not offer the switch. */
-  cliEnabled?: boolean;
+  cliEnabled: boolean;
 }
 
 export interface SettingsSummary {

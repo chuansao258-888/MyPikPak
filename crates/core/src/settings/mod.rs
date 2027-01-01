@@ -8,11 +8,11 @@ pub mod update;
 pub mod wallpaper;
 
 pub use ports::{
-    BuildInfo, DefaultDownloadDirectory, DirectoryGrantPort, LoadedPreferences, LoginItemPort,
-    MagnetProtocolPort, NotificationPort, PickedWallpaper, PreferenceStore, ProxyConsumer,
-    ProxyTester, ResolvedDirectory, RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock,
-    SettingsFuture, SettingsPorts, StoredPreference, StoredPreferenceValue, UpdateFeed,
-    WallpaperImage, WallpaperSource, WallpaperStore,
+    BuildInfo, CliSwitch, DefaultDownloadDirectory, DirectoryGrantPort, LoadedPreferences,
+    LoginItemPort, MagnetProtocolPort, NotificationPort, PickedWallpaper, PreferenceStore,
+    ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers, SearchCachePort, SecretStore,
+    SettingsClock, SettingsFuture, SettingsPorts, StoredPreference, StoredPreferenceValue,
+    UpdateFeed, WallpaperImage, WallpaperSource, WallpaperStore,
 };
 pub use service::SettingsService;
 

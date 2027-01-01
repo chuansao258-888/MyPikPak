@@ -106,6 +106,25 @@ Windows 10 / 11，免费，开源
 </details>
 
 <details>
+<summary><b>命令行</b></summary>
+
+`mypikpak` 可以在终端、脚本或 AI 工具里控制 MyPikPak，不打开窗口；应用未运行时会在后台启动，空闲后自动退出。
+
+默认关闭，在 **设置 → 基本 → 允许命令行控制** 开启。
+
+```powershell
+mypikpak status
+mypikpak ls /
+mypikpak search movie
+mypikpak upload ./film.mkv --to /Videos --wait
+mypikpak download /Videos/film.mkv
+```
+
+加 `--json` 可在 stdout 输出 JSON；运行 `mypikpak --help` 查看全部命令和参数。
+
+</details>
+
+<details>
 <summary><b>常见问题</b></summary>
 
 **这是官方客户端吗？** 不是，是独立的第三方开源项目。

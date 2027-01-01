@@ -27,8 +27,7 @@ export interface PreviewSwitches {
   historyDeleteFailMs?: number;
   /** The first save of a setting takes this long. */
   settingsSaveDelayMs?: number;
-  /** CLI-R2 / SAI-R13 states of the settings dialog. */
-  cliPreference?: "absent";
+  /** SAI-R13 states of the settings dialog. */
   saiParts?: "busy" | "none" | "absent";
   saiDeleteDelayMs?: number;
   saiDeleteFail?: boolean;
@@ -126,7 +125,6 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   if (organizeStepDelayMs !== undefined) switches.organizeStepDelayMs = organizeStepDelayMs;
   if (organizeGroups > 0) switches.organizeGroups = organizeGroups;
   if (organizeMode !== undefined) switches.organizeMode = organizeMode;
-  if (params.get("cliPreference") === "absent") switches.cliPreference = "absent";
   const saiParts = params.get("saiParts");
   if (saiParts === "busy" || saiParts === "none" || saiParts === "absent") switches.saiParts = saiParts;
   const saiDeleteDelayMs = positiveMs(params, "saiDeleteDelayMs");

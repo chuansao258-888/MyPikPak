@@ -39,6 +39,14 @@ fn version_is_single_sourced_across_cargo_tauri_and_ui() {
         "tauri.conf.json"
     );
     assert_eq!(json_version("ui/package.json"), cargo, "ui/package.json");
+    let cli_manifest = fs::read_to_string(repo_root().join("crates/cli/Cargo.toml"))
+        .expect("failed to read crates/cli/Cargo.toml");
+    assert!(
+        cli_manifest
+            .lines()
+            .any(|line| line.trim() == "version.workspace = true"),
+        "crates/cli/Cargo.toml must inherit version.workspace = true"
+    );
 }
 
 #[test]

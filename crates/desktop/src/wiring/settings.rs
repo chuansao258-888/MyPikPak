@@ -12,10 +12,10 @@ use mypikpak_core::{
     search::SearchService,
     session::SessionService,
     settings::{
-        BuildInfo, DirectoryGrantPort, LoginItemPort, MagnetProtocolPort, NotificationPort,
-        PreferenceStore, ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers,
-        SearchCachePort, SecretStore, SettingsClock, SettingsFuture, SettingsPorts,
-        SettingsService, UpdateFeed, WallpaperSource, WallpaperStore,
+        BuildInfo, CliSwitch, DirectoryGrantPort, LoginItemPort, MagnetProtocolPort,
+        NotificationPort, PreferenceStore, ProxyConsumer, ProxyTester, ResolvedDirectory,
+        RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock, SettingsFuture,
+        SettingsPorts, SettingsService, UpdateFeed, WallpaperSource, WallpaperStore,
     },
     transfers::TransferService,
 };
@@ -31,11 +31,33 @@ pub struct SettingsAssembly {
     pub login_item: Option<Arc<dyn LoginItemPort>>,
     /// MAG-1e: `HKCU\Software\Classes\magnet` ownership (Windows host only).
     pub magnet_protocol: Option<Arc<dyn MagnetProtocolPort>>,
+    /// CLI-R2: HKCU value the command-line client reads.
+    pub cli_switch: Option<Arc<dyn CliSwitch>>,
     pub notifications: Option<Arc<dyn NotificationPort>>,
     pub wallpaper: Option<Arc<dyn WallpaperStore>>,
     pub proxy_tester: Option<Arc<dyn ProxyTester>>,
     pub proxy_consumer: Option<Arc<dyn ProxyConsumer>>,
     pub update_feed: Option<Arc<dyn UpdateFeed>>,
+}
+
+impl SettingsAssembly {
+    // reuse-ignore: convenience SettingsAssembly constructor for in-memory test/wiring assemblies
+    pub(in crate::wiring) fn in_memory() -> Self {
+        Self {
+            store: Arc::new(InMemoryPreferenceStore::default()),
+            secrets: None,
+            login_item: None,
+            magnet_protocol: None,
+            cli_switch: None,
+            notifications: Some(Arc::new(
+                crate::platform::notifications::WindowsNotificationPort::new(),
+            )),
+            wallpaper: None,
+            proxy_tester: None,
+            proxy_consumer: None,
+            update_feed: None,
+        }
+    }
 }
 
 pub struct DesktopRuntimeConsumers {
@@ -328,6 +350,7 @@ pub fn build_settings_service(
         secrets: assembly.secrets,
         login_item: assembly.login_item,
         magnet_protocol: assembly.magnet_protocol,
+        cli_switch: assembly.cli_switch,
         notifications: assembly.notifications,
         directory_grants: Some(directory_grants),
         wallpaper: assembly.wallpaper,

@@ -69,6 +69,7 @@ function makeSnapshotDto(overrides?: Partial<SettingsSnapshotDto_Serialize>): Se
           value: { mode: "custom", custom: { protocol: "socks5", host: "127.0.0.1", port: 1080, username: "u1" } },
         },
       },
+      { key: "cliEnabled", value: { kind: "bool", value: false } },
     ],
     summary: {
       version: "0.7.0",

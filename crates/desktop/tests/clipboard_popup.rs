@@ -218,6 +218,7 @@ fn state_with_credentials(
             secrets: None,
             login_item: None,
             magnet_protocol: None,
+            cli_switch: None,
             notifications: None,
             wallpaper: None,
             proxy_tester: None,

@@ -472,7 +472,6 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   if (search) wrapFirstCall(search.searchPort, "query", { fail: options.searchFail, messageKey: "drive.load_failed" });
   const settingsPort = m7bPreview || options.scenario === "col3-cinema" || Boolean(showcase)
     ? createSyntheticSettingsPort(options.settingsMode, {
-      cliPreference: options.cliPreference,
       saiParts: options.saiParts,
       saiDeleteFail: options.saiDeleteFail,
     })

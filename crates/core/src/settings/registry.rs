@@ -54,6 +54,7 @@ pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
     match key {
         PreferenceKey::DesktopLaunchAtLogin => ApplyKind::OsBound,
         PreferenceKey::DesktopMagnetProtocol => ApplyKind::OsBound,
+        PreferenceKey::CliEnabled => ApplyKind::OsBound,
         PreferenceKey::DesktopGpuAcceleration | PreferenceKey::DesktopCompatRendering => {
             ApplyKind::Restart
         }
@@ -85,6 +86,8 @@ pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
         PreferenceKey::DesktopLaunchAtLogin => Some(StoredPreferenceValue::Bool(false)),
         // MAG-1e: taking over the browser `magnet:` handler is opt-in.
         PreferenceKey::DesktopMagnetProtocol => Some(StoredPreferenceValue::Bool(false)),
+        // CLI-R2: the command line stays off until the user allows it.
+        PreferenceKey::CliEnabled => Some(StoredPreferenceValue::Bool(false)),
         PreferenceKey::GeneralPreventSleep => Some(StoredPreferenceValue::Bool(true)),
         PreferenceKey::GeneralClipboardMagnet => Some(StoredPreferenceValue::Bool(true)),
         PreferenceKey::GeneralClipboardShare => Some(StoredPreferenceValue::Bool(true)),
@@ -122,6 +125,7 @@ pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(),
         (
             PreferenceKey::DesktopLaunchAtLogin
             | PreferenceKey::DesktopMagnetProtocol
+            | PreferenceKey::CliEnabled
             | PreferenceKey::GeneralPreventSleep
             | PreferenceKey::GeneralClipboardMagnet
             | PreferenceKey::GeneralClipboardShare
@@ -202,6 +206,7 @@ pub fn validate_stored(
         (
             PreferenceKey::DesktopLaunchAtLogin
             | PreferenceKey::DesktopMagnetProtocol
+            | PreferenceKey::CliEnabled
             | PreferenceKey::GeneralPreventSleep
             | PreferenceKey::GeneralClipboardMagnet
             | PreferenceKey::GeneralClipboardShare
