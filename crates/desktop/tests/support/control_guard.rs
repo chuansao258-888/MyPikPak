@@ -25,7 +25,7 @@ const FIXED_LIST: &[&str] = &[
     "OnConflict::Fail",
     "TransferSelection::All",
     "TransferSelection::Ids(Vec)",
-    "ControlRequest::Status",
+    "ControlRequest::AppStatus",
     "ControlRequest::Quota",
     "ControlRequest::Ls{folder, limit}",
     "ControlRequest::Info{item}",

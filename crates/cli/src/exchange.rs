@@ -19,7 +19,7 @@ pub(crate) struct Answer {
 pub(crate) fn write_of(request: &ControlRequest) -> Option<&ControlWrite> {
     use ControlRequest::*;
     match request {
-        Status
+        AppStatus
         | Quota
         | Ls { .. }
         | Info { .. }
@@ -47,7 +47,7 @@ pub(crate) fn write_of(request: &ControlRequest) -> Option<&ControlWrite> {
 pub(crate) fn write_of_mut(request: &mut ControlRequest) -> Option<&mut ControlWrite> {
     use ControlRequest::*;
     match request {
-        Status
+        AppStatus
         | Quota
         | Ls { .. }
         | Info { .. }
@@ -84,6 +84,7 @@ fn waits(request: &ControlRequest) -> bool {
 }
 
 /// Where to see what a command did.
+// reuse-ignore: user hint naming a follow-up CLI command; desktop command_op returns the log op name
 fn look_at(request: &ControlRequest) -> &'static str {
     use ControlRequest::*;
     match request {
@@ -113,6 +114,7 @@ fn outcome_unknown(request: &ControlRequest, write: &ControlWrite) -> ControlErr
     error
 }
 
+// reuse-ignore: maps broken client pipe transport to a ControlError; desktop fixed_message holds server messages
 fn failure(request: &ControlRequest, broken: Broken) -> ControlError {
     if broken == Broken::TimedOut && waits(request) {
         return ControlError::new(

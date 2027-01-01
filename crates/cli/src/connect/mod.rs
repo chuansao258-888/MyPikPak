@@ -117,6 +117,7 @@ fn garbled() -> ControlError {
 
 /// The answer to the hello of the client. Only the two hello frames keep their
 /// form in every version, so the number is read before anything else.
+// reuse-ignore: client parses the app hello frame; desktop answer_hello builds the server reply
 fn read_hello(frame: &[u8]) -> Result<AppHello, ControlError> {
     let value: serde_json::Value = serde_json::from_slice(frame).map_err(|_| garbled())?;
     let theirs = value["body"]["protocol"].as_u64();

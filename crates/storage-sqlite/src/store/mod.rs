@@ -43,6 +43,7 @@ pub(crate) mod writer_watch;
 pub use preferences::{
     BootPreferences, read_boot_preferences, read_boot_proxy, read_boot_render_flags,
 };
+pub use search::entries_named_sql;
 
 #[cfg(test)]
 #[path = "../../../core/tests/support/budget.rs"]

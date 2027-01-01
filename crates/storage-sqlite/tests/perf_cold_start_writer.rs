@@ -30,7 +30,7 @@ const WRITER_FREE_BOUND: Duration = Duration::from_millis(50);
 const SYNC_DELETES: usize = 664;
 const SYNC_DELETE_BOUND: Duration = Duration::from_secs(1);
 
-fn build_1m_index(dir: &tempfile::TempDir) -> (SqliteTransferStore, i64) {
+fn build_1m_index(dir: &tempfile::TempDir, path_fixture: bool) -> (SqliteTransferStore, i64) {
     let path = dir.path().join("mypikpak.sqlite3");
     let store = SqliteTransferStore::open(&path).unwrap();
     let generation = store.begin_generation(A, 1).unwrap();
@@ -47,6 +47,15 @@ fn build_1m_index(dir: &tempfile::TempDir) -> (SqliteTransferStore, i64) {
             .collect();
         store.insert_batch(A, generation, &entries).unwrap();
     }
+    if path_fixture {
+        let mut path = Vec::new();
+        for i in 0..5 {
+            let mut entry = row(&format!("path-{i}"), &format!("segment-{i}"), None);
+            entry.parent_id = (i > 0).then(|| format!("path-{}", i - 1));
+            path.push(entry);
+        }
+        store.insert_batch(A, generation, &path).unwrap();
+    }
     store
         .activate_generation(A, generation, coverage(true), 1, ROWS as u64, 2)
         .unwrap();
@@ -59,7 +68,7 @@ fn perf_cold_start_writer_stays_free_1m() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mypikpak.sqlite3");
     {
-        let (store, generation) = build_1m_index(&dir);
+        let (store, generation) = build_1m_index(&dir, false);
         drop(store);
         // The index refuses staging names today; only older versions left them.
         rusqlite::Connection::open(&path)
@@ -106,7 +115,7 @@ fn perf_cold_start_writer_stays_free_1m() {
 #[ignore = "perf: SC-A6, builds a ~1 GB 1M-row temporary index"]
 fn perf_sync_deletes_stay_cheap_1m() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _generation) = build_1m_index(&dir);
+    let (store, _generation) = build_1m_index(&dir, false);
     let patches: Vec<IndexPatch> = (1..=SYNC_DELETES)
         .map(|index| IndexPatch::Delete(format!("m{index:07}")))
         .collect();
@@ -130,5 +139,28 @@ fn perf_sync_deletes_stay_cheap_1m() {
     assert!(
         elapsed <= bound,
         "{SYNC_DELETES} synced deletes took {elapsed:?} (budget {bound:?})"
+    );
+}
+
+#[test]
+#[ignore = "perf: CLI-R9, builds a 1M-row temporary index"]
+fn cli_perf_resolve_1m() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _generation) = build_1m_index(&dir, true);
+    let started = Instant::now();
+    let mut parent = None;
+    for i in 0..5 {
+        let entries = store
+            .entries_named(A, parent.as_deref(), &format!("segment-{i}"))
+            .unwrap();
+        assert_eq!(entries.len(), 1);
+        parent = Some(entries[0].entry_id.clone());
+    }
+    assert_eq!(parent.as_deref(), Some("path-4"));
+    let elapsed = started.elapsed();
+    let bound = budget(Duration::from_millis(20));
+    assert!(
+        elapsed <= bound,
+        "five indexed lookups took {elapsed:?} (budget {bound:?})"
     );
 }

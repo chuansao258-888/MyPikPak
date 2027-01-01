@@ -149,6 +149,7 @@ fn confirm(
     Ok(())
 }
 
+// reuse-ignore: sends a parsed CLI request over the pipe; desktop fixed_message holds server error messages
 fn send(
     mut call: Call,
     globals: &Globals,

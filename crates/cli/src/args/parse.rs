@@ -323,7 +323,7 @@ fn request(given: &Given<'_>, operands: &[String]) -> Result<ControlRequest, Con
         Ok(TransferSelection::Ids(ids(operands)))
     };
     if given.spec.kind == Kind::Status {
-        return Ok(ControlRequest::Status);
+        return Ok(ControlRequest::AppStatus);
     }
     Ok(match given.spec.kind {
         Kind::Quota => ControlRequest::Quota,

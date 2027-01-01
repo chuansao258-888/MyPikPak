@@ -15,6 +15,11 @@ pub fn human_check_needs_window() -> bool {
     NEEDS_WINDOW.load(Ordering::Acquire)
 }
 
+/// Clears the noted missing-window state after sign-in, restore, or showing a window.
+pub fn clear_human_check_needs_window() {
+    NEEDS_WINDOW.store(false, Ordering::Release);
+}
+
 fn note_missing_window(has_window: bool) -> bool {
     if !has_window {
         NEEDS_WINDOW.store(true, Ordering::Release);
@@ -130,10 +135,32 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn cli_r6_a_human_check_without_a_window_is_noted() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         assert!(super::note_missing_window(false));
         assert!(super::human_check_needs_window());
         assert!(!super::note_missing_window(true));
+    }
+
+    #[test]
+    fn cli_r6_an_app_in_the_tray_still_opens_the_check() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(super::note_missing_window(false));
+        assert!(super::human_check_needs_window());
+
+        // An existing window (visible or hidden in the tray) lets the check open.
+        let tray_windows = [("workspace", false)];
+        assert!(!super::note_missing_window(!tray_windows.is_empty()));
+        assert!(!super::human_check_needs_window());
+
+        assert!(super::note_missing_window(false));
+        assert!(super::human_check_needs_window());
+        super::clear_human_check_needs_window();
+        assert!(!super::human_check_needs_window());
     }
 }

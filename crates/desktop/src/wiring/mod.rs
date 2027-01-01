@@ -2,10 +2,10 @@ pub mod account;
 mod assemblies;
 mod assembly;
 mod auth_browser;
-mod captcha_challenge;
+pub(crate) mod captcha_challenge;
 pub mod clip_popup;
 mod close_guard;
-mod control;
+pub mod control;
 #[cfg(any(debug_assertions, feature = "dev-fake"))]
 mod development;
 pub mod headless;

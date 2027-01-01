@@ -195,6 +195,7 @@ fn decode_blocking(job: DecodeJob<'_>) -> Result<(), DecodeError> {
 }
 
 /// Check RIFF chunks without loading the audio into memory.
+// reuse-ignore: checks the chunks of a finished file; wav_header writes the header of a new one
 pub fn validate_wav(path: &Path) -> Result<(), DecodeError> {
     let mut f = std::fs::File::open(path).map_err(|_| DecodeError)?;
     let size = f.metadata().map_err(|_| DecodeError)?.len();

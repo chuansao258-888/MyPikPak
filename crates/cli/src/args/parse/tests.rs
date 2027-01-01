@@ -30,7 +30,7 @@ fn cli_r11_every_command_becomes_its_request() {
     };
     let owned = |values: &[&str]| values.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>();
     let table = [
-        ("status", Status),
+        ("status", AppStatus),
         ("quota", Quota),
         (
             "ls",

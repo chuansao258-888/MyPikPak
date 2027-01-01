@@ -5,7 +5,50 @@ use mypikpak_core::search::ports::IndexedRow;
 use mypikpak_domain::{error::DomainError, limits};
 use rusqlite::{params, params_from_iter};
 
+/// Exact-name lookup query run by `store_entries_named`, shared with the query-plan test.
+// reuse-ignore: shared SQL text of the exact-name index lookup; store_entries_named runs it
+pub fn entries_named_sql() -> String {
+    format!(
+        "SELECT {ROW_COLUMNS} FROM search_index_entries INDEXED BY search_index_entries_name
+         WHERE account_scope = ?1 AND generation = ?2 AND folded_name = ?3
+           AND parent_id IS ?4 AND display_name = ?5 LIMIT 11"
+    )
+}
+
 impl SqliteTransferStore {
+    // reuse-ignore: SQL exact-name lookup for SearchIndexStore::entries_named; names_taken is the sibling conflict check
+    pub(in crate::store::search) fn store_entries_named(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        let account = account.to_owned();
+        let parent_id = parent_id.map(str::to_owned);
+        let name = name.to_owned();
+        self.call_search_read(move |conn| {
+            let Some(generation) = selected_generation(conn, &account)? else {
+                return Ok(Vec::new());
+            };
+            let sql = entries_named_sql();
+            let mut statement = conn.prepare_cached(&sql).map_err(|_| storage_error())?;
+            let rows = statement
+                .query_map(
+                    params![
+                        account,
+                        generation,
+                        mypikpak_core::search::fold_name(&name),
+                        parent_id,
+                        name
+                    ],
+                    RawEntryRow::from_row,
+                )
+                .map_err(|_| storage_error())?;
+            rows.map(|row| raw_to_indexed(row.map_err(|_| storage_error())?, Default::default()))
+                .collect()
+        })
+    }
+
     pub(in crate::store::search) fn store_entry(
         &self,
         account: &str,

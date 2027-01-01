@@ -27,9 +27,13 @@ pub fn next_delay_ms(
     let mut delay = policy.initial_delay_ms.min(policy.max_delay_ms);
     for _ in 0..attempt {
         let scaled = u128::from(delay) * u128::from(policy.multiplier_x10) / 10;
-        delay = u64::try_from(scaled)
+        let next = u64::try_from(scaled)
             .unwrap_or(u64::MAX)
             .min(policy.max_delay_ms);
+        if next == delay {
+            break;
+        }
+        delay = next;
     }
     if policy.jitter && delay > 0 {
         let spread = delay / 5;
@@ -55,5 +59,26 @@ pub fn should_retry(class: &HttpClass, write: bool) -> bool {
         HttpClass::RateLimited { .. } => true,
         HttpClass::AmbiguousWrite => false,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn next_delay_ms_caps_at_max_for_large_attempts_without_exhausting() {
+        let policy = RetryPolicy {
+            max_attempts: u32::MAX,
+            initial_delay_ms: 50,
+            max_delay_ms: 1_000,
+            multiplier_x10: 20,
+            jitter: false,
+            honor_retry_after: false,
+        };
+        assert_eq!(next_delay_ms(&policy, 0, None), Some(50));
+        assert_eq!(next_delay_ms(&policy, 5, None), Some(1_000));
+        assert_eq!(next_delay_ms(&policy, u32::MAX - 2, None), Some(1_000));
+        assert_eq!(next_delay_ms(&policy, u32::MAX - 1, None), None);
     }
 }

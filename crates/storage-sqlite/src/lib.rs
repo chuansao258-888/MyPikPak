@@ -26,8 +26,8 @@ mod store;
 
 pub use store::SqliteTransferStore;
 pub use store::{
-    BootPreferences, StoreLane, monotonic_now, read_boot_preferences, read_boot_proxy,
-    read_boot_render_flags,
+    BootPreferences, StoreLane, entries_named_sql, monotonic_now, read_boot_preferences,
+    read_boot_proxy, read_boot_render_flags,
 };
 
 /// Takes and returns all buffered writer-watch diagnostic lines.

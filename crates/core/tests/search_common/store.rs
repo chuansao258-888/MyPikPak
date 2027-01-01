@@ -109,6 +109,20 @@ impl MemStore {
 }
 
 impl SearchIndexStore for MemStore {
+    fn entries_named(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        Ok(self
+            .children(account, parent_id)?
+            .into_iter()
+            .filter(|row| row.display_name == name)
+            .take(11)
+            .collect())
+    }
+
     fn children(
         &self,
         account: &str,

@@ -106,6 +106,7 @@ pub(super) struct Pipe {
 }
 
 impl Pipe {
+    // reuse-ignore: client opens an existing control pipe; desktop access::instance creates the server pipe
     pub(super) fn open(name: &str, owner: &str) -> Result<Self, PipeError> {
         // SAFETY: the name ends with 0 and no other pointer is passed.
         let handle = unsafe {

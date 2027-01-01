@@ -49,6 +49,15 @@ struct AuditStore {
 }
 
 impl SearchIndexStore for AuditStore {
+    fn entries_named(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        name: &str,
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.inner.entries_named(account, parent_id, name)
+    }
+
     fn status(
         &self,
         account: &str,

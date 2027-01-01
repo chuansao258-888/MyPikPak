@@ -587,6 +587,9 @@ pub fn setup<R: Runtime>(
                     }
                     app_state.sync_playback_login_session(active).await;
                 }
+                if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated {
+                    super::captcha_challenge::clear_human_check_needs_window();
+                }
                 if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated
                     && let Some(session_id) = active
                     && search_signed_in.as_deref() != Some(session_id)

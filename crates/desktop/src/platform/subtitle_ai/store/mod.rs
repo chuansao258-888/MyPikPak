@@ -88,6 +88,12 @@ pub trait PartGrants: Send + Sync {
     fn file(&self, grant: &str) -> Result<PathBuf, DomainError>;
 }
 
+/// Resolves ready parts (own, found, or picked) to their paths on disk (SAI-R3).
+pub trait EnginePaths: Send + Sync {
+    /// Returns the unpacked directory for an engine, or the file itself for a model.
+    fn ready_path(&self, part: PartId) -> Option<PathBuf>;
+}
+
 type HashCache = HashMap<PathBuf, (u64, SystemTime, String)>;
 
 pub struct Store {
@@ -95,6 +101,7 @@ pub struct Store {
     grants: Arc<dyn PartGrants>,
     http: Arc<dyn fetch::PartHttp>,
     cache: Arc<Mutex<HashCache>>,
+    paths: Arc<Mutex<HashMap<PartId, PathBuf>>>,
     state: watch::Sender<Vec<PartStatus>>,
     operation: AsyncMutex<()>,
     place_path: PathBuf,
@@ -102,6 +109,7 @@ pub struct Store {
 }
 
 impl Store {
+    // reuse-ignore: builds the store and reads the chosen folder; scan looks for parts in it
     pub fn new(
         folder: PathBuf,
         grants: Arc<dyn PartGrants>,
@@ -123,6 +131,7 @@ impl Store {
             grants,
             http,
             cache: Arc::new(Mutex::new(place.cache)),
+            paths: Arc::new(Mutex::new(HashMap::new())),
             state,
             operation: AsyncMutex::new(()),
             place_path,
@@ -135,6 +144,23 @@ impl Store {
             Some(id) => self.grants.folder(id),
             None => Ok(mypikpak_core::sync::lock(&self.folder).clone()),
         }
+    }
+
+    fn replace_scan(&self, statuses: Vec<PartStatus>, found_paths: HashMap<PartId, PathBuf>) {
+        *mypikpak_core::sync::lock(&self.paths) = found_paths;
+        self.state.send_replace(statuses);
+    }
+}
+
+impl EnginePaths for Store {
+    fn ready_path(&self, part: PartId) -> Option<PathBuf> {
+        let paths = mypikpak_core::sync::lock(&self.paths);
+        paths.get(&part).cloned().or_else(|| {
+            paths
+                .iter()
+                .find(|(id, _)| id.same_job(part))
+                .map(|(_, path)| path.clone())
+        })
     }
 }
 
@@ -187,10 +213,10 @@ impl PartStore for Store {
             let root = self.base(None)?.join("MyPikPak-AI");
             let cache = self.cache.clone();
             let picked = mypikpak_core::sync::lock(&self.picked).clone();
-            let state =
+            let (state, found_paths) =
                 cancellable(move |cancelled| scan(&root, &cache, &picked, cancelled)).await?;
             self.save_place()?;
-            self.state.send_replace(state);
+            self.replace_scan(state, found_paths);
             Ok(())
         })
     }
@@ -239,9 +265,10 @@ impl PartStore for Store {
             let scan_root = root.clone();
             let cache = self.cache.clone();
             let picked = mypikpak_core::sync::lock(&self.picked).clone();
-            let statuses = cancellable(move |c| scan(&scan_root, &cache, &picked, c)).await?;
+            let (statuses, found_paths) =
+                cancellable(move |c| scan(&scan_root, &cache, &picked, c)).await?;
             self.save_place()?;
-            self.state.send_replace(statuses);
+            self.replace_scan(statuses, found_paths);
             let card = cancellable(|_| Ok(graphics::card_of(graphics::nvidia_memory()))).await?;
             for part in PARTS.iter().filter(|p| p.needed_by(card)) {
                 if self
@@ -300,6 +327,12 @@ impl PartStore for Store {
                         s.state = PartState::Ready(PartPlace::Own);
                     }
                 });
+                let ready_path = if part.kind == PartKind::Engine {
+                    root.join(format!("{}.files", part.file))
+                } else {
+                    destination
+                };
+                mypikpak_core::sync::lock(&self.paths).insert(id, ready_path);
                 reset.done();
             }
             Ok(())
@@ -332,9 +365,10 @@ impl PartStore for Store {
             let root = self.base(None)?.join("MyPikPak-AI");
             let cache = self.cache.clone();
             let picked = mypikpak_core::sync::lock(&self.picked).clone();
-            let statuses = cancellable(move |c| scan(&root, &cache, &picked, c)).await?;
+            let (statuses, found_paths) =
+                cancellable(move |c| scan(&root, &cache, &picked, c)).await?;
             self.save_place()?;
-            self.state.send_replace(statuses);
+            self.replace_scan(statuses, found_paths);
             Ok(())
         })
     }
@@ -348,7 +382,7 @@ impl PartStore for Store {
             let root = self.base(None)?.join("MyPikPak-AI");
             let cache = self.cache.clone();
             let picked = mypikpak_core::sync::lock(&self.picked).clone();
-            let statuses = cancellable(move |c| {
+            let (statuses, found_paths) = cancellable(move |c| {
                 let mut m = read_manifest(&root)?;
                 m.picked = picked.clone();
                 delete_owned_blocking(&root, &m)?;
@@ -379,9 +413,22 @@ impl PartStore for Store {
             })
             .await?;
             self.save_place()?;
-            self.state.send_replace(statuses);
+            self.replace_scan(statuses, found_paths);
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+pub(in crate::platform::subtitle_ai) struct FileGrant(pub PathBuf);
+
+#[cfg(test)]
+impl PartGrants for FileGrant {
+    fn folder(&self, _: &str) -> Result<PathBuf, DomainError> {
+        Err(DomainError::InvalidInput)
+    }
+    fn file(&self, _: &str) -> Result<PathBuf, DomainError> {
+        Ok(self.0.clone())
     }
 }
 
