@@ -31,6 +31,7 @@ pub enum HttpClass {
     PermissionDenied,
     ProxyAuthRequired,
     NotFound,
+    RangeNotSatisfiable,
     InvalidInput,
     /// Transport loss, 408 or 5xx on a write: the mutation may have applied.
     AmbiguousWrite,
@@ -148,6 +149,7 @@ pub fn classify_http_with_retry_after(
         403 => HttpClass::PermissionDenied,
         408 if write => HttpClass::AmbiguousWrite,
         408 => HttpClass::Retryable { retry_after_ms },
+        416 => HttpClass::RangeNotSatisfiable,
         400..=499 => {
             if is_not_found(signal) {
                 HttpClass::NotFound

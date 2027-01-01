@@ -1021,6 +1021,7 @@ fn classify_stream_status(status: u16) -> UpstreamFailureClass {
         HttpClass::AuthExpired
         | HttpClass::PermissionDenied
         | HttpClass::NotFound
+        | HttpClass::RangeNotSatisfiable
         | HttpClass::InvalidInput => UpstreamFailureClass::AuthExpired,
         _ => UpstreamFailureClass::NetworkFailed,
     }

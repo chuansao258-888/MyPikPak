@@ -11682,6 +11682,118 @@
     },
     {
       "kind": "rust-struct",
+      "name": "ModelRoots",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 9,
+      "signature": "pub struct ModelRoots",
+      "doc": "The model folders of other programs."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 15,
+      "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "model_roots",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 22,
+      "signature": "pub fn model_roots( home: Option<&Path>, ollama_models: Option<&Path>, hf_home: Option<&Path>, hf_hub_cache: Option<&Path>, ) -> ModelRoots",
+      "doc": "The values of `OLLAMA_MODELS`, `HF_HOME` and `HF_HUB_CACHE` win over the"
+    },
+    {
+      "kind": "rust-enum",
+      "name": "Look",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 42,
+      "signature": "pub enum Look",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 52,
+      "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "places",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 64,
+      "signature": "pub fn places(part: &Part, own: &Path, roots: &ModelRoots) -> Vec<(PartPlace, Look)>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "listed_model",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 97,
+      "signature": "pub fn listed_model<'a>(catalog: &'a [Part], size: u64, sha256: &str) -> Option<&'a Part>",
+      "doc": "The model of the list with this size and hash."
+    },
+    {
+      "kind": "rust-enum",
+      "name": "ModelHeader",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 105,
+      "signature": "pub enum ModelHeader",
+      "doc": "What a model of the user's own is, by its first bytes."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "header_of",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 118,
+      "signature": "pub fn header_of(bytes: &[u8]) -> Option<ModelHeader>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "take",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 169,
+      "signature": "fn take(&mut self, length: u64) -> Option<&'a [u8]>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "u32",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 176,
+      "signature": "fn u32(&mut self) -> Option<u32>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "u64",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 180,
+      "signature": "fn u64(&mut self) -> Option<u64>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "text",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 184,
+      "signature": "fn text(&mut self) -> Option<&'a [u8]>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "skip_value",
+      "path": "crates/core/src/playback/subtitle_ai/detect.rs",
+      "line": 189,
+      "signature": "fn skip_value(&mut self, kind: u32) -> Option<()>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
       "name": "HeardLine",
       "path": "crates/core/src/playback/subtitle_ai/listen.rs",
       "line": 8,
@@ -11737,10 +11849,26 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "needed_by",
+      "path": "crates/core/src/playback/subtitle_ai/parts.rs",
+      "line": 52,
+      "signature": "pub fn needed_by(&self, card: Card) -> bool",
+      "doc": "Whether a computer with this card loads the part when it is missing."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "same_job",
+      "path": "crates/core/src/playback/subtitle_ai/parts.rs",
+      "line": 60,
+      "signature": "pub fn same_job(self, other: PartId) -> bool",
+      "doc": "The two listening models do the same job: a found or picked one stands in"
+    },
+    {
       "kind": "rust-const",
       "name": "PARTS",
       "path": "crates/core/src/playback/subtitle_ai/parts.rs",
-      "line": 50,
+      "line": 66,
       "signature": "pub const PARTS: &[Part] = &[ // whisper.cpp v1.9.6 Part",
       "doc": ""
     },
@@ -11748,7 +11876,7 @@
       "kind": "rust-enum",
       "name": "PartPlace",
       "path": "crates/core/src/playback/subtitle_ai/parts.rs",
-      "line": 143,
+      "line": 159,
       "signature": "pub enum PartPlace",
       "doc": "Where a part was found, in the order of the search (SAI-R3)."
     },
@@ -11756,7 +11884,7 @@
       "kind": "rust-enum",
       "name": "PartState",
       "path": "crates/core/src/playback/subtitle_ai/parts.rs",
-      "line": 155,
+      "line": 171,
       "signature": "pub enum PartState",
       "doc": ""
     },
@@ -11764,7 +11892,7 @@
       "kind": "rust-struct",
       "name": "PartStatus",
       "path": "crates/core/src/playback/subtitle_ai/parts.rs",
-      "line": 164,
+      "line": 180,
       "signature": "pub struct PartStatus",
       "doc": ""
     },
@@ -23217,6 +23345,174 @@
       "doc": ""
     },
     {
+      "kind": "rust-struct",
+      "name": "Job",
+      "path": "crates/desktop/src/platform/engine_process/job.rs",
+      "line": 24,
+      "signature": "pub(super) struct Job(OwnedHandle)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "holding",
+      "path": "crates/desktop/src/platform/engine_process/job.rs",
+      "line": 28,
+      "signature": "pub(super) fn holding(child: &Child) -> io::Result<Self>",
+      "doc": "A new job that holds `child`, which has to be suspended still."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "resume",
+      "path": "crates/desktop/src/platform/engine_process/job.rs",
+      "line": 61,
+      "signature": "pub(super) fn resume(process: u32) -> io::Result<()>",
+      "doc": "Lets a process that was started suspended run. The standard library keeps the"
+    },
+    {
+      "kind": "rust-enum",
+      "name": "EngineError",
+      "path": "crates/desktop/src/platform/engine_process/mod.rs",
+      "line": 17,
+      "signature": "pub enum EngineError",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Tail",
+      "path": "crates/desktop/src/platform/engine_process/output.rs",
+      "line": 13,
+      "signature": "pub(super) struct Tail(Arc<Mutex<Kept>>)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "drain",
+      "path": "crates/desktop/src/platform/engine_process/output.rs",
+      "line": 23,
+      "signature": "pub(super) fn drain(&self, mut pipe: impl Read)",
+      "doc": "Reads until the last holder of the pipe has ended."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "push",
+      "path": "crates/desktop/src/platform/engine_process/output.rs",
+      "line": 33,
+      "signature": "fn push(&self, bytes: &[u8], keep: usize)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "snapshot",
+      "path": "crates/desktop/src/platform/engine_process/output.rs",
+      "line": 44,
+      "signature": "pub(super) fn snapshot(&self) -> (Vec<u8>, bool)",
+      "doc": "The bytes kept and whether earlier ones were dropped."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Output",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 10,
+      "signature": "pub struct Output",
+      "doc": "What a program left. SAI-R8: `Debug` shows lengths only."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 20,
+      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Running",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 30,
+      "signature": "pub struct Running",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 41,
+      "signature": "pub(super) fn new(mut child: Child, job: Job) -> Self",
+      "doc": "Needs a runtime: the pipes and the end are waited for on its pool."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "id",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 70,
+      "signature": "pub fn id(&self) -> u32",
+      "doc": "The process id."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_running",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 74,
+      "signature": "pub fn is_running(&self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "output",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 79,
+      "signature": "pub fn output(&self) -> Output",
+      "doc": "What it has printed until now, for a program that tells its port."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "finish",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 84,
+      "signature": "pub async fn finish(self, limit: Duration) -> Result<Output, EngineError>",
+      "doc": "Waits for the end, at most `limit`."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "end",
+      "path": "crates/desktop/src/platform/engine_process/running.rs",
+      "line": 108,
+      "signature": "pub async fn end(self) -> Output",
+      "doc": "Ends the program and returns when it is gone."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "EngineSpec",
+      "path": "crates/desktop/src/platform/engine_process/spawn.rs",
+      "line": 18,
+      "signature": "pub struct EngineSpec",
+      "doc": "SAI-R8: `Debug` shows neither the arguments nor the environment."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/desktop/src/platform/engine_process/spawn.rs",
+      "line": 29,
+      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "start",
+      "path": "crates/desktop/src/platform/engine_process/spawn.rs",
+      "line": 53,
+      "signature": "pub fn start(spec: &EngineSpec) -> Result<Running, EngineError>",
+      "doc": "Starts a program that runs until it is ended. Needs a runtime."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "run",
+      "path": "crates/desktop/src/platform/engine_process/spawn.rs",
+      "line": 82,
+      "signature": "pub async fn run(spec: &EngineSpec, limit: Duration) -> Result<Output, EngineError>",
+      "doc": "Runs a program to its end, at most `limit`. Dropping the future ends it."
+    },
+    {
       "kind": "rust-enum",
       "name": "DialogErrorClass",
       "path": "crates/desktop/src/platform/file_dialog.rs",
@@ -25663,6 +25959,494 @@
       "line": 126,
       "signature": "fn fetch<'a>( &'a self, subtitle: &'a ServerSubtitleMatch, ) -> PinFuture<'a, Result<PickedSubtitle, DomainError>>",
       "doc": ""
+    },
+    {
+      "kind": "rust-trait",
+      "name": "PartHttp",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 27,
+      "signature": "pub trait PartHttp: Send + Sync",
+      "doc": "One GET that follows no redirect. The wiring builds it on a client of the"
+    },
+    {
+      "kind": "rust-struct",
+      "name": "PartResponse",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 36,
+      "signature": "pub struct PartResponse",
+      "doc": ""
+    },
+    {
+      "kind": "rust-trait",
+      "name": "PartBody",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 43,
+      "signature": "pub trait PartBody: Send",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "FetchRules",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 52,
+      "signature": "pub struct FetchRules",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "default",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 61,
+      "signature": "fn default() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Wanted",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 70,
+      "signature": "pub struct Wanted<'a>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "allowed_address",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 79,
+      "signature": "pub fn allowed_address(address: &str) -> bool",
+      "doc": "HTTPS to the hosts that serve the parts."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "free_bytes",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 95,
+      "signature": "pub fn free_bytes(folder: &Path) -> Option<u64>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "part_path",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 116,
+      "signature": "pub fn part_path(destination: &Path) -> PathBuf",
+      "doc": "`destination` with `.part` added."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fetch",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 129,
+      "signature": "pub async fn fetch( http: &Arc<dyn PartHttp>, rules: FetchRules, wanted: &Wanted<'_>, progress: OnProgress, ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "broken",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 223,
+      "signature": "fn broken() -> Self",
+      "doc": "Worth another try of the same address."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "answer",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 229,
+      "signature": "fn answer(class: HttpClass) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "disk",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 237,
+      "signature": "fn disk() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "due",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 250,
+      "signature": "fn due(&mut self, now: Instant, interval: Duration) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "once",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 290,
+      "signature": "async fn once(&mut self) -> Result<(), Failed>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 357,
+      "signature": "async fn write(&mut self, body: Box<dyn PartBody>, from: u64) -> Result<(), Failed>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_with_timeout",
+      "path": "crates/desktop/src/platform/subtitle_ai/fetch.rs",
+      "line": 362,
+      "signature": "async fn write_with_timeout( &mut self, mut body: Box<dyn PartBody>, from: u64, idle: Duration, ) -> Result<(), Failed>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "VideoMemory",
+      "path": "crates/desktop/src/platform/subtitle_ai/graphics.rs",
+      "line": 15,
+      "signature": "pub struct VideoMemory",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "card_of",
+      "path": "crates/desktop/src/platform/subtitle_ai/graphics.rs",
+      "line": 22,
+      "signature": "pub fn card_of(nvidia: Option<VideoMemory>) -> Card",
+      "doc": "The parts a computer needs follow from whether NVML sees a card."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "nvidia_memory",
+      "path": "crates/desktop/src/platform/subtitle_ai/graphics.rs",
+      "line": 46,
+      "signature": "pub fn nvidia_memory() -> Option<VideoMemory>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Sha256",
+      "path": "crates/desktop/src/platform/subtitle_ai/hash.rs",
+      "line": 16,
+      "signature": "pub struct Sha256(BCRYPT_HASH_HANDLE)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/platform/subtitle_ai/hash.rs",
+      "line": 19,
+      "signature": "pub fn new() -> Result<Self, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "update",
+      "path": "crates/desktop/src/platform/subtitle_ai/hash.rs",
+      "line": 40,
+      "signature": "pub fn update(&mut self, bytes: &[u8]) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "finish",
+      "path": "crates/desktop/src/platform/subtitle_ai/hash.rs",
+      "line": 52,
+      "signature": "pub fn finish(self) -> Result<String, DomainError>",
+      "doc": "64 small hexadecimal signs."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "drop",
+      "path": "crates/desktop/src/platform/subtitle_ai/hash.rs",
+      "line": 65,
+      "signature": "fn drop(&mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "file_sha256_blocking",
+      "path": "crates/desktop/src/platform/subtitle_ai/hash.rs",
+      "line": 71,
+      "signature": "pub fn file_sha256_blocking(path: &Path, cancelled: &AtomicBool) -> Result<String, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "file_sha256",
+      "path": "crates/desktop/src/platform/subtitle_ai/hash.rs",
+      "line": 87,
+      "signature": "pub async fn file_sha256(path: PathBuf) -> Result<String, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "log_step",
+      "path": "crates/desktop/src/platform/subtitle_ai/mod.rs",
+      "line": 19,
+      "signature": "pub fn log_step(op: &'static str, code: &'static str, elapsed_ms: Option<u64>, count: Option<u64>)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cancellable",
+      "path": "crates/desktop/src/platform/subtitle_ai/mod.rs",
+      "line": 41,
+      "signature": "pub(crate) async fn cancellable<T: Send + 'static>( work: impl FnOnce(&AtomicBool) -> Result<T, DomainError> + Send + 'static, ) -> Result<T, DomainError>",
+      "doc": "Runs file work on the blocking pool. Dropping the future raises the flag, and"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "delete_owned",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/delete.rs",
+      "line": 6,
+      "signature": "pub async fn delete_owned(folder: PathBuf, manifest: Manifest) -> Result<(), DomainError>",
+      "doc": "Deletes only explicitly owned files. All filesystem work is on the blocking pool."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "delete_owned_blocking",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/delete.rs",
+      "line": 13,
+      "signature": "pub(super) fn delete_owned_blocking(folder: &Path, manifest: &Manifest) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "prepare",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/install.rs",
+      "line": 6,
+      "signature": "pub(super) fn prepare( prepare_root: &Path, prepare_part: mypikpak_core::playback::subtitle_ai::Part, cancelled: &AtomicBool, ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "finish",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/install.rs",
+      "line": 35,
+      "signature": "pub(super) fn finish( root2: &Path, dest: &Path, part: mypikpak_core::playback::subtitle_ai::Part, c: &AtomicBool, ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "remove_unpacking",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/install.rs",
+      "line": 79,
+      "signature": "pub(super) fn remove_unpacking(root: &Path, name: &str) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_manifest",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/manifest.rs",
+      "line": 5,
+      "signature": "pub(super) fn read_manifest(root: &Path) -> Result<Manifest, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "save_manifest",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/manifest.rs",
+      "line": 14,
+      "signature": "pub(super) fn save_manifest(root: &Path, manifest: &Manifest) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "write_beside",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/manifest.rs",
+      "line": 20,
+      "signature": "pub(super) fn write_beside(root: &Path, name: &str, bytes: &[u8]) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Manifest",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 31,
+      "signature": "pub struct Manifest",
+      "doc": "The files owned by the application and the models selected by the user."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "OwnedFile",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 44,
+      "signature": "pub struct OwnedFile",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "picked_part",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 52,
+      "signature": "pub async fn picked_part(path: PathBuf) -> Option<PartId>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-trait",
+      "name": "PartGrants",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 86,
+      "signature": "pub trait PartGrants: Send + Sync",
+      "doc": "Resolves an opaque native-dialog grant to its path."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Store",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 93,
+      "signature": "pub struct Store",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 105,
+      "signature": "pub fn new( folder: PathBuf, grants: Arc<dyn PartGrants>, http: Arc<dyn fetch::PartHttp>, ) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "base",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 133,
+      "signature": "fn base(&self, grant: Option<&str>) -> Result<PathBuf, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "done",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 148,
+      "signature": "fn done(mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fail",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 152,
+      "signature": "fn fail(mut self, error: DomainError)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "drop",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 163,
+      "signature": "fn drop(&mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "watch",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 179,
+      "signature": "fn watch(&self) -> watch::Receiver<Vec<PartStatus>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "detect",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 182,
+      "signature": "fn detect(&self) -> PinFuture<'_, Result<(), DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "space",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 197,
+      "signature": "fn space<'a>( &'a self, folder: Option<&'a str>, ) -> PinFuture<'a, Result<PartSpace, DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "download",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 232,
+      "signature": "fn download<'a>(&'a self, folder: Option<&'a str>) -> PinFuture<'a, Result<(), DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "use_picked",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 308,
+      "signature": "fn use_picked<'a>( &'a self, part: PartId, file: &'a str, ) -> PinFuture<'a, Result<(), DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "delete_downloaded",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 342,
+      "signature": "fn delete_downloaded(&self) -> PinFuture<'_, Result<(), DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Place",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/place.rs",
+      "line": 6,
+      "signature": "pub(super) struct Place",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "save_place",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/place.rs",
+      "line": 13,
+      "signature": "pub(super) fn save_place(&self) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cached_hash",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/scan.rs",
+      "line": 5,
+      "signature": "pub(super) fn cached_hash( path: &Path, cache: &Mutex<HashCache>, cancelled: &AtomicBool, ) -> Result<Option<(u64, String)>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "scan",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/scan.rs",
+      "line": 28,
+      "signature": "pub(super) fn scan( root: &Path, cache: &Mutex<HashCache>, picked: &[PathBuf], cancelled: &AtomicBool, ) -> Result<Vec<PartStatus>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "Written",
+      "path": "crates/desktop/src/platform/subtitle_ai/unpack.rs",
+      "line": 15,
+      "signature": "pub struct Written",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/desktop/src/platform/subtitle_ai/unpack.rs",
+      "line": 22,
+      "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "temporary",
+      "path": "crates/desktop/src/platform/subtitle_ai/unpack.rs",
+      "line": 30,
+      "signature": "pub fn temporary(folder: &Path) -> PathBuf",
+      "doc": "`folder` with `.tmp` added."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "unpack",
+      "path": "crates/desktop/src/platform/subtitle_ai/unpack.rs",
+      "line": 37,
+      "signature": "pub fn unpack( archive: &Path, folder: &Path, max_bytes: u64, cancelled: &AtomicBool, ) -> Result<Vec<Written>, DomainError>",
+      "doc": "Replaces `folder` with the content of `archive`, at most `max_bytes` of it."
     },
     {
       "kind": "rust-fn",
@@ -32348,7 +33132,7 @@
       "kind": "rust-struct",
       "name": "ClientPolicy",
       "path": "crates/domain/src/http.rs",
-      "line": 42,
+      "line": 43,
       "signature": "pub struct ClientPolicy",
       "doc": "Connection and request policy for a transport client (BE-R9)."
     },
@@ -32356,7 +33140,7 @@
       "kind": "rust-enum",
       "name": "RedirectMode",
       "path": "crates/domain/src/http.rs",
-      "line": 52,
+      "line": 53,
       "signature": "pub enum RedirectMode",
       "doc": "Client redirect handling."
     },
@@ -32364,7 +33148,7 @@
       "kind": "rust-fn",
       "name": "mentions_captcha",
       "path": "crates/domain/src/http.rs",
-      "line": 108,
+      "line": 109,
       "signature": "pub fn mentions_captcha(signal: &ErrorSignal) -> bool",
       "doc": "Whether any reason field mentions captcha, regardless of the HTTP status."
     },
@@ -32372,7 +33156,7 @@
       "kind": "rust-fn",
       "name": "classify_http",
       "path": "crates/domain/src/http.rs",
-      "line": 125,
+      "line": 126,
       "signature": "pub fn classify_http(signal: &ErrorSignal, write: bool) -> HttpClass",
       "doc": "Classify a response with no Retry-After information."
     },
@@ -32380,7 +33164,7 @@
       "kind": "rust-fn",
       "name": "classify_http_with_retry_after",
       "path": "crates/domain/src/http.rs",
-      "line": 130,
+      "line": 131,
       "signature": "pub fn classify_http_with_retry_after( signal: &ErrorSignal, write: bool, retry_after_ms: Option<u64>, ) -> HttpClass",
       "doc": "Classify a response carrying an optional server-requested Retry-After."
     },

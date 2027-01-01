@@ -3,7 +3,7 @@
 //! player window. SAI-R8: no line, name or path of a film goes into a log; the
 //! guard `sai_r8_logs_only_through_the_named_function` holds this folder.
 
-mod detect;
+pub mod detect;
 mod listen;
 mod merge;
 mod parts;
