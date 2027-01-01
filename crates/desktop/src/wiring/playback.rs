@@ -139,6 +139,7 @@ impl WorkspaceFeedbackHub {
                 outcome_code: Some("accepted".to_owned()),
                 message_key: Some(host_action_message_key(action).to_owned()),
                 affected_count: None,
+                run_id: None,
             })
             .is_ok()
     }
@@ -176,6 +177,7 @@ impl WorkspaceFeedbackHub {
             outcome_code: Some(outcome.to_owned()),
             message_key: None,
             affected_count: None,
+            run_id: None,
         });
     }
 
@@ -200,6 +202,32 @@ impl WorkspaceFeedbackHub {
             outcome_code: Some("opened".to_owned()),
             message_key: Some("playback.default_app_opened".to_owned()),
             affected_count: None,
+            run_id: None,
+        });
+    }
+
+    /// SAI-R12: one notice of a run to the signed-in workspace. No subscriber
+    /// is no error. The video name travels in `entry_name` and is not logged.
+    // reuse-ignore: hub send of workspace feedback; RunListener::notice maps the kind
+    pub fn emit_subtitle_ai(&self, kind: WorkspaceFeedbackKindDto, run_id: &str, video_name: &str) {
+        let slot = lock(&self.subscriber);
+        let Some(sub) = slot.as_ref() else {
+            return;
+        };
+        let _ = sub.sender.send(WorkspaceFeedbackDto {
+            playback_id: None,
+            viewer_window_id: None,
+            workspace_window_id: sub.window_label.clone(),
+            generation: None,
+            expected_session_id: sub.expected_session_id.clone(),
+            kind,
+            action: None,
+            entry_id: None,
+            entry_name: (!video_name.is_empty()).then(|| video_name.to_owned()),
+            outcome_code: None,
+            message_key: None,
+            affected_count: None,
+            run_id: (!run_id.is_empty()).then(|| run_id.to_owned()),
         });
     }
 

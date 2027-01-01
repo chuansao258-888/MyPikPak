@@ -5474,6 +5474,8 @@ export type WorkspaceFeedbackDto_Deserialize = {
 	outcomeCode?: string | null,
 	messageKey?: string | null,
 	affectedCount?: number | null,
+	/**  SAI-R12: the run id. Left out when empty. */
+	runId?: string | null,
 };
 
 export type WorkspaceFeedbackDto_Serialize = {
@@ -5489,6 +5491,8 @@ export type WorkspaceFeedbackDto_Serialize = {
 	outcomeCode?: string,
 	messageKey?: string,
 	affectedCount?: number,
+	/**  SAI-R12: the run id. Left out when empty. */
+	runId?: string,
 };
 
 export type WorkspaceFeedbackKindDto = "host_action_requested" | "host_action_result" | "default_app_opened" | 
@@ -5496,7 +5500,13 @@ export type WorkspaceFeedbackKindDto = "host_action_requested" | "host_action_re
  *  M8-R98b-2: the player window of an open was revealed, or the open
  *  failed/timed out; `outcome_code` carries `"revealed"|"failed"|"timeout"`.
  */
-"player_window_opened";
+"player_window_opened" | 
+/**  SAI-R12: the player closed and the run continues. */
+"subtitleAiContinues" | 
+/**  SAI-R12: the run finished. */
+"subtitleAiDone" | 
+/**  SAI-R12: the run failed. */
+"subtitleAiFailed";
 
 export type WorkspaceFeedbackSubscribeInputDto = {
 	expectedSessionId: string,

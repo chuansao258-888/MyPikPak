@@ -33244,7 +33244,7 @@
       "kind": "rust-fn",
       "name": "emit_open_outcome",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 149,
+      "line": 150,
       "signature": "pub fn emit_open_outcome( &self, session_service: &SessionService, viewer_window_id: &str, entry_id: Option<&str>, outcome: &str, )",
       "doc": "M8-R98b-2: announce that this player window's open reached a terminal"
     },
@@ -33252,15 +33252,23 @@
       "kind": "rust-fn",
       "name": "emit_default_app",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 182,
+      "line": 184,
       "signature": "pub fn emit_default_app(&self, expected_session_id: &str, account: &str)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "emit_subtitle_ai",
+      "path": "crates/desktop/src/wiring/playback.rs",
+      "line": 212,
+      "signature": "pub fn emit_subtitle_ai(&self, kind: WorkspaceFeedbackKindDto, run_id: &str, video_name: &str)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "retain_login_session",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 206,
+      "line": 234,
       "signature": "pub fn retain_login_session(&self, active_login_session: Option<&str>)",
       "doc": ""
     },
@@ -33268,7 +33276,7 @@
       "kind": "rust-fn",
       "name": "clear_window",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 216,
+      "line": 244,
       "signature": "pub fn clear_window(&self, window_label: &str)",
       "doc": ""
     },
@@ -33276,7 +33284,7 @@
       "kind": "rust-fn",
       "name": "clear_generation",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 226,
+      "line": 254,
       "signature": "pub fn clear_generation(&self, window_label: &str, generation: u64)",
       "doc": ""
     },
@@ -33284,7 +33292,7 @@
       "kind": "rust-fn",
       "name": "clear_all",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 236,
+      "line": 264,
       "signature": "pub fn clear_all(&self)",
       "doc": ""
     },
@@ -33292,7 +33300,7 @@
       "kind": "rust-fn",
       "name": "request",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 264,
+      "line": 292,
       "signature": "fn request<'a>( &'a self, action: &'a ViewerHostAction, entry: &'a MediaEntryRef, session: &'a SessionKey, ) -> PinFuture<'a, Result<bool, DomainError>>",
       "doc": ""
     },
@@ -33300,7 +33308,7 @@
       "kind": "rust-fn",
       "name": "run_event_pump",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 277,
+      "line": 305,
       "signature": "pub async fn run_event_pump( svc: Arc<PlaybackService>, mut rx: mpsc::UnboundedReceiver<mypikpak_domain::playback::PlaybackEvent>, )",
       "doc": ""
     },
@@ -33308,7 +33316,7 @@
       "kind": "rust-fn",
       "name": "build_playback_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 296,
+      "line": 324,
       "signature": "pub fn build_playback_services( capability: Arc<CapabilityService>, session: Arc<SessionService>, token_source: TokenSource, viewer_windows: Arc<dyn ViewerWindows>, mut assembly: PlaybackAssembly, display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>, local_index: Option<Arc<dyn…",
       "doc": ""
     },
@@ -33316,7 +33324,7 @@
       "kind": "rust-fn",
       "name": "default_viewer_windows",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 430,
+      "line": 458,
       "signature": "pub fn default_viewer_windows( viewer_windows: Option<Arc<dyn ViewerWindows>>, ) -> Arc<dyn ViewerWindows>",
       "doc": ""
     },
@@ -33324,7 +33332,7 @@
       "kind": "rust-fn",
       "name": "folder_film",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 439,
+      "line": 467,
       "signature": "fn folder_film( &self, account: &str, parent_id: Option<&mypikpak_domain::drive::EntryId>, category: mypikpak_domain::playback::MediaCategory, ) -> Option<mypikpak_core::playback::ports::LocalFolderFilm>",
       "doc": ""
     },
@@ -33332,7 +33340,7 @@
       "kind": "rust-fn",
       "name": "sync_playback_login_session",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 481,
+      "line": 509,
       "signature": "pub async fn sync_playback_login_session(&self, active_login_session: Option<&str>)",
       "doc": "Single cleanup entry point for logout and login-session changes (M8-R40)."
     },
@@ -33340,7 +33348,7 @@
       "kind": "rust-fn",
       "name": "with_playback_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 498,
+      "line": 526,
       "signature": "pub fn with_playback_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, playback: PlaybackAssembly, ) -> Result<Self, mypikpak_core::capability::…",
       "doc": ""
     },
@@ -33348,7 +33356,7 @@
       "kind": "rust-fn",
       "name": "with_playback_and_search_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 551,
+      "line": 579,
       "signature": "pub fn with_playback_and_search_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, search: super::assemblies::SearchAssembly, playback: PlaybackA…",
       "doc": "Test/assembly constructor: playback ports plus a real search store, so"
     },
@@ -33356,7 +33364,7 @@
       "kind": "rust-fn",
       "name": "with_playback_and_host_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 602,
+      "line": 630,
       "signature": "pub fn with_playback_and_host_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, share: Option<Arc<dyn mypikpak_core::share::ShareRemote>>, trash…",
       "doc": ""
     },
@@ -35614,6 +35622,30 @@
       "path": "crates/desktop/src/wiring/streams.rs",
       "line": 102,
       "signature": "pub fn replace_ready<F, Fut>( &self, label: &str, kind: StreamKind, generation: u64, forward: F, ) -> tokio::sync::oneshot::Receiver<()> where F: FnOnce(tokio::sync::oneshot::Sender<()>) -> Fut + Send + 'static, Fut: Future<Output = ()> + Send + 'static,",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "WorkspaceRunListener",
+      "path": "crates/desktop/src/wiring/subtitle_ai/listener.rs",
+      "line": 11,
+      "signature": "pub struct WorkspaceRunListener",
+      "doc": "SAI-R12: sends `RunNotice` values to the signed-in workspace."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/wiring/subtitle_ai/listener.rs",
+      "line": 16,
+      "signature": "pub fn new(hub: Arc<WorkspaceFeedbackHub>) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "notice",
+      "path": "crates/desktop/src/wiring/subtitle_ai/listener.rs",
+      "line": 23,
+      "signature": "fn notice(&self, notice: RunNotice, run_id: &str, video_name: &str)",
       "doc": ""
     },
     {

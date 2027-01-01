@@ -356,6 +356,15 @@ pub enum WorkspaceFeedbackKindDto {
     /// M8-R98b-2: the player window of an open was revealed, or the open
     /// failed/timed out; `outcome_code` carries `"revealed"|"failed"|"timeout"`.
     PlayerWindowOpened,
+    /// SAI-R12: the player closed and the run continues.
+    #[serde(rename = "subtitleAiContinues")]
+    SubtitleAiContinues,
+    /// SAI-R12: the run finished.
+    #[serde(rename = "subtitleAiDone")]
+    SubtitleAiDone,
+    /// SAI-R12: the run failed.
+    #[serde(rename = "subtitleAiFailed")]
+    SubtitleAiFailed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -384,6 +393,9 @@ pub struct WorkspaceFeedbackDto {
     #[specta(type = Option<Number>)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affected_count: Option<u64>,
+    /// SAI-R12: the run id. Left out when empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
 }
 
 #[cfg(test)]
@@ -465,6 +477,44 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&own).unwrap().get("shared"),
             Some(&json!(false))
+        );
+    }
+
+    #[test]
+    fn sai_r12_feedback_kinds_and_empty_run_fields() {
+        let with_run = WorkspaceFeedbackDto {
+            playback_id: None,
+            viewer_window_id: None,
+            workspace_window_id: "workspace".into(),
+            generation: None,
+            expected_session_id: "session-a".into(),
+            kind: WorkspaceFeedbackKindDto::SubtitleAiContinues,
+            action: None,
+            entry_id: None,
+            entry_name: Some("film.mp4".into()),
+            outcome_code: None,
+            message_key: None,
+            affected_count: None,
+            run_id: Some("run-1".into()),
+        };
+        let value = serde_json::to_value(&with_run).unwrap();
+        assert_eq!(value.get("kind"), Some(&json!("subtitleAiContinues")));
+        assert_eq!(value.get("runId"), Some(&json!("run-1")));
+        assert_eq!(value.get("entryName"), Some(&json!("film.mp4")));
+
+        let empty = WorkspaceFeedbackDto {
+            run_id: None,
+            entry_name: None,
+            kind: WorkspaceFeedbackKindDto::SubtitleAiFailed,
+            ..with_run
+        };
+        let empty_value = serde_json::to_value(&empty).unwrap();
+        assert_eq!(empty_value.get("kind"), Some(&json!("subtitleAiFailed")));
+        assert_eq!(empty_value.get("runId"), None);
+        assert_eq!(empty_value.get("entryName"), None);
+        assert_eq!(
+            serde_json::to_value(WorkspaceFeedbackKindDto::SubtitleAiDone).unwrap(),
+            json!("subtitleAiDone")
         );
     }
 }
