@@ -280,13 +280,13 @@ pub(crate) fn attach_start_subtitle(
     let path = match write() {
         Ok(path) => path,
         Err(_) => {
-            crate::platform::subtitle_ai::log_step("mpv.sub_add", "write_failed");
+            crate::platform::subtitle_ai::log_step("mpv.sub_add", "write_failed", None, None);
             return;
         }
     };
     if add(&path).is_err() {
         let _ = std::fs::remove_file(&path);
-        crate::platform::subtitle_ai::log_step("mpv.sub_add", "add_failed");
+        crate::platform::subtitle_ai::log_step("mpv.sub_add", "add_failed", None, None);
         return;
     }
     temp_subs.insert(grant_id.to_owned(), path);

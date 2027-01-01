@@ -47,6 +47,22 @@ pub struct Part {
     pub addresses: &'static [&'static str],
 }
 
+impl Part {
+    /// Whether a computer with this card loads the part when it is missing.
+    pub fn needed_by(&self, card: Card) -> bool {
+        self.default && (self.card == Card::Any || self.card == card)
+    }
+}
+
+impl PartId {
+    /// The two listening models do the same job: a found or picked one stands in
+    /// for the other (SAI-R3).
+    pub fn same_job(self, other: PartId) -> bool {
+        let listens = |id| matches!(id, PartId::WhisperLargeV3 | PartId::WhisperLargeV3Turbo);
+        self == other || (listens(self) && listens(other))
+    }
+}
+
 pub const PARTS: &[Part] = &[
     // whisper.cpp v1.9.6
     Part {

@@ -32,6 +32,7 @@ pub fn status_outcome(status: u16) -> ScrapeStatus {
         | HttpClass::PermissionDenied
         | HttpClass::ProxyAuthRequired
         | HttpClass::NotFound
+        | HttpClass::RangeNotSatisfiable
         | HttpClass::InvalidInput => ScrapeStatus::NoResult,
         HttpClass::Retryable { .. } if status == 408 => ScrapeStatus::NoResult,
         _ => ScrapeStatus::Error,
@@ -90,6 +91,7 @@ pub fn photo_status(status: u16) -> Result<(), DomainError> {
         | HttpClass::AuthExpired
         | HttpClass::Captcha
         | HttpClass::ProxyAuthRequired
+        | HttpClass::RangeNotSatisfiable
         | HttpClass::InvalidInput => Err(DomainError::ScrapeSourceUnavailable),
         HttpClass::Retryable { .. } | HttpClass::ServerError | HttpClass::AmbiguousWrite => {
             Err(DomainError::NetworkFailed)
