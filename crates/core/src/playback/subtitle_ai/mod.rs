@@ -32,5 +32,9 @@ pub use run::{
     LanguageCode, Progress, RunKey, RunSnapshot, RunState, StoredRun, lines_from_json,
     lines_to_json, pieces_from_json, pieces_to_json,
 };
-pub use service::{StartOutcome, StartRequest, SubtitleAiDeps, SubtitleAiService};
-pub use translate::{TranslateBlock, TranslatedLine, prompt as translate_prompt};
+pub use service::{
+    StartOutcome, StartRequest, SubtitleAiDeps, SubtitleAiService, choose_run_of_entry,
+};
+pub use translate::{
+    TranslateBlock, TranslatedLine, can_translate_into, prompt as translate_prompt,
+};

@@ -159,7 +159,7 @@ export interface PlayerPort {
   }): Promise<{ grantId: string; fileName: string; trackId: string } | null>;
   subtitleCandidates?(input: SubtitleSessionInput): Promise<SubtitleCandidates>;
   selectSubtitleCandidate?(input: SubtitleSessionInput & { candidateId: string | null }): Promise<void>;
-  /** SAI: absent while the backend does not offer it; 「AI 翻译」 stays hidden then. */
+  /** SAI: the AI subtitle port of this player. */
   subtitleAi?: SubtitleAiPort;
   /** Absent on ports without server subtitle matching; the section stays hidden. */
   listServerSubtitles?(input: {

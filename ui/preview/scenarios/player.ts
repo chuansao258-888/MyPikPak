@@ -319,11 +319,12 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario, entr
     }, 300);
   }
 
-  const subtitleAi = isSubtitleAiScenario(scenario) ? createSyntheticSubtitleAi(scenario) : null;
-  if (subtitleAi) playerPort.subtitleAi = subtitleAi.port;
+  const aiScenario = isSubtitleAiScenario(scenario);
+  const subtitleAi = createSyntheticSubtitleAi(aiScenario ? scenario : "player-ai-ready");
+  playerPort.subtitleAi = subtitleAi.port;
 
-  if (scenario === "player-subtitle-auto" || subtitleAi) {
-    let selection: string | null = subtitleAi?.hasLines() ? "ai:zh" : null;
+  if (scenario === "player-subtitle-auto" || aiScenario) {
+    let selection: string | null = aiScenario && subtitleAi.hasLines() ? "ai:zh" : null;
     let origin: "auto" | "user" = selection ? "user" : "auto";
     performance.mark("preview-first-frame");
     setTimeout(() => {
@@ -338,7 +339,7 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario, entr
     playerPort.subtitleCandidates = async () => ({
       origin,
       groups: [
-        ...(subtitleAi?.hasLines() ? [{
+        ...(aiScenario && subtitleAi.hasLines() ? [{
           source: "ai" as const,
           items: [
             { candidateId: "ai:zh", label: "AI 字幕", lang: "zh", forced: false,

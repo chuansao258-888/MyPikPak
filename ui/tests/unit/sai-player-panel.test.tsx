@@ -3,7 +3,6 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlayerPage } from "../../src/features/player";
-import { createSubtitleAiPort } from "../../src/ipc/subtitleAiPlayerSeam";
 import { SOURCE_LANGUAGES } from "../../src/features/player/subtitleAi/languages";
 import { aiState, deferred, openAiPanel, RUN, subtitleAiPlayer } from "./support/subtitleAi";
 
@@ -25,8 +24,11 @@ function choose(label: string, option: string) {
 
 describe("SAI player panel", () => {
   it("sai_r1_hidden_while_the_backend_does_not_offer_it", () => {
-    expect(createSubtitleAiPort()).toBeUndefined();
     const { props } = subtitleAiPlayer(null);
+    const view = render(<PlayerPage {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "字幕" }));
+    expect(screen.getByRole("button", { name: "AI 翻译" })).toBeInTheDocument();
+    view.unmount();
     render(<PlayerPage {...props} playerPort={{ ...props.playerPort!, subtitleAi: undefined }} />);
     fireEvent.click(screen.getByRole("button", { name: "字幕" }));
     expect(screen.queryByRole("button", { name: "AI 翻译" })).not.toBeInTheDocument();

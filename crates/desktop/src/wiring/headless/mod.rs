@@ -15,6 +15,12 @@ impl BusyGauge for mypikpak_core::transfers::TransferService {
     }
 }
 
+impl BusyGauge for mypikpak_core::playback::subtitle_ai::SubtitleAiService {
+    fn work_under_way(&self) -> usize {
+        usize::from(self.busy())
+    }
+}
+
 mod idle;
 pub use super::captcha_challenge::human_check_needs_window;
 pub use idle::IdleEnd;
@@ -273,6 +279,8 @@ pub fn install<R: Runtime>(app: &tauri::AppHandle<R>, shown: bool) {
 pub fn start<R: Runtime>(app: &tauri::AppHandle<R>, shown: bool) {
     app.state::<IdleRuntime>()
         .register_gauge(app.state::<AppState>().transfer.clone());
+    app.state::<IdleRuntime>()
+        .register_gauge(app.state::<AppState>().subtitle_ai.service.clone());
     if shown {
         return;
     }

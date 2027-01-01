@@ -25,6 +25,7 @@ pub mod server_subtitle;
 pub mod session;
 pub mod settings;
 pub mod share;
+pub mod subtitle_ai;
 pub mod transfers;
 pub mod trash;
 pub mod window;

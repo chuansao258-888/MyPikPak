@@ -71,14 +71,14 @@ use super::{cancellable, fetch, graphics, hash, unpack};
 use mypikpak_core::playback::{
     PinFuture,
     subtitle_ai::{
-        PARTS, PartKind, PartPlace, PartState, PartStatus, Progress,
+        Card, PARTS, PartKind, PartPlace, PartState, PartStatus, Progress,
         detect::{self, Look},
         ports::{PartSpace, PartStore},
     },
 };
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, OnceLock, atomic::AtomicBool},
+    sync::{Arc, Mutex, OnceLock},
     time::SystemTime,
 };
 use tokio::sync::{Mutex as AsyncMutex, watch};
@@ -108,7 +108,11 @@ pub struct Store {
     place_path: PathBuf,
     place_loaded: Arc<OnceLock<()>>,
     picked: Arc<Mutex<Vec<PathBuf>>>,
+    card: watch::Sender<Option<Card>>,
 }
+
+/// The card is read once for the whole program (F2).
+static PROGRAM_CARD: OnceLock<Card> = OnceLock::new();
 
 impl Store {
     pub fn new(
@@ -117,6 +121,7 @@ impl Store {
         http: Arc<dyn fetch::PartHttp>,
     ) -> Self {
         let (state, _) = watch::channel(Vec::new());
+        let (card, _) = watch::channel(None);
         let place_path = folder.join("subtitle_ai").join("place.json");
         Self {
             folder: Arc::new(Mutex::new(folder)),
@@ -129,6 +134,33 @@ impl Store {
             place_path,
             place_loaded: Arc::new(OnceLock::new()),
             picked: Arc::new(Mutex::new(Vec::new())),
+            card,
+        }
+    }
+
+    /// Reads the card once per program, on a blocking thread, and keeps it.
+    fn start_card_read(&self) {
+        if let Some(card) = PROGRAM_CARD.get().copied() {
+            self.card.send_replace(Some(card));
+            return;
+        }
+        if self.card.borrow().is_some() {
+            return;
+        }
+        let sender = self.card.clone();
+        drop(mypikpak_core::tasks::spawn_blocking(move || {
+            let card = *PROGRAM_CARD.get_or_init(|| graphics::card_of(graphics::nvidia_memory()));
+            sender.send_replace(Some(card));
+        }));
+    }
+
+    /// The kept card, once the one read of this program has ended.
+    async fn known_card(&self) -> Card {
+        self.start_card_read();
+        let mut card = self.card.subscribe();
+        match card.wait_for(Option::is_some).await {
+            Ok(known) => known.unwrap_or(Card::Others),
+            Err(_) => Card::Others,
         }
     }
 
@@ -208,8 +240,9 @@ impl PartStore for Store {
             let root = self.base(None)?.join("MyPikPak-AI");
             let cache = self.cache.clone();
             let picked = mypikpak_core::sync::lock(&self.picked).clone();
+            let card = self.known_card().await;
             let (state, found_paths) =
-                cancellable(move |cancelled| scan(&root, &cache, &picked, cancelled)).await?;
+                cancellable(move |cancelled| scan(&root, &cache, &picked, cancelled, card)).await?;
             self.save_place()?;
             self.replace_scan(state, found_paths);
             Ok(())
@@ -223,8 +256,8 @@ impl PartStore for Store {
             self.load_place_async().await?;
             let root = self.base(folder)?.join("MyPikPak-AI");
             let statuses = self.state.borrow().clone();
+            let card = self.card();
             cancellable(move |_| {
-                let card = graphics::card_of(graphics::nvidia_memory());
                 let needed_bytes = PARTS
                     .iter()
                     .filter(|p| {
@@ -262,11 +295,11 @@ impl PartStore for Store {
             let scan_root = root.clone();
             let cache = self.cache.clone();
             let picked = mypikpak_core::sync::lock(&self.picked).clone();
+            let card = self.known_card().await;
             let (statuses, found_paths) =
-                cancellable(move |c| scan(&scan_root, &cache, &picked, c)).await?;
+                cancellable(move |c| scan(&scan_root, &cache, &picked, c, card)).await?;
             self.save_place()?;
             self.replace_scan(statuses, found_paths);
-            let card = cancellable(|_| Ok(graphics::card_of(graphics::nvidia_memory()))).await?;
             for part in PARTS.iter().filter(|p| p.needed_by(card)) {
                 if self
                     .state
@@ -363,8 +396,9 @@ impl PartStore for Store {
             let root = self.base(None)?.join("MyPikPak-AI");
             let cache = self.cache.clone();
             let picked = mypikpak_core::sync::lock(&self.picked).clone();
+            let card = self.known_card().await;
             let (statuses, found_paths) =
-                cancellable(move |c| scan(&root, &cache, &picked, c)).await?;
+                cancellable(move |c| scan(&root, &cache, &picked, c, card)).await?;
             self.save_place()?;
             self.replace_scan(statuses, found_paths);
             Ok(())
@@ -381,6 +415,7 @@ impl PartStore for Store {
             let root = self.base(None)?.join("MyPikPak-AI");
             let cache = self.cache.clone();
             let picked = mypikpak_core::sync::lock(&self.picked).clone();
+            let card = self.known_card().await;
             let (statuses, found_paths) = cancellable(move |c| {
                 let mut m = read_manifest(&root)?;
                 m.picked = picked.clone();
@@ -408,12 +443,41 @@ impl PartStore for Store {
                     Err(_) => return Err(DomainError::StorageFailed),
                 }
                 let _ = std::fs::remove_dir(&root);
-                scan(&root, &cache, &picked, c)
+                scan(&root, &cache, &picked, c, card)
             })
             .await?;
             self.save_place()?;
             self.replace_scan(statuses, found_paths);
             Ok(())
+        })
+    }
+    fn folder_path(&self) -> String {
+        self.base(None)
+            .map(|base| base.join("MyPikPak-AI").to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+    // reuse-ignore: PartStore port method; Card is the graphics kind of the parts table
+    fn card(&self) -> mypikpak_core::playback::subtitle_ai::Card {
+        self.card
+            .borrow()
+            .or_else(|| PROGRAM_CARD.get().copied())
+            .unwrap_or(Card::Others)
+    }
+    fn installed_bytes(&self) -> u64 {
+        let Ok(root) = self.base(None).map(|base| base.join("MyPikPak-AI")) else {
+            return 0;
+        };
+        read_manifest(&root)
+            .map(|manifest| manifest.written.iter().map(|file| file.size).sum())
+            .unwrap_or(0)
+    }
+    fn identify_picked<'a>(
+        &'a self,
+        file: &'a str,
+    ) -> PinFuture<'a, Result<Option<PartId>, DomainError>> {
+        Box::pin(async move {
+            let path = self.grants.file(file)?;
+            Ok(picked_part(path).await)
         })
     }
 }
@@ -428,6 +492,35 @@ impl PartGrants for FileGrant {
     }
     fn file(&self, _: &str) -> Result<PathBuf, DomainError> {
         Ok(self.0.clone())
+    }
+}
+
+/// Grants that refuse every id. Tests of the card and of a stalled download share it.
+#[cfg(test)]
+pub(crate) struct ClosedGrants;
+
+#[cfg(test)]
+impl PartGrants for ClosedGrants {
+    fn folder(&self, _: &str) -> Result<PathBuf, DomainError> {
+        Err(DomainError::InvalidInput)
+    }
+    fn file(&self, _: &str) -> Result<PathBuf, DomainError> {
+        Err(DomainError::InvalidInput)
+    }
+}
+
+/// HTTP that never answers a part. Tests that only read the card share it.
+#[cfg(test)]
+pub(crate) struct ClosedHttp;
+
+#[cfg(test)]
+impl fetch::PartHttp for ClosedHttp {
+    fn get<'a>(
+        &'a self,
+        _: &'a str,
+        _: u64,
+    ) -> PinFuture<'a, Result<fetch::PartResponse, DomainError>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
     }
 }
 

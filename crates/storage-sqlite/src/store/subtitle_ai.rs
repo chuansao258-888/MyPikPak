@@ -7,10 +7,10 @@ use mypikpak_core::playback::subtitle_ai::{
 use mypikpak_domain::{error::DomainError, playback::EntryId};
 use rusqlite::{Row, params};
 
-const LOAD: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms FROM subtitle_ai_runs WHERE account_scope=?1 AND entry_id=?2 AND target_lang=?3";
-const LOAD_ENTRY: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms FROM subtitle_ai_runs WHERE account_scope=?1 AND entry_id=?2";
-const OPEN: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms FROM subtitle_ai_runs WHERE account_scope=?1 AND state IN ('uploading','upload_failed')";
-const SAVE: &str = "INSERT INTO subtitle_ai_runs(account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15) ON CONFLICT(account_scope,entry_id,target_lang) DO UPDATE SET source_lang=excluded.source_lang,audio_track=excluded.audio_track,video_name=excluded.video_name,parent_id=excluded.parent_id,done_ranges=excluded.done_ranges,lines=excluded.lines,state=excluded.state,request_id=excluded.request_id,uploaded_entry_id=excluded.uploaded_entry_id,updated_at=excluded.updated_at,asked_source_lang=excluded.asked_source_lang,duration_ms=excluded.duration_ms";
+const LOAD: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms,uploaded_name FROM subtitle_ai_runs WHERE account_scope=?1 AND entry_id=?2 AND target_lang=?3";
+const LOAD_ENTRY: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms,uploaded_name FROM subtitle_ai_runs WHERE account_scope=?1 AND entry_id=?2";
+const OPEN: &str = "SELECT account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms,uploaded_name FROM subtitle_ai_runs WHERE account_scope=?1 AND state IN ('uploading','upload_failed')";
+const SAVE: &str = "INSERT INTO subtitle_ai_runs(account_scope,entry_id,target_lang,source_lang,audio_track,video_name,parent_id,done_ranges,lines,state,request_id,uploaded_entry_id,updated_at,asked_source_lang,duration_ms,uploaded_name) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) ON CONFLICT(account_scope,entry_id,target_lang) DO UPDATE SET source_lang=excluded.source_lang,audio_track=excluded.audio_track,video_name=excluded.video_name,parent_id=excluded.parent_id,done_ranges=excluded.done_ranges,lines=excluded.lines,state=excluded.state,request_id=excluded.request_id,uploaded_entry_id=excluded.uploaded_entry_id,updated_at=excluded.updated_at,asked_source_lang=excluded.asked_source_lang,duration_ms=excluded.duration_ms,uploaded_name=excluded.uploaded_name";
 
 fn storage_error<E>(_: E) -> DomainError {
     DomainError::StorageFailed
@@ -73,6 +73,7 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<StoredRun> {
         request_id: row.get(10)?,
         uploaded: row.get::<_, Option<String>>(11)?.map(EntryId),
         updated_at_ms: row.get(12)?,
+        uploaded_name: row.get(15)?,
     })
 }
 impl RunStore for SqliteTransferStore {
@@ -154,7 +155,8 @@ impl SqliteTransferStore {
                     run.uploaded.map(|p| p.0),
                     run.updated_at_ms,
                     run.asked_source.as_ref().map(LanguageCode::as_str),
-                    duration
+                    duration,
+                    run.uploaded_name
                 ],
             )
             .map_err(storage_error)?;

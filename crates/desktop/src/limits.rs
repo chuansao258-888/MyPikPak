@@ -222,6 +222,9 @@ pub(crate) const SETTINGS_DIRECTORY_USABLE_TIMEOUT: Duration = Duration::from_mi
 
 // AI subtitles (SAI)
 
+/// Shortest gap between two messages of `subtitle_ai_subscribe`.
+pub(crate) const SAI_STATE_GAP_MS: u64 = 250;
+
 /// Bytes of each output stream of an engine that are kept, the last ones.
 pub(crate) const SAI_ENGINE_OUTPUT_KEEP_BYTES: usize = 256 * 1024;
 /// Read buffer of an output pipe of an engine.

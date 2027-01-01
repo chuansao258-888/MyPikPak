@@ -568,6 +568,12 @@ pub fn setup<R: Runtime>(
             }
         },
     );
+    let (subtitle_start, subtitle_ready) = tokio::sync::watch::channel(false);
+    let subtitle_runtime = app.state::<AppState>().subtitle_ai.clone();
+    let subtitle_tasks = watcher_tasks.clone();
+    app.handle().run_on_main_thread(move || {
+        super::subtitle_ai::life::start(subtitle_runtime, &subtitle_tasks, subtitle_start);
+    })?;
     let handle = app.handle().clone();
     watcher_tasks.spawn(
         "setup.commit_watcher",
@@ -634,6 +640,16 @@ pub fn setup<R: Runtime>(
                     && search_signed_in.as_deref() != Some(session_id)
                 {
                     search_signed_in = Some(session_id.to_owned());
+                    if let Some(account) = account {
+                        let state = handle.state::<AppState>();
+                        super::subtitle_ai::life::resume(
+                            state.subtitle_ai.clone(),
+                            &state.tasks,
+                            subtitle_ready.clone(),
+                            session_id.to_owned(),
+                            account,
+                        );
+                    }
                     if handle
                         .state::<super::headless::WindowGate>()
                         .session_changed(Some(session_id))
@@ -678,6 +694,13 @@ pub fn setup<R: Runtime>(
 /// flushes the final upload diagnostic window (`code=final`).
 pub(crate) async fn shutdown_state(state: &AppState) {
     state.tasks.shutdown().await;
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_millis(
+            mypikpak_core::playback::subtitle_ai::SubtitleAiService::SHUTDOWN_DEADLINE_MS,
+        ),
+        state.subtitle_ai.service.retain_account(None),
+    )
+    .await;
     super::flush_upload_diag_on_exit();
 }
 

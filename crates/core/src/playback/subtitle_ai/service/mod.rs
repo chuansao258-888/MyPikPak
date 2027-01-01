@@ -68,6 +68,9 @@ pub struct SubtitleAiService {
 }
 
 impl SubtitleAiService {
+    /// The task registry shutdown budget.
+    pub const SHUTDOWN_DEADLINE_MS: u64 = crate::limits::SHUTDOWN_DEADLINE_MS;
+
     pub fn new(deps: SubtitleAiDeps) -> Self {
         Self {
             deps,
@@ -93,8 +96,28 @@ impl SubtitleAiService {
         self.snapshots.subscribe()
     }
 
+    /// Work that must keep a hidden app alive, including a download before its first progress update.
+    pub fn busy(&self) -> bool {
+        let state = lock(&self.state);
+        !state.is_idle()
+            || state
+                .download
+                .as_ref()
+                .is_some_and(|download| !download.is_finished())
+            || self
+                .snapshots
+                .borrow()
+                .iter()
+                .any(|run| run.state == RunState::Uploading)
+    }
+
     pub fn snapshot(&self, run_id: &str) -> Option<RunSnapshot> {
         lock(&self.state).snapshot(run_id)
+    }
+
+    /// A run that works or waits, else the one of this video that ended last.
+    pub fn run_of_entry(&self, entry: &mypikpak_domain::playback::EntryId) -> Option<RunSnapshot> {
+        choose_run_of_entry(&self.snapshots.borrow(), entry)
     }
 
     /// SAI-R12: whether this player session is still open to the run service.
@@ -144,4 +167,24 @@ impl SubtitleAiService {
             })
             .await
     }
+}
+
+/// A run that works or waits comes before one that has ended. `runs` lists a
+/// live run first and, among ended runs, the one that ended last first.
+pub fn choose_run_of_entry(
+    runs: &[RunSnapshot],
+    entry: &mypikpak_domain::playback::EntryId,
+) -> Option<RunSnapshot> {
+    let of_entry = || runs.iter().filter(|run| run.key.entry == *entry);
+    of_entry()
+        .find(|run| run_under_way(run.state))
+        .or_else(|| of_entry().next())
+        .cloned()
+}
+
+fn run_under_way(state: RunState) -> bool {
+    matches!(
+        state,
+        RunState::Waiting | RunState::Listening | RunState::Translating | RunState::Uploading
+    )
 }

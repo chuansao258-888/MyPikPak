@@ -15,6 +15,23 @@ impl SubtitleAiService {
     }
 }
 
+impl SubtitleAiService {
+    /// The newest stored run of this video, for the page after a restart.
+    pub async fn stored_of_entry(
+        &self,
+        expected_session_id: &str,
+        entry: &EntryId,
+    ) -> Result<Option<super::super::RunSnapshot>, DomainError> {
+        let account = self.deps.session.committed_account(expected_session_id)?;
+        let runs = Arc::clone(&self.deps.runs);
+        let owned = entry.clone();
+        let mut stored = store_call(move || runs.load_runs_of_entry(&account, &owned)).await?;
+        stored.sort_by_key(|run| std::cmp::Reverse(run.updated_at_ms));
+        let snapshots: Vec<_> = stored.iter().map(|run| run.snapshot()).collect();
+        Ok(super::choose_run_of_entry(&snapshots, entry))
+    }
+}
+
 impl AiSubtitleSource for SubtitleAiService {
     fn newest_lines<'a>(
         &'a self,

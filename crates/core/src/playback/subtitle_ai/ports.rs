@@ -1,7 +1,9 @@
 //! What the core of the AI subtitles needs from outside. Dropping a future ends
 //! its work: a program is killed, a download keeps its `.part` for the next try.
 
-use super::{Heard, LanguageCode, PartId, PartStatus, Piece, RunKey, StoredRun, TranslateBlock};
+use super::{
+    Card, Heard, LanguageCode, PartId, PartStatus, Piece, RunKey, StoredRun, TranslateBlock,
+};
 use crate::playback::PinFuture;
 use mypikpak_domain::{error::DomainError, playback::EntryId};
 use std::{fmt, path::PathBuf};
@@ -85,6 +87,26 @@ pub trait PartStore: Send + Sync {
     ) -> PinFuture<'a, Result<(), DomainError>>;
     /// SAI-R13: deletes only what the app has downloaded.
     fn delete_downloaded(&self) -> PinFuture<'_, Result<(), DomainError>>;
+    /// The own folder of the parts, `MyPikPak-AI`.
+    fn folder_path(&self) -> String {
+        String::new()
+    }
+    /// The card this computer uses for the parts.
+    // reuse-ignore: PartStore port method; Card is the graphics kind of the parts table
+    fn card(&self) -> Card {
+        Card::Others
+    }
+    /// SAI-R13: bytes of the files the app itself wrote.
+    fn installed_bytes(&self) -> u64 {
+        0
+    }
+    /// SAI-R3: which part the file behind a grant is. `None`: it fits neither.
+    fn identify_picked<'a>(
+        &'a self,
+        _file: &'a str,
+    ) -> PinFuture<'a, Result<Option<PartId>, DomainError>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

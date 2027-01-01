@@ -5,6 +5,7 @@
 pub mod grants;
 #[cfg(windows)]
 pub mod http;
+pub mod life;
 pub mod listener;
 #[cfg(windows)]
 pub mod llama;
@@ -13,10 +14,17 @@ pub mod sound;
 pub mod upload;
 pub mod view;
 
+#[cfg(test)]
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+pub(crate) mod doubles_tests;
+
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
 };
+
+use tokio::sync::watch;
 
 use mypikpak_core::{
     drive::DriveService,
@@ -63,6 +71,9 @@ pub struct SubtitleAiRuntime {
     pub store: Arc<dyn PartStore>,
     pub grants: Arc<Grants>,
     pub view: Arc<PlayerSubtitleView>,
+    pub runs: Arc<dyn RunStore>,
+    /// SAI-R9: the last start of this entry was refused for a low battery.
+    pub low_battery: watch::Sender<Option<String>>,
     pub(crate) late_upload: Option<Arc<LateUpload>>,
 }
 
@@ -168,6 +179,7 @@ fn windows_build(parts: SubtitleAiParts) -> Result<SubtitleAiRuntime, DomainErro
     let speech = Arc::new(WhisperEngine::new(paths.clone()));
     let translator = Arc::new(llama::new_engine(paths)?);
     let view = Arc::new(PlayerSubtitleView::new());
+    let runs = parts.runs.clone();
     let service = Arc::new(SubtitleAiService::new(SubtitleAiDeps {
         session: parts.session,
         sound: parts.sound,
@@ -187,6 +199,8 @@ fn windows_build(parts: SubtitleAiParts) -> Result<SubtitleAiRuntime, DomainErro
         store,
         grants,
         view,
+        runs,
+        low_battery: watch::channel(None).0,
         late_upload: None,
     })
 }
@@ -278,8 +292,10 @@ impl SoundSource for LazyDesktopSound {
     // reuse-ignore: SoundSource port method
     fn clear(&self) -> mypikpak_core::playback::PinFuture<'_, ()> {
         Box::pin(async move {
-            if let Some(source) = self.source() {
+            if let Some(source) = self.inner.get() {
                 source.clear().await;
+            } else {
+                sound::clear_sound_files(self.data_folder.clone()).await;
             }
         })
     }
@@ -309,55 +325,15 @@ pub fn runtime_for_state(
 mod tests {
     use super::*;
     use crate::platform::credentials::FakeCredentialStore;
-    use crate::wiring::{playback::PlaybackAssembly, state::AppState};
+    use crate::wiring::subtitle_ai::doubles_tests::{
+        TEST_ACCOUNT, life_ready, signed_in_state, start_held_film,
+    };
     use mypikpak_core::{
         capability::{AdapterKind, CapabilityService},
         session::SessionService,
     };
     use mypikpak_domain::playback::EntryId;
-    #[cfg(any(debug_assertions, feature = "dev-fake"))]
-    use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
-    use view::playback_doubles::{StubController, StubFilms, StubHost, StubOpener, StubRemote};
-
-    const TEST_ACCOUNT: &str = "synthetic-a";
-
-    async fn signed_in_state() -> (AppState, String) {
-        let cred = Account::A.credential();
-        let state = AppState::with_playback_services(
-            "sai-wire".into(),
-            Some(Arc::new(SyntheticAuth::default())),
-            Arc::new(FakeCredentialStore::new(Some(cred))),
-            None,
-            PlaybackAssembly {
-                remote: Some(Arc::new(StubRemote)),
-                history_remote: None,
-                film_source: Some(Arc::new(StubFilms)),
-                controller: Some(Arc::new(StubController::default())),
-                media_content: None,
-                subtitle_choice_store: None,
-                opener: Some(Arc::new(StubOpener)),
-                host_sink: Some(Arc::new(StubHost)),
-                viewer_windows: None,
-                subtitle_picker: None,
-                subtitle_fetcher: None,
-                external_launcher: None,
-                grant_resolver: None,
-                allow_file_in_debug: false,
-                controller_events: None,
-                proxy_option: None,
-            },
-        )
-        .unwrap();
-        let session_id = state
-            .session
-            .restore_or_get_session()
-            .await
-            .unwrap()
-            .session
-            .unwrap()
-            .session_id;
-        (state, session_id)
-    }
+    use view::playback_doubles::StubRemote;
 
     #[tokio::test]
     async fn sai_r12_the_service_hears_the_player() {
@@ -403,6 +379,61 @@ mod tests {
                 .view
                 .holds_session(&opened.key.playback_id)
         );
+    }
+
+    #[tokio::test]
+    async fn sai_r7_the_player_of_the_app_reads_the_lines_of_the_service() {
+        let (state, session_id) = signed_in_state().await;
+        let account = state.session.committed_account(&session_id).unwrap();
+        state
+            .subtitle_ai
+            .runs
+            .save_run(&mypikpak_core::playback::subtitle_ai::StoredRun {
+                request_id: "stored-1".into(),
+                key: mypikpak_core::playback::subtitle_ai::RunKey {
+                    account,
+                    entry: EntryId("v1".into()),
+                    target: mypikpak_core::playback::subtitle_ai::LanguageCode::parse("zh")
+                        .unwrap(),
+                },
+                asked_source: None,
+                source: Some(
+                    mypikpak_core::playback::subtitle_ai::LanguageCode::parse("ja").unwrap(),
+                ),
+                audio_track: None,
+                video_name: "video-v1.mp4".into(),
+                parent: None,
+                duration_ms: 4_000,
+                done_pieces: vec![],
+                lines: vec![mypikpak_core::playback::subtitle_ai::TranslatedLine {
+                    start_ms: 0,
+                    end_ms: 1_000,
+                    source: "hello".into(),
+                    text: "你好".into(),
+                }],
+                state: mypikpak_core::playback::subtitle_ai::RunState::Done,
+                uploaded: None,
+                uploaded_name: Some("video-v1.zh.srt".into()),
+                updated_at_ms: 1,
+            })
+            .unwrap();
+        let opened = state
+            .playback
+            .open(&session_id, "viewer", EntryId("v1".into()))
+            .await
+            .unwrap();
+        let list = state
+            .playback
+            .subtitle_candidates(&opened.key, &session_id)
+            .await
+            .unwrap();
+        let labels: Vec<_> = list
+            .groups
+            .iter()
+            .flat_map(|group| group.items.iter().map(|item| item.label.as_str()))
+            .filter(|label| *label == "AI 字幕")
+            .collect();
+        assert_eq!(labels, ["AI 字幕"]);
     }
 
     #[test]
@@ -474,5 +505,60 @@ mod tests {
             .collect();
         assert_eq!(before, after);
         drop(runtime);
+    }
+    #[tokio::test]
+    async fn sai_r9_the_start_of_the_app_looks_for_nothing() {
+        let (state, session, doubles) = life_ready().await;
+        let account = state.session.committed_account(&session).unwrap();
+        assert!(doubles.events.borrow().is_empty());
+        let (ready, receiver) = tokio::sync::watch::channel(false);
+        life::resume(
+            state.subtitle_ai.clone(),
+            &state.tasks,
+            receiver,
+            session,
+            &account,
+        );
+        tokio::task::yield_now().await;
+        assert!(doubles.events.borrow().is_empty());
+        life::start(state.subtitle_ai.clone(), &state.tasks, ready);
+        doubles.until("startup").await;
+        assert_eq!(&*doubles.events.borrow(), &["startup"]);
+        doubles.clear_gate.add_permits(1);
+        doubles.until("detect").await;
+        assert_eq!(&*doubles.events.borrow(), &["startup", "detect"]);
+        doubles.detect_gate.add_permits(1);
+        doubles.until("resume").await;
+        assert_eq!(&*doubles.events.borrow(), &["startup", "detect", "resume"]);
+    }
+
+    #[tokio::test]
+    async fn sai_r9_signing_out_ends_run_and_engines() {
+        let (state, session, doubles) = life_ready().await;
+        start_held_film(&state, &session, &doubles, false).await;
+        state.sync_playback_login_session(None).await;
+        assert!(state.subtitle_ai.service.watch().borrow().is_empty());
+        assert!(doubles.events.borrow().contains(&"release"));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn sai_r9_clearing_the_sound_loads_no_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = sound::sound_directory(dir.path());
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join(format!("sound-{}.wav", "a".repeat(64)));
+        std::fs::write(&file, b"sound").unwrap();
+        let source = LazyDesktopSound {
+            remote: Arc::new(StubRemote),
+            proxy: crate::wiring::stream_proxy::StreamProxy::for_test(Arc::new(
+                crate::wiring::stream_proxy::standins::NoContent,
+            )),
+            data_folder: dir.path().to_path_buf(),
+            inner: std::sync::OnceLock::new(),
+        };
+        source.clear().await;
+        assert!(source.inner.get().is_none());
+        assert!(!file.exists());
     }
 }

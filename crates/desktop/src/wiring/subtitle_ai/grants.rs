@@ -56,6 +56,15 @@ impl Grants {
             .transpose()
     }
 
+    /// The last name of the folder, which is all the page may see.
+    pub fn folder_label(&self, grant: &str) -> Result<String, DomainError> {
+        let path = self.folder(grant)?;
+        Ok(path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "MyPikPak-AI".into()))
+    }
+
     /// Ends a group of operations that used this grant.
     pub fn revoke(&self, id: &str) {
         mypikpak_core::sync::lock(&self.selections).remove(id);

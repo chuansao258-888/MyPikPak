@@ -301,6 +301,17 @@ export const commands = {
 	playbackLoadServerSubtitle: (input: PlaybackLoadServerSubtitleInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto>("playback_load_server_subtitle", { input }, options),
 	playbackSubtitleCandidates: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubtitleCandidates_Serialize>("playback_subtitle_candidates", { input }, options),
 	playbackSelectSubtitleCandidate: (input: PlaybackSessionKeyInputDto_Deserialize, candidateId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_select_subtitle_candidate", { input, candidateId }, options),
+	subtitleAiSubscribe: (input: SubtitleAiSessionInputDto_Deserialize, onState: Channel<SubtitleAiStateDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("subtitle_ai_subscribe", { input, onState }, options),
+	subtitleAiStart: (input: SubtitleAiStartInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("subtitle_ai_start", { input }, options),
+	subtitleAiStop: (input: SubtitleAiSessionInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("subtitle_ai_stop", { input }, options),
+	subtitleAiRetry: (input: SubtitleAiSessionInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("subtitle_ai_retry", { input }, options),
+	subtitleAiDownload: (input: SubtitleAiDownloadInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("subtitle_ai_download", { input }, options),
+	subtitleAiDownloadCancel: (input: SubtitleAiSessionInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("subtitle_ai_download_cancel", { input }, options),
+	subtitleAiPickFile: (input: SubtitleAiSessionInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubtitleAiPickedFileDto>("subtitle_ai_pick_file", { input }, options),
+	subtitleAiPickFolder: (input: SubtitleAiSessionInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubtitleAiFolderDto | null>("subtitle_ai_pick_folder", { input }, options),
+	subtitleAiRunStop: (input: SubtitleAiRunStopInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("subtitle_ai_run_stop", { input }, options),
+	subtitleAiParts: (input: SubtitleAiSessionOnlyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SubtitleAiStorageDto>("subtitle_ai_parts", { input }, options),
+	subtitleAiPartsDelete: (input: SubtitleAiSessionOnlyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("subtitle_ai_parts_delete", { input }, options),
 	playbackRefreshStream: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_refresh_stream", { input }, options),
 	playbackListExternalPlayers: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackExternalPlayersResultDto>("playback_list_external_players", { input }, options),
 	playbackLaunchExternal: (input: PlaybackLaunchExternalInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackLaunchExternalResultDto>("playback_launch_external", { input }, options),
@@ -3804,7 +3815,9 @@ export type PlaybackViewerReadyInputDto = {
 
 export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.magnet_protocol" | "general.clipboard_share" | "general.link_preview" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.max_concurrent_uploads" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | 
 /**  CLI-R2: allow the command-line client. Off until the user turns it on. */
-"cliEnabled" | "history.view_mode" | "history.filter" | "player.volume";
+"cliEnabled" | "history.view_mode" | "history.filter" | "player.volume" | 
+/**  The language of the last AI subtitle start. Not a settings-page entry. */
+"subtitleAiTarget";
 
 export type PreferenceValueDto = PreferenceValueDto_Serialize | PreferenceValueDto_Deserialize;
 
@@ -4571,6 +4584,199 @@ export type StartedLoginDto = {
 };
 
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
+
+export type SubtitleAiDownloadInputDto = SubtitleAiDownloadInputDto_Serialize | SubtitleAiDownloadInputDto_Deserialize;
+
+export type SubtitleAiDownloadInputDto_Deserialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	expectedSessionId: string,
+	entryId?: string | null,
+	folderGrant?: string | null,
+	thenStart?: SubtitleAiThenStartDto_Deserialize | null,
+};
+
+export type SubtitleAiDownloadInputDto_Serialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	expectedSessionId: string,
+	entryId: string | null,
+	folderGrant: string | null,
+	thenStart: SubtitleAiThenStartDto_Serialize | null,
+};
+
+export type SubtitleAiFolderDto = {
+	folderGrant: string,
+	folder: string,
+	freeBytes: number,
+};
+
+export type SubtitleAiPartDto = {
+	id: SubtitleAiPartIdDto,
+	bytes: number,
+	present: boolean,
+	/**  A file the user picked that is not in the list of the app. */
+	custom: boolean,
+};
+
+export type SubtitleAiPartIdDto = "listen" | "translate" | "engine";
+
+export type SubtitleAiPartsDto = SubtitleAiPartsDto_Serialize | SubtitleAiPartsDto_Deserialize;
+
+export type SubtitleAiPartsDto_Deserialize = {
+	status: SubtitleAiPartsStatusDto,
+	items: SubtitleAiPartDto[],
+	totalBytes: number,
+	missingBytes: number,
+	doneBytes: number,
+	freeBytes: number,
+	folder: string,
+	nvidia: boolean,
+	error?: SubtitleAiPartsErrorDto | null,
+};
+
+export type SubtitleAiPartsDto_Serialize = {
+	status: SubtitleAiPartsStatusDto,
+	items: SubtitleAiPartDto[],
+	totalBytes: number,
+	missingBytes: number,
+	doneBytes: number,
+	freeBytes: number,
+	folder: string,
+	nvidia: boolean,
+	error: SubtitleAiPartsErrorDto | null,
+};
+
+export type SubtitleAiPartsErrorDto = "network" | "space" | "hash" | "folder";
+
+export type SubtitleAiPartsStatusDto = "checking" | "ready" | "missing" | "downloading" | "failed";
+
+export type SubtitleAiPickedFileDto = {
+	picked: boolean,
+};
+
+export type SubtitleAiRunDto = SubtitleAiRunDto_Serialize | SubtitleAiRunDto_Deserialize;
+
+export type SubtitleAiRunDto_Deserialize = {
+	runId: string,
+	status: SubtitleAiRunStatusDto,
+	sourceLang?: string | null,
+	targetLang: string,
+	doneUntilMs: number,
+	percent: number,
+	/**  A part of the work runs on the processor. */
+	slow: boolean,
+	fileName?: string | null,
+	error?: SubtitleAiRunErrorDto | null,
+};
+
+export type SubtitleAiRunDto_Serialize = {
+	runId: string,
+	status: SubtitleAiRunStatusDto,
+	sourceLang: string | null,
+	targetLang: string,
+	doneUntilMs: number,
+	percent: number,
+	/**  A part of the work runs on the processor. */
+	slow: boolean,
+	fileName: string | null,
+	error: SubtitleAiRunErrorDto | null,
+};
+
+export type SubtitleAiRunErrorDto = "sound" | "engine" | "upload" | "space" | "battery" | "network";
+
+export type SubtitleAiRunStatusDto = "queued" | "listening" | "translating" | "waiting" | "uploading" | "done" | "stopped" | "failed";
+
+export type SubtitleAiRunStopInputDto = {
+	runId: string,
+	expectedSessionId: string,
+};
+
+export type SubtitleAiSessionInputDto = SubtitleAiSessionInputDto_Serialize | SubtitleAiSessionInputDto_Deserialize;
+
+export type SubtitleAiSessionInputDto_Deserialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	expectedSessionId: string,
+	entryId?: string | null,
+};
+
+export type SubtitleAiSessionInputDto_Serialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	expectedSessionId: string,
+	entryId: string | null,
+};
+
+export type SubtitleAiSessionOnlyInputDto = {
+	expectedSessionId: string,
+};
+
+export type SubtitleAiStartInputDto = SubtitleAiStartInputDto_Serialize | SubtitleAiStartInputDto_Deserialize;
+
+export type SubtitleAiStartInputDto_Deserialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	expectedSessionId: string,
+	entryId?: string | null,
+	/**  Null lets the engine find the language. */
+	sourceLang?: string | null,
+	targetLang: string,
+	ignoreBattery: boolean,
+};
+
+export type SubtitleAiStartInputDto_Serialize = {
+	playbackId: string,
+	windowId: string,
+	generation: number,
+	expectedSessionId: string,
+	entryId: string | null,
+	/**  Null lets the engine find the language. */
+	sourceLang: string | null,
+	targetLang: string,
+	ignoreBattery: boolean,
+};
+
+export type SubtitleAiStateDto = SubtitleAiStateDto_Serialize | SubtitleAiStateDto_Deserialize;
+
+export type SubtitleAiStateDto_Deserialize = {
+	/**  The language of the last start; the backend remembers it. */
+	target: string,
+	run?: SubtitleAiRunDto_Deserialize | null,
+	parts: SubtitleAiPartsDto_Deserialize,
+};
+
+export type SubtitleAiStateDto_Serialize = {
+	/**  The language of the last start; the backend remembers it. */
+	target: string,
+	run: SubtitleAiRunDto_Serialize | null,
+	parts: SubtitleAiPartsDto_Serialize,
+};
+
+export type SubtitleAiStorageDto = {
+	installedBytes: number,
+	folder: string,
+	busy: boolean,
+};
+
+export type SubtitleAiThenStartDto = SubtitleAiThenStartDto_Serialize | SubtitleAiThenStartDto_Deserialize;
+
+export type SubtitleAiThenStartDto_Deserialize = {
+	sourceLang?: string | null,
+	targetLang: string,
+	ignoreBattery: boolean,
+};
+
+export type SubtitleAiThenStartDto_Serialize = {
+	sourceLang: string | null,
+	targetLang: string,
+	ignoreBattery: boolean,
+};
 
 export type SubtitleAutoKind = "embedded" | "cloud" | "server" | "off";
 

@@ -45,6 +45,7 @@ fn run(account: &str, entry: &str, state: RunState, time: i64) -> StoredRun {
         }],
         state,
         uploaded: None,
+        uploaded_name: None,
         updated_at_ms: time,
     }
 }
@@ -199,7 +200,7 @@ fn sai_r6_the_upgrade_keeps_older_choices() {
             row.get(0)
         })
         .unwrap();
-    assert_eq!(version, 40);
+    assert_eq!(version, 41);
     let kept: Vec<(String, String, String, String, i64)> = conn
         .prepare(
             "SELECT account_scope, entry_id, kind, choice_key, updated_at FROM playback_subtitle_choice ORDER BY account_scope, entry_id",

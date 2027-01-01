@@ -77,7 +77,8 @@ pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
         | PreferenceKey::NotificationsTaskFailed
         | PreferenceKey::HistoryViewMode
         | PreferenceKey::HistoryFilter
-        | PreferenceKey::PlayerVolume => ApplyKind::Immediate,
+        | PreferenceKey::PlayerVolume
+        | PreferenceKey::SubtitleAiTarget => ApplyKind::Immediate,
     }
 }
 
@@ -117,6 +118,7 @@ pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
         PreferenceKey::HistoryViewMode => Some(StoredPreferenceValue::Text("list".to_owned())),
         PreferenceKey::HistoryFilter => Some(StoredPreferenceValue::Text("all".to_owned())),
         PreferenceKey::PlayerVolume => None,
+        PreferenceKey::SubtitleAiTarget => Some(StoredPreferenceValue::Text("zh".to_owned())),
     }
 }
 
@@ -197,12 +199,22 @@ pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(),
     }
 }
 
+/// Languages the AI subtitles may translate into in this version.
+pub fn is_subtitle_ai_target(target: &str) -> bool {
+    mypikpak_domain::settings::subtitle_ai_target_name(target).is_some()
+}
+
 pub fn validate_stored(
     key: PreferenceKey,
     value: &StoredPreferenceValue,
 ) -> Result<(), DomainError> {
     match (key, value) {
         (PreferenceKey::PlayerVolume, StoredPreferenceValue::Text(_)) => Ok(()),
+        (PreferenceKey::SubtitleAiTarget, StoredPreferenceValue::Text(value))
+            if is_subtitle_ai_target(value) =>
+        {
+            Ok(())
+        }
         (
             PreferenceKey::DesktopLaunchAtLogin
             | PreferenceKey::DesktopMagnetProtocol

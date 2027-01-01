@@ -55,7 +55,7 @@ function createDefaultValues(): SettingsValues {
 }
 
 export interface PreviewSettingsExtras {
-  /** SAI-R13: installed by default; "none" = nothing installed, "absent" = a backend without the commands. */
+  /** SAI-R13: installed by default; "none" and "absent" = nothing installed. */
   saiParts?: "busy" | "none" | "absent";
   saiDeleteFail?: boolean;
 }
@@ -65,7 +65,7 @@ export function createSyntheticSettingsPort(
   extras: PreviewSettingsExtras = {},
 ): SettingsPort {
   let values = createDefaultValues();
-  let installedBytes = extras.saiParts === "none" ? 0 : 7.5 * 1024 ** 3;
+  let installedBytes = extras.saiParts === "none" || extras.saiParts === "absent" ? 0 : 7.5 * 1024 ** 3;
   let cacheBytes = 12 * 1024 * 1024;
   let debugEnabled = false;
 
@@ -169,16 +169,14 @@ export function createSyntheticSettingsPort(
     },
     async openLogsDir() {},
   };
-  if (extras.saiParts !== "absent") {
-    port.getSubtitleAiStorage = async () => ({
-      installedBytes,
-      folder: "D:\\MyPikPak\\models",
-      busy: extras.saiParts === "busy",
-    });
-    port.deleteSubtitleAiParts = async () => {
-      if (extras.saiDeleteFail) throw { code: "storage_failed", retry: "manual" };
-      installedBytes = 0;
-    };
-  }
+  port.getSubtitleAiStorage = async () => ({
+    installedBytes,
+    folder: "D:\\MyPikPak\\models",
+    busy: extras.saiParts === "busy",
+  });
+  port.deleteSubtitleAiParts = async () => {
+    if (extras.saiDeleteFail) throw { code: "storage_failed", retry: "manual" };
+    installedBytes = 0;
+  };
   return port;
 }

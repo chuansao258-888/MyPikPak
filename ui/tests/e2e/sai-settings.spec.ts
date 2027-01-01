@@ -27,7 +27,7 @@ for (const width of [1440, 980]) {
   });
 
   test(`cli_r2 switch stays and sai_r13 row is away without storage commands at ${width}`, async ({ page }) => {
-    await signInAt(page, width, "m7b", "&saiParts=absent");
+    await signInAt(page, width, "m7b", "&saiParts=none");
     const dialog = await openSettings(page);
     await expect(dialog.getByRole("switch", { name: "开机自动启动" })).toBeVisible();
     await expect(dialog.getByRole("switch", { name: "允许命令行控制" })).toHaveAttribute("aria-checked", "false");

@@ -111,6 +111,9 @@ impl SubtitleAiService {
         let names = srt::file_names(&run.video_name(), &run.key().target);
         let taken = upload.taken_names(account, parent.as_ref(), &names).await?;
         let name = srt::free_name(names, &taken).ok_or(DomainError::RequestConflict)?;
+        // The name is stored before the put, so a restart still knows it.
+        run.set_uploaded_name(name.clone());
+        self.save(run).await?;
         let text = run.srt_text().ok_or(DomainError::SubtitleUnavailable)?;
         self.check_account(run)?;
         upload

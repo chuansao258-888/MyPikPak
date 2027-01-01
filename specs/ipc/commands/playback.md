@@ -27,6 +27,17 @@
 | `playback_set_fullscreen` | `viewer` | `{ playbackId, windowId, generation, fullscreen, expectedSessionId }` | `{ fullscreen }` |
 | `playback_event` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }`, `onEvent` | `PlaybackEventDto` stream |
 | `workspace_feedback` | `workspace` | `{ expectedSessionId }`, `onEvent` | `WorkspaceFeedbackDto` stream |
+| `subtitle_ai_subscribe` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }`, `onState` | `SubtitleAiStateDto` stream; first message is the state, then at most 4 per second, and the last state arrives |
+| `subtitle_ai_start` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId, sourceLang, targetLang, ignoreBattery }` | `()`; the film comes from the open session. Low battery and missing parts show in the state |
+| `subtitle_ai_stop` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `()` |
+| `subtitle_ai_retry` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `()`; upload only |
+| `subtitle_ai_download` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId, folderGrant, thenStart }` | `()` |
+| `subtitle_ai_download_cancel` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `()` |
+| `subtitle_ai_pick_file` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ picked }` |
+| `subtitle_ai_pick_folder` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ folderGrant, folder, freeBytes }` or `null` |
+| `subtitle_ai_run_stop` | `workspace` | `{ runId, expectedSessionId }` | `()` |
+| `subtitle_ai_parts` | `workspace` | `{ expectedSessionId }` | `{ installedBytes, folder, busy }` |
+| `subtitle_ai_parts_delete` | `workspace` | `{ expectedSessionId }` | `()`; ends a run and the engines first |
 
 - `playback_open` opens the session before creating the `viewer-<hex>` window loading `viewer.html`; window creation failure closes the session and returns `window_failed`. `order: "parts"` uses part order for videos in this session; absent or `null` keeps the folder order. Other categories always use the folder order.
 - `playback_read_image` and `playback_read_thumbnail` store validated image bytes (max 64 MiB / 1 MiB, magic-byte checked) in `MediaHandleRegistry` (max 512 items / 256 MiB, FIFO eviction) and serve them exclusively to the owning window via `mypikpak-media` (`http://mypikpak-media.localhost/<handle>` on Windows, `mypikpak-media://localhost/<handle>` otherwise) with `Cache-Control: no-store`.

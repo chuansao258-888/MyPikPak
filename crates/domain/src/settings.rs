@@ -99,6 +99,9 @@ pub enum PreferenceKey {
     HistoryFilter,
     #[serde(rename = "player.volume")]
     PlayerVolume,
+    /// The language of the last AI subtitle start. Not a settings-page entry.
+    #[serde(rename = "subtitleAiTarget")]
+    SubtitleAiTarget,
 }
 
 impl PreferenceKey {
@@ -157,13 +160,14 @@ impl PreferenceKey {
             Self::HistoryViewMode => "history.view_mode",
             Self::HistoryFilter => "history.filter",
             Self::PlayerVolume => "player.volume",
+            Self::SubtitleAiTarget => "subtitleAiTarget",
         }
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .chain([Self::PlayerVolume])
+            .chain([Self::PlayerVolume, Self::SubtitleAiTarget])
             .find(|key| key.as_str() == raw)
     }
 }
@@ -530,4 +534,16 @@ pub struct SettingsSnapshot {
     pub entries: Vec<SettingsEntry>,
     pub summary: SettingsReadonlySummary,
     pub recovered_keys: Vec<PreferenceKey>,
+}
+/// Languages offered for AI subtitle translation and their prompt names.
+pub fn subtitle_ai_target_name(target: &str) -> Option<&'static str> {
+    Some(match target {
+        "zh" => "简体中文",
+        "zh-Hant" => "繁體中文",
+        "yue" => "粵語",
+        "en" => "English",
+        "ja" => "日本語",
+        "ko" => "한국어",
+        _ => return None,
+    })
 }

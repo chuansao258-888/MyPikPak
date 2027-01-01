@@ -18,6 +18,12 @@ pub(super) struct Download {
     start: Option<CarriedStart>,
 }
 
+impl Download {
+    pub(super) fn is_finished(&self) -> bool {
+        self.handle.is_finished()
+    }
+}
+
 struct CarriedStart {
     account: String,
     login_session: String,

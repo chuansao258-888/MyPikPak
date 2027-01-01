@@ -12220,7 +12220,7 @@
       "kind": "rust-struct",
       "name": "SoundFile",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 12,
+      "line": 14,
       "signature": "pub struct SoundFile",
       "doc": "The sound of one piece as a WAV file (16 kHz, mono) in the app data folder."
     },
@@ -12228,7 +12228,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 18,
+      "line": 20,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -12236,7 +12236,7 @@
       "kind": "rust-trait",
       "name": "SoundSource",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 25,
+      "line": 27,
       "signature": "pub trait SoundSource: Send + Sync",
       "doc": ""
     },
@@ -12244,7 +12244,7 @@
       "kind": "rust-trait",
       "name": "SpeechEngine",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 39,
+      "line": 41,
       "signature": "pub trait SpeechEngine: Send + Sync",
       "doc": ""
     },
@@ -12252,7 +12252,7 @@
       "kind": "rust-trait",
       "name": "TranslateEngine",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 52,
+      "line": 54,
       "signature": "pub trait TranslateEngine: Send + Sync",
       "doc": ""
     },
@@ -12260,7 +12260,7 @@
       "kind": "rust-trait",
       "name": "PartStore",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 65,
+      "line": 67,
       "signature": "pub trait PartStore: Send + Sync",
       "doc": "The programs and models on this computer."
     },
@@ -12268,7 +12268,7 @@
       "kind": "rust-struct",
       "name": "PartSpace",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 91,
+      "line": 113,
       "signature": "pub struct PartSpace",
       "doc": ""
     },
@@ -12276,7 +12276,7 @@
       "kind": "rust-trait",
       "name": "RunStore",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 97,
+      "line": 119,
       "signature": "pub trait RunStore: Send + Sync",
       "doc": "The table `subtitle_ai_runs`. Blocking, as every store port."
     },
@@ -12284,7 +12284,7 @@
       "kind": "rust-trait",
       "name": "SubtitleView",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 114,
+      "line": 136,
       "signature": "pub trait SubtitleView: Send + Sync",
       "doc": "Shows the lines in the player. SAI-R7: it does so only while the user still"
     },
@@ -12292,7 +12292,7 @@
       "kind": "rust-trait",
       "name": "Computer",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 132,
+      "line": 154,
       "signature": "pub trait Computer: Send + Sync",
       "doc": "The state of this computer, from memory."
     },
@@ -12300,7 +12300,7 @@
       "kind": "rust-enum",
       "name": "RunNotice",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 141,
+      "line": 163,
       "signature": "pub enum RunNotice",
       "doc": "SAI-R12: what the main window tells about a run."
     },
@@ -12308,7 +12308,7 @@
       "kind": "rust-trait",
       "name": "RunListener",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 149,
+      "line": 171,
       "signature": "pub trait RunListener: Send + Sync",
       "doc": ""
     },
@@ -12316,7 +12316,7 @@
       "kind": "rust-trait",
       "name": "AiSubtitleSource",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 157,
+      "line": 179,
       "signature": "pub trait AiSubtitleSource: Send + Sync",
       "doc": "SAI-R7: the newest lines of a video, from a live run or a stored one."
     },
@@ -12324,7 +12324,7 @@
       "kind": "rust-trait",
       "name": "SubtitleUpload",
       "path": "crates/core/src/playback/subtitle_ai/ports.rs",
-      "line": 166,
+      "line": 188,
       "signature": "pub trait SubtitleUpload: Send + Sync",
       "doc": "Puts the finished file beside the video. `parent` is `None` in the root."
     },
@@ -12476,7 +12476,7 @@
       "kind": "rust-struct",
       "name": "StoredRun",
       "path": "crates/core/src/playback/subtitle_ai/run.rs",
-      "line": 89,
+      "line": 91,
       "signature": "pub struct StoredRun",
       "doc": "One row of `subtitle_ai_runs`, written after every block."
     },
@@ -12484,7 +12484,7 @@
       "kind": "rust-fn",
       "name": "snapshot",
       "path": "crates/core/src/playback/subtitle_ai/run.rs",
-      "line": 111,
+      "line": 115,
       "signature": "pub fn snapshot(&self) -> RunSnapshot",
       "doc": ""
     },
@@ -12492,7 +12492,7 @@
       "kind": "rust-fn",
       "name": "pieces_to_json",
       "path": "crates/core/src/playback/subtitle_ai/run.rs",
-      "line": 135,
+      "line": 144,
       "signature": "pub fn pieces_to_json(pieces: &[Piece]) -> Result<String, DomainError>",
       "doc": "The text of the column `done_ranges`: `[[start_ms,length_ms],…]`."
     },
@@ -12500,7 +12500,7 @@
       "kind": "rust-fn",
       "name": "pieces_from_json",
       "path": "crates/core/src/playback/subtitle_ai/run.rs",
-      "line": 144,
+      "line": 153,
       "signature": "pub fn pieces_from_json(text: &str) -> Option<Vec<Piece>>",
       "doc": "`None`: the value is broken, and its run counts as missing."
     },
@@ -12508,7 +12508,7 @@
       "kind": "rust-fn",
       "name": "lines_to_json",
       "path": "crates/core/src/playback/subtitle_ai/run.rs",
-      "line": 154,
+      "line": 163,
       "signature": "pub fn lines_to_json(lines: &[TranslatedLine]) -> Result<String, DomainError>",
       "doc": "The text of the column `lines`: `[[start_ms,end_ms,source,text],…]`."
     },
@@ -12516,7 +12516,7 @@
       "kind": "rust-fn",
       "name": "lines_from_json",
       "path": "crates/core/src/playback/subtitle_ai/run.rs",
-      "line": 163,
+      "line": 172,
       "signature": "pub fn lines_from_json(text: &str) -> Option<Vec<TranslatedLine>>",
       "doc": "`None`: the value is broken, and its run counts as missing."
     },
@@ -12524,7 +12524,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/core/src/playback/subtitle_ai/run.rs",
-      "line": 177,
+      "line": 186,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -12559,6 +12559,14 @@
       "line": 9,
       "signature": "pub async fn retain_account(&self, account: Option<&str>)",
       "doc": "Ends the run, the queue, the engines and the sound files of every other"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "halt_for_delete",
+      "path": "crates/core/src/playback/subtitle_ai/service/account.rs",
+      "line": 39,
+      "signature": "pub async fn halt_for_delete(&self)",
+      "doc": "SAI-R13: ends every run and the engines before the parts are deleted."
     },
     {
       "kind": "rust-struct",
@@ -12786,9 +12794,17 @@
     },
     {
       "kind": "rust-fn",
-      "name": "srt_text",
+      "name": "set_uploaded_name",
       "path": "crates/core/src/playback/subtitle_ai/service/active.rs",
       "line": 186,
+      "signature": "pub(super) fn set_uploaded_name(&self, name: String)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "srt_text",
+      "path": "crates/core/src/playback/subtitle_ai/service/active.rs",
+      "line": 190,
       "signature": "pub(super) fn srt_text(&self) -> Option<String>",
       "doc": ""
     },
@@ -12802,9 +12818,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "is_finished",
+      "path": "crates/core/src/playback/subtitle_ai/service/download.rs",
+      "line": 22,
+      "signature": "pub(super) fn is_finished(&self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "download_then_start",
       "path": "crates/core/src/playback/subtitle_ai/service/download.rs",
-      "line": 31,
+      "line": 37,
       "signature": "pub fn download_then_start( self: &Arc<Self>, expected_session_id: &str, folder: Option<String>, start: Option<StartRequest>, ) -> Result<(), DomainError>",
       "doc": "`folder`: a grant of the system dialog. While a download runs, a second"
     },
@@ -12812,7 +12836,7 @@
       "kind": "rust-fn",
       "name": "cancel_download",
       "path": "crates/core/src/playback/subtitle_ai/service/download.rs",
-      "line": 69,
+      "line": 75,
       "signature": "pub fn cancel_download(&self)",
       "doc": "The `.part` file stays for the next try, the start is forgotten."
     },
@@ -12820,7 +12844,7 @@
       "kind": "rust-fn",
       "name": "forget_foreign_start",
       "path": "crates/core/src/playback/subtitle_ai/service/download.rs",
-      "line": 75,
+      "line": 81,
       "signature": "pub(super) fn forget_foreign_start(&self, state: &mut State, account: Option<&str>)",
       "doc": ""
     },
@@ -12828,7 +12852,7 @@
       "kind": "rust-fn",
       "name": "download",
       "path": "crates/core/src/playback/subtitle_ai/service/download.rs",
-      "line": 86,
+      "line": 92,
       "signature": "async fn download(self: Arc<Self>, folder: Option<String>, ticket: Arc<()>)",
       "doc": ""
     },
@@ -12842,9 +12866,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "stored_of_entry",
+      "path": "crates/core/src/playback/subtitle_ai/service/lines.rs",
+      "line": 20,
+      "signature": "pub async fn stored_of_entry( &self, expected_session_id: &str, entry: &EntryId, ) -> Result<Option<super::super::RunSnapshot>, DomainError>",
+      "doc": "The newest stored run of this video, for the page after a restart."
+    },
+    {
+      "kind": "rust-fn",
       "name": "newest_lines",
       "path": "crates/core/src/playback/subtitle_ai/service/lines.rs",
-      "line": 19,
+      "line": 36,
       "signature": "fn newest_lines<'a>( &'a self, account: &'a str, entry: &'a EntryId, ) -> PinFuture<'a, Result<Option<String>, DomainError>>",
       "doc": ""
     },
@@ -12865,10 +12897,18 @@
       "doc": ""
     },
     {
+      "kind": "rust-const",
+      "name": "SHUTDOWN_DEADLINE_MS",
+      "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
+      "line": 72,
+      "signature": "pub const SHUTDOWN_DEADLINE_MS: u64 = crate::limits::SHUTDOWN_DEADLINE_MS",
+      "doc": "The task registry shutdown budget."
+    },
+    {
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 71,
+      "line": 74,
       "signature": "pub fn new(deps: SubtitleAiDeps) -> Self",
       "doc": ""
     },
@@ -12876,7 +12916,7 @@
       "kind": "rust-fn",
       "name": "start_up",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 84,
+      "line": 87,
       "signature": "pub async fn start_up(&self) -> Result<(), DomainError>",
       "doc": "At the start of the app, before the first run: what an earlier one left"
     },
@@ -12884,23 +12924,39 @@
       "kind": "rust-fn",
       "name": "watch",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 92,
+      "line": 95,
       "signature": "pub fn watch(&self) -> watch::Receiver<Vec<RunSnapshot>>",
       "doc": "Every run of this account that the app has worked on since its start."
     },
     {
       "kind": "rust-fn",
+      "name": "busy",
+      "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
+      "line": 100,
+      "signature": "pub fn busy(&self) -> bool",
+      "doc": "Work that must keep a hidden app alive, including a download before its first progress update."
+    },
+    {
+      "kind": "rust-fn",
       "name": "snapshot",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 96,
+      "line": 114,
       "signature": "pub fn snapshot(&self, run_id: &str) -> Option<RunSnapshot>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "run_of_entry",
+      "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
+      "line": 119,
+      "signature": "pub fn run_of_entry(&self, entry: &mypikpak_domain::playback::EntryId) -> Option<RunSnapshot>",
+      "doc": "A run that works or waits, else the one of this video that ended last."
+    },
+    {
+      "kind": "rust-fn",
       "name": "player_is_open",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 102,
+      "line": 125,
       "signature": "pub fn player_is_open(&self, playback_id: &mypikpak_domain::playback::PlaybackId) -> bool",
       "doc": ""
     },
@@ -12908,7 +12964,7 @@
       "kind": "rust-fn",
       "name": "publish",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 106,
+      "line": 129,
       "signature": "fn publish(&self, state: &State)",
       "doc": ""
     },
@@ -12916,7 +12972,7 @@
       "kind": "rust-fn",
       "name": "set_state",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 111,
+      "line": 134,
       "signature": "fn set_state(&self, run: &ActiveRun, to: RunState)",
       "doc": "Changes nothing once the run was stopped, replaced or ended."
     },
@@ -12924,7 +12980,7 @@
       "kind": "rust-fn",
       "name": "check_account",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 120,
+      "line": 143,
       "signature": "fn check_account(&self, run: &ActiveRun) -> Result<(), DomainError>",
       "doc": "The account of the run is still the one that is signed in."
     },
@@ -12932,7 +12988,7 @@
       "kind": "rust-fn",
       "name": "save",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 129,
+      "line": 152,
       "signature": "async fn save(&self, run: &ActiveRun) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -12940,9 +12996,17 @@
       "kind": "rust-fn",
       "name": "save_as",
       "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
-      "line": 134,
+      "line": 157,
       "signature": "async fn save_as(&self, run: &ActiveRun, state: RunState) -> Result<(), DomainError>",
       "doc": "Compares the account again when the write is over."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "choose_run_of_entry",
+      "path": "crates/core/src/playback/subtitle_ai/service/mod.rs",
+      "line": 174,
+      "signature": "pub fn choose_run_of_entry( runs: &[RunSnapshot], entry: &mypikpak_domain::playback::EntryId, ) -> Option<RunSnapshot>",
+      "doc": "A run that works or waits comes before one that has ended. `runs` lists a"
     },
     {
       "kind": "rust-fn",
@@ -13516,15 +13580,15 @@
       "kind": "rust-fn",
       "name": "can_translate_into",
       "path": "crates/core/src/playback/subtitle_ai/translate.rs",
-      "line": 62,
-      "signature": "pub fn can_translate_into(target: &LanguageCode) -> bool",
+      "line": 54,
+      "signature": "pub fn can_translate_into(target: &str) -> bool",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "prompt",
       "path": "crates/core/src/playback/subtitle_ai/translate.rs",
-      "line": 67,
+      "line": 59,
       "signature": "pub fn prompt(block: &TranslateBlock) -> String",
       "doc": "The user prompt sent by the desktop adapter, without a system prompt."
     },
@@ -13532,7 +13596,7 @@
       "kind": "rust-fn",
       "name": "blocks",
       "path": "crates/core/src/playback/subtitle_ai/translate.rs",
-      "line": 144,
+      "line": 136,
       "signature": "pub fn blocks(lines: &[HeardLine], is_first_round: bool) -> Vec<&[HeardLine]>",
       "doc": "The blocks of a round. The first one of `is_first_round` is short, so that a"
     },
@@ -13540,7 +13604,7 @@
       "kind": "rust-fn",
       "name": "translate",
       "path": "crates/core/src/playback/subtitle_ai/translate.rs",
-      "line": 160,
+      "line": 152,
       "signature": "pub async fn translate( engine: &dyn TranslateEngine, lines: &[HeardLine], target: &LanguageCode, before: &[TranslatedLine], ) -> Result<Vec<TranslatedLine>, DomainError>",
       "doc": ""
     },
@@ -17140,7 +17204,7 @@
       "kind": "rust-fn",
       "name": "default_stored",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 84,
+      "line": 85,
       "signature": "pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue>",
       "doc": ""
     },
@@ -17148,15 +17212,23 @@
       "kind": "rust-fn",
       "name": "validate_input",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 123,
+      "line": 125,
       "signature": "pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "is_subtitle_ai_target",
+      "path": "crates/core/src/settings/registry.rs",
+      "line": 203,
+      "signature": "pub fn is_subtitle_ai_target(target: &str) -> bool",
+      "doc": "Languages the AI subtitles may translate into in this version."
+    },
+    {
+      "kind": "rust-fn",
       "name": "validate_stored",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 200,
+      "line": 207,
       "signature": "pub fn validate_stored( key: PreferenceKey, value: &StoredPreferenceValue, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -17164,7 +17236,7 @@
       "kind": "rust-fn",
       "name": "validate_proxy_config",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 309,
+      "line": 321,
       "signature": "pub fn validate_proxy_config(config: &ProxyConfig) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -17172,7 +17244,7 @@
       "kind": "rust-fn",
       "name": "encode_stored",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 339,
+      "line": 351,
       "signature": "pub fn encode_stored(value: &StoredPreferenceValue) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -17180,7 +17252,7 @@
       "kind": "rust-fn",
       "name": "decode_stored",
       "path": "crates/core/src/settings/registry.rs",
-      "line": 347,
+      "line": 359,
       "signature": "pub fn decode_stored(key: PreferenceKey, json: &str) -> Option<StoredPreferenceValue>",
       "doc": ""
     },
@@ -17188,7 +17260,7 @@
       "kind": "rust-fn",
       "name": "for_key",
       "path": "crates/core/src/settings/service.rs",
-      "line": 37,
+      "line": 40,
       "signature": "fn for_key(key: PreferenceKey) -> Self",
       "doc": ""
     },
@@ -17196,7 +17268,7 @@
       "kind": "rust-struct",
       "name": "SettingsService",
       "path": "crates/core/src/settings/service.rs",
-      "line": 50,
+      "line": 53,
       "signature": "pub struct SettingsService",
       "doc": ""
     },
@@ -17204,7 +17276,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/settings/service.rs",
-      "line": 73,
+      "line": 76,
       "signature": "pub fn new(ports: SettingsPorts) -> Self",
       "doc": ""
     },
@@ -17212,7 +17284,7 @@
       "kind": "rust-fn",
       "name": "fence",
       "path": "crates/core/src/settings/service.rs",
-      "line": 97,
+      "line": 100,
       "signature": "pub(crate) fn fence(&self, expected_session_id: &str) -> Result<u64, DomainError>",
       "doc": ""
     },
@@ -17220,7 +17292,7 @@
       "kind": "rust-fn",
       "name": "fence_account",
       "path": "crates/core/src/settings/service.rs",
-      "line": 102,
+      "line": 105,
       "signature": "pub(crate) fn fence_account( &self, expected_session_id: &str, ) -> Result<(u64, String), DomainError>",
       "doc": ""
     },
@@ -17228,7 +17300,7 @@
       "kind": "rust-fn",
       "name": "load_preferences",
       "path": "crates/core/src/settings/service.rs",
-      "line": 115,
+      "line": 118,
       "signature": "pub(crate) async fn load_preferences( &self, scope: PreferenceScope, ) -> Result<LoadedPreferences, DomainError>",
       "doc": ""
     },
@@ -17236,15 +17308,31 @@
       "kind": "rust-fn",
       "name": "put_preference",
       "path": "crates/core/src/settings/service.rs",
-      "line": 125,
+      "line": 128,
       "signature": "pub(crate) async fn put_preference( &self, scope: PreferenceScope, key: PreferenceKey, value: StoredPreferenceValue, updated_at_ms: i64, ) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "subtitle_ai_target",
+      "path": "crates/core/src/settings/service.rs",
+      "line": 150,
+      "signature": "pub async fn subtitle_ai_target( &self, expected_session_id: &str, ) -> Result<String, DomainError>",
+      "doc": "The language of the last AI subtitle start. `zh` until the first start."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "remember_subtitle_ai_target",
+      "path": "crates/core/src/settings/service.rs",
+      "line": 169,
+      "signature": "pub async fn remember_subtitle_ai_target( &self, expected_session_id: &str, target: &str, ) -> Result<(), DomainError>",
+      "doc": "Stores the language of this start. The settings page does not offer it."
+    },
+    {
+      "kind": "rust-fn",
       "name": "remove_preference",
       "path": "crates/core/src/settings/service.rs",
-      "line": 146,
+      "line": 187,
       "signature": "pub(crate) async fn remove_preference( &self, scope: PreferenceScope, key: PreferenceKey, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -17252,7 +17340,7 @@
       "kind": "rust-fn",
       "name": "key_lock",
       "path": "crates/core/src/settings/service.rs",
-      "line": 157,
+      "line": 198,
       "signature": "fn key_lock(&self, key: PreferenceKey) -> Arc<AsyncMutex<()>>",
       "doc": ""
     },
@@ -17260,7 +17348,7 @@
       "kind": "rust-fn",
       "name": "apply_persisted",
       "path": "crates/core/src/settings/service.rs",
-      "line": 170,
+      "line": 211,
       "signature": "pub async fn apply_persisted(&self) -> Vec<PreferenceKey>",
       "doc": "Startup hook: loads persisted device preferences (falling back to"
     },
@@ -17268,7 +17356,7 @@
       "kind": "rust-fn",
       "name": "cli_enabled",
       "path": "crates/core/src/settings/service.rs",
-      "line": 312,
+      "line": 353,
       "signature": "pub async fn cli_enabled(&self) -> Result<bool, DomainError>",
       "doc": "CLI-R2: reads the persisted device-scoped `cliEnabled` preference;"
     },
@@ -17276,7 +17364,7 @@
       "kind": "rust-fn",
       "name": "default_download_directory",
       "path": "crates/core/src/settings/service.rs",
-      "line": 326,
+      "line": 367,
       "signature": "pub async fn default_download_directory( &self, expected_session_id: &str, ) -> Result<DefaultDownloadDirectory, DomainError>",
       "doc": ""
     },
@@ -17284,7 +17372,7 @@
       "kind": "rust-fn",
       "name": "get",
       "path": "crates/core/src/settings/service.rs",
-      "line": 366,
+      "line": 407,
       "signature": "pub async fn get(&self, expected_session_id: &str) -> Result<SettingsSnapshot, DomainError>",
       "doc": ""
     },
@@ -17292,7 +17380,7 @@
       "kind": "rust-fn",
       "name": "update",
       "path": "crates/core/src/settings/service.rs",
-      "line": 507,
+      "line": 548,
       "signature": "pub async fn update( &self, expected_session_id: &str, key: PreferenceKey, value: PreferenceValue, ) -> Result<SettingsApplyStatus, DomainError>",
       "doc": ""
     },
@@ -17300,7 +17388,7 @@
       "kind": "rust-fn",
       "name": "to_stored_simple",
       "path": "crates/core/src/settings/service.rs",
-      "line": 610,
+      "line": 651,
       "signature": "fn to_stored_simple(value: PreferenceValue) -> Result<StoredPreferenceValue, DomainError>",
       "doc": ""
     },
@@ -17308,7 +17396,7 @@
       "kind": "rust-fn",
       "name": "effective_preference",
       "path": "crates/core/src/settings/service.rs",
-      "line": 620,
+      "line": 661,
       "signature": "fn effective_preference( entries: &HashMap<PreferenceKey, super::ports::StoredPreference>, key: PreferenceKey, ) -> Option<StoredPreferenceValue>",
       "doc": ""
     },
@@ -17316,7 +17404,7 @@
       "kind": "rust-fn",
       "name": "notification_pair",
       "path": "crates/core/src/settings/service.rs",
-      "line": 637,
+      "line": 678,
       "signature": "fn notification_pair( entries: &HashMap<PreferenceKey, super::ports::StoredPreference>, ) -> (bool, bool)",
       "doc": ""
     },
@@ -28300,7 +28388,7 @@
       "kind": "rust-fn",
       "name": "nvidia_memory",
       "path": "crates/desktop/src/platform/subtitle_ai/graphics.rs",
-      "line": 52,
+      "line": 56,
       "signature": "pub fn nvidia_memory() -> Option<VideoMemory>",
       "doc": ""
     },
@@ -28660,7 +28748,7 @@
       "kind": "rust-fn",
       "name": "prepare",
       "path": "crates/desktop/src/platform/subtitle_ai/store/install.rs",
-      "line": 6,
+      "line": 7,
       "signature": "pub(super) fn prepare( prepare_root: &Path, prepare_part: mypikpak_core::playback::subtitle_ai::Part, cancelled: &AtomicBool, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -28668,7 +28756,7 @@
       "kind": "rust-fn",
       "name": "finish",
       "path": "crates/desktop/src/platform/subtitle_ai/store/install.rs",
-      "line": 35,
+      "line": 36,
       "signature": "pub(super) fn finish( root2: &Path, dest: &Path, part: mypikpak_core::playback::subtitle_ai::Part, c: &AtomicBool, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -28676,7 +28764,7 @@
       "kind": "rust-fn",
       "name": "remove_unpacking",
       "path": "crates/desktop/src/platform/subtitle_ai/store/install.rs",
-      "line": 79,
+      "line": 80,
       "signature": "pub(super) fn remove_unpacking(root: &Path, name: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -28756,15 +28844,31 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 114,
+      "line": 118,
       "signature": "pub fn new( folder: PathBuf, grants: Arc<dyn PartGrants>, http: Arc<dyn fetch::PartHttp>, ) -> Self",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "start_card_read",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 142,
+      "signature": "fn start_card_read(&self)",
+      "doc": "Reads the card once per program, on a blocking thread, and keeps it."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "known_card",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 158,
+      "signature": "async fn known_card(&self) -> Card",
+      "doc": "The kept card, once the one read of this program has ended."
+    },
+    {
+      "kind": "rust-fn",
       "name": "base",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 135,
+      "line": 167,
       "signature": "fn base(&self, grant: Option<&str>) -> Result<PathBuf, DomainError>",
       "doc": ""
     },
@@ -28772,7 +28876,7 @@
       "kind": "rust-fn",
       "name": "replace_scan",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 142,
+      "line": 174,
       "signature": "fn replace_scan(&self, statuses: Vec<PartStatus>, found_paths: HashMap<PartId, PathBuf>)",
       "doc": ""
     },
@@ -28780,7 +28884,7 @@
       "kind": "rust-fn",
       "name": "ready_path",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 149,
+      "line": 181,
       "signature": "fn ready_path(&self, part: PartId) -> Option<PathBuf>",
       "doc": ""
     },
@@ -28788,7 +28892,7 @@
       "kind": "rust-fn",
       "name": "done",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 168,
+      "line": 200,
       "signature": "fn done(mut self)",
       "doc": ""
     },
@@ -28796,7 +28900,7 @@
       "kind": "rust-fn",
       "name": "fail",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 172,
+      "line": 204,
       "signature": "fn fail(mut self, error: DomainError)",
       "doc": ""
     },
@@ -28804,7 +28908,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 183,
+      "line": 215,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -28812,7 +28916,7 @@
       "kind": "rust-fn",
       "name": "watch",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 199,
+      "line": 231,
       "signature": "fn watch(&self) -> watch::Receiver<Vec<PartStatus>>",
       "doc": ""
     },
@@ -28820,7 +28924,7 @@
       "kind": "rust-fn",
       "name": "detect",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 202,
+      "line": 234,
       "signature": "fn detect(&self) -> PinFuture<'_, Result<(), DomainError>>",
       "doc": ""
     },
@@ -28828,7 +28932,7 @@
       "kind": "rust-fn",
       "name": "space",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 218,
+      "line": 251,
       "signature": "fn space<'a>( &'a self, folder: Option<&'a str>, ) -> PinFuture<'a, Result<PartSpace, DomainError>>",
       "doc": ""
     },
@@ -28836,7 +28940,7 @@
       "kind": "rust-fn",
       "name": "download",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 254,
+      "line": 287,
       "signature": "fn download<'a>(&'a self, folder: Option<&'a str>) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -28844,7 +28948,7 @@
       "kind": "rust-fn",
       "name": "use_picked",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 338,
+      "line": 371,
       "signature": "fn use_picked<'a>( &'a self, part: PartId, file: &'a str, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -28852,8 +28956,40 @@
       "kind": "rust-fn",
       "name": "delete_downloaded",
       "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
-      "line": 374,
+      "line": 408,
       "signature": "fn delete_downloaded(&self) -> PinFuture<'_, Result<(), DomainError>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "folder_path",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 454,
+      "signature": "fn folder_path(&self) -> String",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "card",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 460,
+      "signature": "fn card(&self) -> mypikpak_core::playback::subtitle_ai::Card",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "installed_bytes",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 466,
+      "signature": "fn installed_bytes(&self) -> u64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "identify_picked",
+      "path": "crates/desktop/src/platform/subtitle_ai/store/mod.rs",
+      "line": 474,
+      "signature": "fn identify_picked<'a>( &'a self, file: &'a str, ) -> PinFuture<'a, Result<Option<PartId>, DomainError>>",
       "doc": ""
     },
     {
@@ -28892,7 +29028,7 @@
       "kind": "rust-fn",
       "name": "cached_hash",
       "path": "crates/desktop/src/platform/subtitle_ai/store/scan.rs",
-      "line": 5,
+      "line": 6,
       "signature": "pub(super) fn cached_hash( path: &Path, cache: &Mutex<HashCache>, cancelled: &AtomicBool, ) -> Result<Option<(u64, String)>, DomainError>",
       "doc": ""
     },
@@ -28900,8 +29036,8 @@
       "kind": "rust-fn",
       "name": "scan",
       "path": "crates/desktop/src/platform/subtitle_ai/store/scan.rs",
-      "line": 28,
-      "signature": "pub(super) fn scan( root: &Path, cache: &Mutex<HashCache>, picked: &[PathBuf], cancelled: &AtomicBool, ) -> Result<(Vec<PartStatus>, HashMap<PartId, PathBuf>), DomainError>",
+      "line": 29,
+      "signature": "pub(super) fn scan( root: &Path, cache: &Mutex<HashCache>, picked: &[PathBuf], cancelled: &AtomicBool, card: mypikpak_core::playback::subtitle_ai::Card, ) -> Result<(Vec<PartStatus>, HashMap<PartId, PathBuf>), DomainError>",
       "doc": ""
     },
     {
@@ -32113,10 +32249,18 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "work_under_way",
+      "path": "crates/desktop/src/wiring/headless/mod.rs",
+      "line": 19,
+      "signature": "fn work_under_way(&self) -> usize",
+      "doc": ""
+    },
+    {
       "kind": "rust-struct",
       "name": "WindowGate",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 31,
+      "line": 37,
       "signature": "pub struct WindowGate",
       "doc": ""
     },
@@ -32124,7 +32268,7 @@
       "kind": "rust-fn",
       "name": "begin",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 55,
+      "line": 61,
       "signature": "fn begin(&mut self) -> bool",
       "doc": ""
     },
@@ -32132,7 +32276,7 @@
       "kind": "rust-fn",
       "name": "update_worker",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 63,
+      "line": 69,
       "signature": "fn update_worker(&mut self, session: Option<&str>, account: Option<&str>) -> bool",
       "doc": ""
     },
@@ -32140,7 +32284,7 @@
       "kind": "rust-fn",
       "name": "finish",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 69,
+      "line": 75,
       "signature": "fn finish(&mut self, success: bool)",
       "doc": ""
     },
@@ -32148,7 +32292,7 @@
       "kind": "rust-fn",
       "name": "is_open",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 80,
+      "line": 86,
       "signature": "pub fn is_open(&self) -> bool",
       "doc": ""
     },
@@ -32156,7 +32300,7 @@
       "kind": "rust-fn",
       "name": "was_shown",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 84,
+      "line": 90,
       "signature": "pub fn was_shown(&self) -> bool",
       "doc": ""
     },
@@ -32164,7 +32308,7 @@
       "kind": "rust-fn",
       "name": "worker_session_changed",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 88,
+      "line": 94,
       "signature": "pub fn worker_session_changed<R: Runtime>( &self, app: &tauri::AppHandle<R>, session: Option<&str>, account: Option<&str>, )",
       "doc": ""
     },
@@ -32172,7 +32316,7 @@
       "kind": "rust-fn",
       "name": "session_changed",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 103,
+      "line": 109,
       "signature": "pub fn session_changed(&self, session: Option<&str>) -> bool",
       "doc": "Keeps the session for a later opening. `true`: the windows are open, so"
     },
@@ -32180,7 +32324,7 @@
       "kind": "rust-fn",
       "name": "prewarm",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 109,
+      "line": 115,
       "signature": "pub fn prewarm<R: Runtime>(&self, app: &tauri::AppHandle<R>, label: &str)",
       "doc": ""
     },
@@ -32188,7 +32332,7 @@
       "kind": "rust-fn",
       "name": "start_index",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 128,
+      "line": 134,
       "signature": "pub async fn start_index<R: Runtime>(app: &tauri::AppHandle<R>, id: String)",
       "doc": ""
     },
@@ -32196,7 +32340,7 @@
       "kind": "rust-fn",
       "name": "apply_selection",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 137,
+      "line": 143,
       "signature": "pub fn apply_selection<R: Runtime>( app: &tauri::AppHandle<R>, label: &'static str, outcome: SelectOutcome, )",
       "doc": ""
     },
@@ -32204,7 +32348,7 @@
       "kind": "rust-fn",
       "name": "open_windows",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 164,
+      "line": 170,
       "signature": "pub fn open_windows<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), tauri::Error>",
       "doc": ""
     },
@@ -32212,7 +32356,7 @@
       "kind": "rust-fn",
       "name": "wait_for_windows",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 217,
+      "line": 223,
       "signature": "pub async fn wait_for_windows<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), tauri::Error>",
       "doc": "Waits for a concurrent opening before handling a second launch."
     },
@@ -32220,7 +32364,7 @@
       "kind": "rust-struct",
       "name": "IdleRuntime",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 235,
+      "line": 241,
       "signature": "pub struct IdleRuntime",
       "doc": "Lifecycle state and the control listener's acceptance switch."
     },
@@ -32228,7 +32372,7 @@
       "kind": "rust-fn",
       "name": "register_gauge",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 243,
+      "line": 249,
       "signature": "pub fn register_gauge(&self, gauge: Arc<dyn BusyGauge>)",
       "doc": ""
     },
@@ -32236,7 +32380,7 @@
       "kind": "rust-fn",
       "name": "set_acceptance_callback",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 248,
+      "line": 254,
       "signature": "pub fn set_acceptance_callback(&self, callback: AcceptanceCallback)",
       "doc": "The control lane installs a synchronous switch before accepting clients."
     },
@@ -32244,7 +32388,7 @@
       "kind": "rust-fn",
       "name": "second_launch",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 252,
+      "line": 258,
       "signature": "pub fn second_launch(&self)",
       "doc": ""
     },
@@ -32252,7 +32396,7 @@
       "kind": "rust-fn",
       "name": "exiting",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 256,
+      "line": 262,
       "signature": "pub fn exiting(&self) -> bool",
       "doc": ""
     },
@@ -32260,7 +32404,7 @@
       "kind": "rust-fn",
       "name": "install",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 262,
+      "line": 268,
       "signature": "pub fn install<R: Runtime>(app: &tauri::AppHandle<R>, shown: bool)",
       "doc": "Installs the lifecycle before control starts, so it can register its gauge."
     },
@@ -32268,7 +32412,7 @@
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/desktop/src/wiring/headless/mod.rs",
-      "line": 273,
+      "line": 279,
       "signature": "pub fn start<R: Runtime>(app: &tauri::AppHandle<R>, shown: bool)",
       "doc": "Registers transfers and starts the hidden lifecycle."
     },
@@ -34348,7 +34492,7 @@
       "kind": "rust-fn",
       "name": "shutdown_state",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 679,
+      "line": 695,
       "signature": "pub(crate) async fn shutdown_state(state: &AppState)",
       "doc": "Shuts down every task registered on the shared host registry (desktop and"
     },
@@ -34356,7 +34500,7 @@
       "kind": "rust-fn",
       "name": "shutdown_on_exit",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 686,
+      "line": 709,
       "signature": "pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>)",
       "doc": "Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every"
     },
@@ -34364,7 +34508,7 @@
       "kind": "rust-fn",
       "name": "prune_wallpapers",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 694,
+      "line": 717,
       "signature": "pub async fn prune_wallpapers( settings: &mypikpak_core::settings::SettingsService, wallpaper: &Arc<crate::platform::wallpaper::WindowsWallpaperStore>, )",
       "doc": ""
     },
@@ -34372,7 +34516,7 @@
       "kind": "rust-fn",
       "name": "open_transfer_store",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 705,
+      "line": 728,
       "signature": "pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores>",
       "doc": ""
     },
@@ -35756,7 +35900,7 @@
       "kind": "rust-struct",
       "name": "WindowStreams",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 25,
+      "line": 26,
       "signature": "pub struct WindowStreams",
       "doc": ""
     },
@@ -35764,7 +35908,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 32,
+      "line": 33,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -35772,7 +35916,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 38,
+      "line": 39,
       "signature": "pub fn new(tasks: mypikpak_core::tasks::TaskRegistry) -> Self",
       "doc": ""
     },
@@ -35780,7 +35924,7 @@
       "kind": "rust-fn",
       "name": "next_generation",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 46,
+      "line": 47,
       "signature": "pub fn next_generation(&self) -> u64",
       "doc": ""
     },
@@ -35788,7 +35932,7 @@
       "kind": "rust-fn",
       "name": "replace",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 50,
+      "line": 51,
       "signature": "pub fn replace( &self, label: &str, kind: StreamKind, generation: u64, forward: impl Future<Output = ()> + Send + 'static, )",
       "doc": ""
     },
@@ -35796,7 +35940,7 @@
       "kind": "rust-fn",
       "name": "abort",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 85,
+      "line": 86,
       "signature": "pub fn abort(&self, label: &str, kind: StreamKind)",
       "doc": "Stops a window-owned forwarder before its replacement subscribes to an"
     },
@@ -35804,7 +35948,7 @@
       "kind": "rust-fn",
       "name": "remove_window",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 91,
+      "line": 92,
       "signature": "pub fn remove_window(&self, label: &str)",
       "doc": ""
     },
@@ -35812,7 +35956,7 @@
       "kind": "rust-fn",
       "name": "replace_ready",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 102,
+      "line": 103,
       "signature": "pub fn replace_ready<F, Fut>( &self, label: &str, kind: StreamKind, generation: u64, forward: F, ) -> tokio::sync::oneshot::Receiver<()> where F: FnOnce(tokio::sync::oneshot::Sender<()>) -> Fut + Send + 'static, Fut: Future<Output = ()> + Send + 'static,",
       "doc": ""
     },
@@ -35850,9 +35994,17 @@
     },
     {
       "kind": "rust-fn",
-      "name": "revoke",
+      "name": "folder_label",
       "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
       "line": 60,
+      "signature": "pub fn folder_label(&self, grant: &str) -> Result<String, DomainError>",
+      "doc": "The last name of the folder, which is all the page may see."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "revoke",
+      "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
+      "line": 69,
       "signature": "pub fn revoke(&self, id: &str)",
       "doc": "Ends a group of operations that used this grant."
     },
@@ -35860,7 +36012,7 @@
       "kind": "rust-fn",
       "name": "folder",
       "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
-      "line": 66,
+      "line": 75,
       "signature": "fn folder(&self, grant: &str) -> Result<PathBuf, DomainError>",
       "doc": ""
     },
@@ -35868,7 +36020,7 @@
       "kind": "rust-fn",
       "name": "file",
       "path": "crates/desktop/src/wiring/subtitle_ai/grants.rs",
-      "line": 73,
+      "line": 82,
       "signature": "fn file(&self, grant: &str) -> Result<PathBuf, DomainError>",
       "doc": ""
     },
@@ -35895,6 +36047,22 @@
       "line": 52,
       "signature": "pub fn build_part_http(rule: &ProxyRule) -> Result<Arc<dyn PartHttp>, DomainError>",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "start",
+      "path": "crates/desktop/src/wiring/subtitle_ai/life.rs",
+      "line": 8,
+      "signature": "pub fn start( runtime: Arc<SubtitleAiRuntime>, tasks: &TaskRegistry, ready: tokio::sync::watch::Sender<bool>, )",
+      "doc": "Starts only after the window is built or the hidden application is ready."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "resume",
+      "path": "crates/desktop/src/wiring/subtitle_ai/life.rs",
+      "line": 21,
+      "signature": "pub fn resume( runtime: Arc<SubtitleAiRuntime>, tasks: &TaskRegistry, mut ready: tokio::sync::watch::Receiver<bool>, session: String, account: &str, )",
+      "doc": "Recovery waits for startup cleanup, without delaying the session watcher."
     },
     {
       "kind": "rust-struct",
@@ -35956,7 +36124,7 @@
       "kind": "rust-struct",
       "name": "SubtitleAiParts",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 49,
+      "line": 57,
       "signature": "pub struct SubtitleAiParts",
       "doc": "What the service needs from outside the adapters it builds."
     },
@@ -35964,7 +36132,7 @@
       "kind": "rust-struct",
       "name": "SubtitleAiRuntime",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 61,
+      "line": 69,
       "signature": "pub struct SubtitleAiRuntime",
       "doc": "Held by `AppState`; the commands of the next step read these four."
     },
@@ -35972,7 +36140,7 @@
       "kind": "rust-struct",
       "name": "LateUpload",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 70,
+      "line": 81,
       "signature": "pub struct LateUpload",
       "doc": "Upload that starts empty and is filled once the library write ports exist."
     },
@@ -35980,7 +36148,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 75,
+      "line": 86,
       "signature": "pub fn new() -> Self",
       "doc": ""
     },
@@ -35988,7 +36156,7 @@
       "kind": "rust-fn",
       "name": "attach",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 82,
+      "line": 93,
       "signature": "pub fn attach(&self, upload: Arc<dyn SubtitleUpload>)",
       "doc": ""
     },
@@ -35996,7 +36164,7 @@
       "kind": "rust-fn",
       "name": "current",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 87,
+      "line": 98,
       "signature": "fn current(&self) -> Result<Arc<dyn SubtitleUpload>, DomainError>",
       "doc": ""
     },
@@ -36004,7 +36172,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 95,
+      "line": 106,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -36012,7 +36180,7 @@
       "kind": "rust-fn",
       "name": "taken_names",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 102,
+      "line": 113,
       "signature": "fn taken_names<'a>( &'a self, account: &'a str, parent: Option<&'a mypikpak_domain::drive::EntryId>, names: &'a [String], ) -> mypikpak_core::playback::PinFuture<'a, Result<Vec<String>, DomainError>>",
       "doc": ""
     },
@@ -36020,7 +36188,7 @@
       "kind": "rust-fn",
       "name": "put",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 112,
+      "line": 123,
       "signature": "fn put<'a>( &'a self, account: &'a str, parent: Option<&'a mypikpak_domain::drive::EntryId>, name: &'a str, bytes: Vec<u8>, request_id: &'a str, ) -> mypikpak_core::playback::PinFuture<'a, Result<mypikpak_domain::drive::EntryId, DomainError>>",
       "doc": ""
     },
@@ -36028,7 +36196,7 @@
       "kind": "rust-fn",
       "name": "outcome",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 129,
+      "line": 140,
       "signature": "fn outcome<'a>( &'a self, account: &'a str, request_id: &'a str, ) -> mypikpak_core::playback::PinFuture< 'a, Result<Option<mypikpak_domain::drive::EntryId>, DomainError>, >",
       "doc": ""
     },
@@ -36036,7 +36204,7 @@
       "kind": "rust-fn",
       "name": "build",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 144,
+      "line": 155,
       "signature": "pub fn build(parts: SubtitleAiParts) -> Result<SubtitleAiRuntime, DomainError>",
       "doc": ""
     },
@@ -36044,7 +36212,7 @@
       "kind": "rust-fn",
       "name": "now_ms",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 198,
+      "line": 212,
       "signature": "fn now_ms(&self) -> i64",
       "doc": ""
     },
@@ -36052,7 +36220,7 @@
       "kind": "rust-fn",
       "name": "library_upload",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 205,
+      "line": 219,
       "signature": "pub fn library_upload( session: Arc<SessionService>, drive: Arc<DriveService>, library: Arc<LibraryService>, staging: Arc<dyn StagingPort>, cloud: Arc<dyn CloudWritePort>, ) -> Arc<dyn SubtitleUpload>",
       "doc": ""
     },
@@ -36060,7 +36228,7 @@
       "kind": "rust-fn",
       "name": "lazy_desktop_sound",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 219,
+      "line": 233,
       "signature": "pub fn lazy_desktop_sound( remote: Arc<dyn mypikpak_core::playback::PlaybackRemote>, proxy: Arc<crate::wiring::stream_proxy::StreamProxy>, data_folder: PathBuf, ) -> Arc<dyn SoundSource>",
       "doc": "Sound that loads libmpv on the first piece, so building reads no file."
     },
@@ -36068,7 +36236,7 @@
       "kind": "rust-fn",
       "name": "source",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 243,
+      "line": 257,
       "signature": "fn source(&self) -> Option<&sound::DesktopSoundSource>",
       "doc": ""
     },
@@ -36076,7 +36244,7 @@
       "kind": "rust-fn",
       "name": "piece",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 260,
+      "line": 274,
       "signature": "fn piece<'a>( &'a self, account: &'a str, entry: &'a mypikpak_domain::drive::EntryId, audio_track: Option<&'a str>, piece: mypikpak_core::playback::subtitle_ai::Piece, ) -> mypikpak_core::playback::PinFuture< 'a, Result<mypikpak_core::playback::subtitle_ai::ports::SoundFile, DomainError>, >",
       "doc": ""
     },
@@ -36084,7 +36252,7 @@
       "kind": "rust-fn",
       "name": "clear",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 279,
+      "line": 293,
       "signature": "fn clear(&self) -> mypikpak_core::playback::PinFuture<'_, ()>",
       "doc": ""
     },
@@ -36092,7 +36260,7 @@
       "kind": "rust-fn",
       "name": "runtime_for_state",
       "path": "crates/desktop/src/wiring/subtitle_ai/mod.rs",
-      "line": 289,
+      "line": 305,
       "signature": "pub fn runtime_for_state( real: bool, parts: Option<SubtitleAiParts>, session: Arc<SessionService>, hub: Arc<WorkspaceFeedbackHub>, tasks: TaskRegistry, ) -> Result<SubtitleAiRuntime, DomainError>",
       "doc": "Real or stand-in runtime for one `AppState`."
     },
@@ -36225,6 +36393,14 @@
       "doc": ""
     },
     {
+      "kind": "rust-struct",
+      "name": "MissingSpeech",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 178,
+      "signature": "pub(super) struct MissingSpeech",
+      "doc": ""
+    },
+    {
       "kind": "rust-fn",
       "name": "listen",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
@@ -36246,6 +36422,14 @@
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
       "line": 204,
       "signature": "fn release(&self) -> PinFuture<'_, ()>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "MissingUpload",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 209,
+      "signature": "pub(super) struct MissingUpload",
       "doc": ""
     },
     {
@@ -36273,6 +36457,14 @@
       "doc": ""
     },
     {
+      "kind": "rust-struct",
+      "name": "QuietComputer",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 244,
+      "signature": "pub(super) struct QuietComputer",
+      "doc": ""
+    },
+    {
       "kind": "rust-fn",
       "name": "engines_fit_together",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
@@ -36286,6 +36478,14 @@
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
       "line": 253,
       "signature": "fn battery_percent(&self) -> Option<u8>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "WallClock",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 258,
+      "signature": "pub(super) struct WallClock",
       "doc": ""
     },
     {
@@ -36324,15 +36524,39 @@
       "kind": "rust-fn",
       "name": "revoke",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 316,
-      "signature": "pub fn revoke(&self, _id: &str) {} // reuse-ignore: PartGrants port method pub fn folder(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError>",
+      "line": 319,
+      "signature": "pub fn revoke(&self, _id: &str) {} // reuse-ignore: non-Windows stand-in of Grants::pick_folder pub async fn pick_folder( &self, _picker: &dyn crate::platform::pickers::DirectoryPicker, ) -> Result<Option<String>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "pick_folder",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 322,
+      "signature": "pub async fn pick_folder( &self, _picker: &dyn crate::platform::pickers::DirectoryPicker, ) -> Result<Option<String>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "pick_file",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 330,
+      "signature": "pub async fn pick_file<R: tauri::Runtime>( &self, _window: &tauri::WebviewWindow<R>, ) -> Result<Option<String>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "folder_label",
+      "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
+      "line": 337,
+      "signature": "pub fn folder_label(&self, _grant: &str) -> Result<String, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "folder",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 319,
+      "line": 342,
       "signature": "pub fn folder(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError>",
       "doc": ""
     },
@@ -36340,7 +36564,7 @@
       "kind": "rust-fn",
       "name": "file",
       "path": "crates/desktop/src/wiring/subtitle_ai/offline.rs",
-      "line": 324,
+      "line": 347,
       "signature": "pub fn file(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError>",
       "doc": ""
     },
@@ -36375,6 +36599,22 @@
       "line": 162,
       "signature": "fn clear(&self) -> PinFuture<'_, ()>",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "sound_directory",
+      "path": "crates/desktop/src/wiring/subtitle_ai/sound.rs",
+      "line": 168,
+      "signature": "pub(super) fn sound_directory(app_data: &std::path::Path) -> PathBuf",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "clear_sound_files",
+      "path": "crates/desktop/src/wiring/subtitle_ai/sound.rs",
+      "line": 173,
+      "signature": "pub async fn clear_sound_files(app_data: PathBuf)",
+      "doc": "Removes stale sound files without loading the playback library."
     },
     {
       "kind": "rust-struct",
@@ -39940,7 +40180,7 @@
       "kind": "rust-const",
       "name": "ALL",
       "path": "crates/domain/src/settings.rs",
-      "line": 106,
+      "line": 109,
       "signature": "pub const ALL: [Self; 24] = [ Self::DesktopLaunchAtLogin, Self::GeneralPreventSleep, Self::GeneralClipboardMagnet, Self::DesktopMagnetProtocol, Self::GeneralClipboardShare, Self::GeneralLinkPreview, Self::DesktopGpuAcceleration, Self::DesktopCompatRendering, Self::AppearanceWallpaper, Self::Appeara…",
       "doc": ""
     },
@@ -39948,7 +40188,7 @@
       "kind": "rust-fn",
       "name": "as_str",
       "path": "crates/domain/src/settings.rs",
-      "line": 133,
+      "line": 136,
       "signature": "pub fn as_str(self) -> &'static str",
       "doc": ""
     },
@@ -39956,7 +40196,7 @@
       "kind": "rust-fn",
       "name": "parse",
       "path": "crates/domain/src/settings.rs",
-      "line": 163,
+      "line": 167,
       "signature": "pub fn parse(raw: &str) -> Option<Self>",
       "doc": ""
     },
@@ -39964,7 +40204,7 @@
       "kind": "rust-enum",
       "name": "WallpaperSelection",
       "path": "crates/domain/src/settings.rs",
-      "line": 173,
+      "line": 177,
       "signature": "pub enum WallpaperSelection",
       "doc": ""
     },
@@ -39972,7 +40212,7 @@
       "kind": "rust-enum",
       "name": "ProxyMode",
       "path": "crates/domain/src/settings.rs",
-      "line": 181,
+      "line": 185,
       "signature": "pub enum ProxyMode",
       "doc": ""
     },
@@ -39980,7 +40220,7 @@
       "kind": "rust-enum",
       "name": "ProxyProtocol",
       "path": "crates/domain/src/settings.rs",
-      "line": 189,
+      "line": 193,
       "signature": "pub enum ProxyProtocol",
       "doc": ""
     },
@@ -39988,7 +40228,7 @@
       "kind": "rust-fn",
       "name": "scheme",
       "path": "crates/domain/src/settings.rs",
-      "line": 196,
+      "line": 200,
       "signature": "pub fn scheme(self) -> &'static str",
       "doc": ""
     },
@@ -39996,7 +40236,7 @@
       "kind": "rust-struct",
       "name": "CustomProxyEndpoint",
       "path": "crates/domain/src/settings.rs",
-      "line": 207,
+      "line": 211,
       "signature": "pub struct CustomProxyEndpoint",
       "doc": ""
     },
@@ -40004,7 +40244,7 @@
       "kind": "rust-struct",
       "name": "ProxyConfig",
       "path": "crates/domain/src/settings.rs",
-      "line": 216,
+      "line": 220,
       "signature": "pub struct ProxyConfig",
       "doc": ""
     },
@@ -40012,7 +40252,7 @@
       "kind": "rust-fn",
       "name": "system",
       "path": "crates/domain/src/settings.rs",
-      "line": 222,
+      "line": 226,
       "signature": "pub fn system() -> Self",
       "doc": ""
     },
@@ -40020,7 +40260,7 @@
       "kind": "rust-fn",
       "name": "label",
       "path": "crates/domain/src/settings.rs",
-      "line": 229,
+      "line": 233,
       "signature": "pub fn label(&self) -> String",
       "doc": ""
     },
@@ -40028,7 +40268,7 @@
       "kind": "rust-struct",
       "name": "ProxyValue",
       "path": "crates/domain/src/settings.rs",
-      "line": 245,
+      "line": 249,
       "signature": "pub struct ProxyValue",
       "doc": "Proxy preference value. `password` is write-only, never serialized, and"
     },
@@ -40036,7 +40276,7 @@
       "kind": "rust-fn",
       "name": "from_config",
       "path": "crates/domain/src/settings.rs",
-      "line": 255,
+      "line": 259,
       "signature": "pub fn from_config(config: ProxyConfig) -> Self",
       "doc": ""
     },
@@ -40044,7 +40284,7 @@
       "kind": "rust-fn",
       "name": "config",
       "path": "crates/domain/src/settings.rs",
-      "line": 264,
+      "line": 268,
       "signature": "pub fn config(&self) -> ProxyConfig",
       "doc": ""
     },
@@ -40052,7 +40292,7 @@
       "kind": "rust-struct",
       "name": "DirectoryValue",
       "path": "crates/domain/src/settings.rs",
-      "line": 274,
+      "line": 278,
       "signature": "pub struct DirectoryValue",
       "doc": ""
     },
@@ -40060,7 +40300,7 @@
       "kind": "rust-struct",
       "name": "StoredDirectory",
       "path": "crates/domain/src/settings.rs",
-      "line": 282,
+      "line": 286,
       "signature": "pub struct StoredDirectory",
       "doc": "Persisted directory preference inside SQLite; `PrivatePath` is redacted in"
     },
@@ -40068,7 +40308,7 @@
       "kind": "rust-fn",
       "name": "serialize",
       "path": "crates/domain/src/settings.rs",
-      "line": 288,
+      "line": 292,
       "signature": "fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error>",
       "doc": ""
     },
@@ -40076,7 +40316,7 @@
       "kind": "rust-fn",
       "name": "deserialize",
       "path": "crates/domain/src/settings.rs",
-      "line": 294,
+      "line": 298,
       "signature": "fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error>",
       "doc": ""
     },
@@ -40084,7 +40324,7 @@
       "kind": "rust-enum",
       "name": "StoredPreferenceValue",
       "path": "crates/domain/src/settings.rs",
-      "line": 301,
+      "line": 305,
       "signature": "pub enum StoredPreferenceValue",
       "doc": ""
     },
@@ -40092,7 +40332,7 @@
       "kind": "rust-enum",
       "name": "PreferenceValue",
       "path": "crates/domain/src/settings.rs",
-      "line": 312,
+      "line": 316,
       "signature": "pub enum PreferenceValue",
       "doc": ""
     },
@@ -40100,7 +40340,7 @@
       "kind": "rust-enum",
       "name": "SettingsApplyStatus",
       "path": "crates/domain/src/settings.rs",
-      "line": 323,
+      "line": 327,
       "signature": "pub enum SettingsApplyStatus",
       "doc": ""
     },
@@ -40108,7 +40348,7 @@
       "kind": "rust-enum",
       "name": "LoginItemState",
       "path": "crates/domain/src/settings.rs",
-      "line": 338,
+      "line": 342,
       "signature": "pub enum LoginItemState",
       "doc": ""
     },
@@ -40116,7 +40356,7 @@
       "kind": "rust-enum",
       "name": "LoginItemOutcome",
       "path": "crates/domain/src/settings.rs",
-      "line": 345,
+      "line": 349,
       "signature": "pub enum LoginItemOutcome",
       "doc": ""
     },
@@ -40124,7 +40364,7 @@
       "kind": "rust-enum",
       "name": "NotificationPermission",
       "path": "crates/domain/src/settings.rs",
-      "line": 353,
+      "line": 357,
       "signature": "pub enum NotificationPermission",
       "doc": ""
     },
@@ -40132,7 +40372,7 @@
       "kind": "rust-enum",
       "name": "NotificationKind",
       "path": "crates/domain/src/settings.rs",
-      "line": 360,
+      "line": 364,
       "signature": "pub enum NotificationKind",
       "doc": ""
     },
@@ -40140,7 +40380,7 @@
       "kind": "rust-enum",
       "name": "TerminalSource",
       "path": "crates/domain/src/settings.rs",
-      "line": 366,
+      "line": 370,
       "signature": "pub enum TerminalSource",
       "doc": ""
     },
@@ -40148,7 +40388,7 @@
       "kind": "rust-enum",
       "name": "NotificationTopic",
       "path": "crates/domain/src/settings.rs",
-      "line": 375,
+      "line": 379,
       "signature": "pub enum NotificationTopic",
       "doc": ""
     },
@@ -40156,7 +40396,7 @@
       "kind": "rust-struct",
       "name": "NotificationSummary",
       "path": "crates/domain/src/settings.rs",
-      "line": 387,
+      "line": 391,
       "signature": "pub struct NotificationSummary",
       "doc": "What one system notification says: numbers only, never a name or a path."
     },
@@ -40164,7 +40404,7 @@
       "kind": "rust-fn",
       "name": "of",
       "path": "crates/domain/src/settings.rs",
-      "line": 395,
+      "line": 399,
       "signature": "pub fn of(event: &TerminalEvent) -> Self",
       "doc": ""
     },
@@ -40172,7 +40412,7 @@
       "kind": "rust-fn",
       "name": "merge",
       "path": "crates/domain/src/settings.rs",
-      "line": 432,
+      "line": 436,
       "signature": "pub fn merge(self, other: Self) -> Self",
       "doc": ""
     },
@@ -40180,7 +40420,7 @@
       "kind": "rust-fn",
       "name": "allowed",
       "path": "crates/domain/src/settings.rs",
-      "line": 441,
+      "line": 445,
       "signature": "pub fn allowed(mut self, completed: bool, failed: bool) -> Option<Self>",
       "doc": ""
     },
@@ -40188,7 +40428,7 @@
       "kind": "rust-struct",
       "name": "TerminalEvent",
       "path": "crates/domain/src/settings.rs",
-      "line": 454,
+      "line": 458,
       "signature": "pub struct TerminalEvent",
       "doc": ""
     },
@@ -40196,7 +40436,7 @@
       "kind": "rust-enum",
       "name": "UpdateCheckResult",
       "path": "crates/domain/src/settings.rs",
-      "line": 465,
+      "line": 469,
       "signature": "pub enum UpdateCheckResult",
       "doc": ""
     },
@@ -40204,7 +40444,7 @@
       "kind": "rust-enum",
       "name": "ProxyTestOutcome",
       "path": "crates/domain/src/settings.rs",
-      "line": 475,
+      "line": 479,
       "signature": "pub enum ProxyTestOutcome",
       "doc": ""
     },
@@ -40212,7 +40452,7 @@
       "kind": "rust-struct",
       "name": "ClearCacheOutcome",
       "path": "crates/domain/src/settings.rs",
-      "line": 486,
+      "line": 490,
       "signature": "pub struct ClearCacheOutcome",
       "doc": ""
     },
@@ -40220,7 +40460,7 @@
       "kind": "rust-enum",
       "name": "SettingsCategory",
       "path": "crates/domain/src/settings.rs",
-      "line": 493,
+      "line": 497,
       "signature": "pub enum SettingsCategory",
       "doc": ""
     },
@@ -40228,7 +40468,7 @@
       "kind": "rust-struct",
       "name": "SettingsReadonlySummary",
       "path": "crates/domain/src/settings.rs",
-      "line": 505,
+      "line": 509,
       "signature": "pub struct SettingsReadonlySummary",
       "doc": ""
     },
@@ -40236,7 +40476,7 @@
       "kind": "rust-struct",
       "name": "SettingsEntry",
       "path": "crates/domain/src/settings.rs",
-      "line": 522,
+      "line": 526,
       "signature": "pub struct SettingsEntry",
       "doc": ""
     },
@@ -40244,9 +40484,17 @@
       "kind": "rust-struct",
       "name": "SettingsSnapshot",
       "path": "crates/domain/src/settings.rs",
-      "line": 528,
+      "line": 532,
       "signature": "pub struct SettingsSnapshot",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "subtitle_ai_target_name",
+      "path": "crates/domain/src/settings.rs",
+      "line": 539,
+      "signature": "pub fn subtitle_ai_target_name(target: &str) -> Option<&'static str>",
+      "doc": "Languages offered for AI subtitle translation and their prompt names."
     },
     {
       "kind": "rust-enum",

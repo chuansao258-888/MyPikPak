@@ -175,7 +175,7 @@ impl SoundSource for MissingSound {
     }
 }
 
-struct MissingSpeech;
+pub(super) struct MissingSpeech;
 
 impl SpeechEngine for MissingSpeech {
     // reuse-ignore: SpeechEngine port method
@@ -206,7 +206,7 @@ impl TranslateEngine for MissingTranslate {
     }
 }
 
-struct MissingUpload;
+pub(super) struct MissingUpload;
 
 impl SubtitleUpload for MissingUpload {
     // reuse-ignore: SubtitleUpload port method
@@ -241,7 +241,7 @@ impl SubtitleUpload for MissingUpload {
     }
 }
 
-struct QuietComputer;
+pub(super) struct QuietComputer;
 
 impl Computer for QuietComputer {
     // reuse-ignore: Computer port method
@@ -255,7 +255,7 @@ impl Computer for QuietComputer {
     }
 }
 
-struct WallClock;
+pub(super) struct WallClock;
 
 impl PlaybackClock for WallClock {
     // reuse-ignore: PlaybackClock port method
@@ -287,13 +287,14 @@ pub fn runtime(
     let grants = Arc::new(super::grants::Grants::default());
     #[cfg(not(windows))]
     let grants = Arc::new(Grants::default());
+    let runs: Arc<dyn RunStore> = Arc::new(MemoryRuns::new());
     let service = Arc::new(SubtitleAiService::new(SubtitleAiDeps {
         session,
         sound: Arc::new(MissingSound),
         speech: Arc::new(MissingSpeech),
         translator: Arc::new(MissingTranslate),
         parts: store.clone(),
-        runs: Arc::new(MemoryRuns::new()),
+        runs: runs.clone(),
         upload: Arc::new(MissingUpload),
         view: view.clone(),
         listener: Arc::new(WorkspaceRunListener::new(hub)),
@@ -306,6 +307,8 @@ pub fn runtime(
         store,
         grants,
         view,
+        runs,
+        low_battery: watch::channel(None).0,
         late_upload: None,
     }
 }
@@ -314,6 +317,26 @@ pub fn runtime(
 impl Grants {
     // reuse-ignore: matches Grants::revoke on Windows
     pub fn revoke(&self, _id: &str) {}
+
+    // reuse-ignore: non-Windows stand-in of Grants::pick_folder
+    pub async fn pick_folder(
+        &self,
+        _picker: &dyn crate::platform::pickers::DirectoryPicker,
+    ) -> Result<Option<String>, DomainError> {
+        Ok(None)
+    }
+
+    // reuse-ignore: non-Windows stand-in of Grants::pick_file
+    pub async fn pick_file<R: tauri::Runtime>(
+        &self,
+        _window: &tauri::WebviewWindow<R>,
+    ) -> Result<Option<String>, DomainError> {
+        Ok(None)
+    }
+
+    pub fn folder_label(&self, _grant: &str) -> Result<String, DomainError> {
+        Err(DomainError::InvalidInput)
+    }
 
     // reuse-ignore: PartGrants port method
     pub fn folder(&self, _grant: &str) -> Result<std::path::PathBuf, DomainError> {

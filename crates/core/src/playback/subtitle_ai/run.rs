@@ -82,6 +82,8 @@ pub struct RunSnapshot {
     /// Finished time of the film.
     pub progress: Progress,
     pub line_count: usize,
+    /// Name of the uploaded file. `None` until the upload has ended.
+    pub file_name: Option<String>,
 }
 
 /// One row of `subtitle_ai_runs`, written after every block.
@@ -104,6 +106,8 @@ pub struct StoredRun {
     pub lines: Vec<TranslatedLine>,
     pub state: RunState,
     pub uploaded: Option<EntryId>,
+    /// SAI-R6: the name the finished file was given on the drive.
+    pub uploaded_name: Option<String>,
     pub updated_at_ms: i64,
 }
 
@@ -127,6 +131,11 @@ impl StoredRun {
                 total: self.duration_ms,
             },
             line_count: self.lines.len(),
+            file_name: if self.state == RunState::Done {
+                self.uploaded_name.clone()
+            } else {
+                None
+            },
         }
     }
 }
@@ -253,6 +262,7 @@ mod tests {
             lines: vec![line.clone()],
             state: RunState::Stopped,
             uploaded: None,
+            uploaded_name: None,
             updated_at_ms: 0,
         };
         let heard = super::super::HeardLine {

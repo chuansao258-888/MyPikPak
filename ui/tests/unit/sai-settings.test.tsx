@@ -1,9 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsModal, useSettings, type SettingsApplyStatus, type SettingsPort } from "../../src/features/settings";
+import { commands } from "../../src/ipc/commands";
 import { createSettingsAdapter } from "../../src/ipc/settingsAdapter";
 import { createSyntheticSettingsPort } from "../../preview/scenarios/settings";
 import { expectStepsAside } from "./helpers/stepsAside";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function Harness({ port, onDeleted }: { port: SettingsPort; onDeleted?: (ok: boolean) => void }) {
   const settings = useSettings({ port, sessionId: "s1", open: true, onSubtitleAiDeleted: onDeleted });
@@ -48,8 +53,26 @@ describe("CLI-R2 the command-line switch", () => {
 
   it("sai_r13_and_cli_r2_today_bindings_offer_no_storage_port", () => {
     const { settingsPort } = createSettingsAdapter({ operations: [] } as never);
-    expect(settingsPort.getSubtitleAiStorage).toBeUndefined();
-    expect(settingsPort.deleteSubtitleAiParts).toBeUndefined();
+    expect(settingsPort.getSubtitleAiStorage).toBeDefined();
+    expect(settingsPort.deleteSubtitleAiParts).toBeDefined();
+  });
+
+  it("sai_r13_the_storage_row_reads_the_generated_command", async () => {
+    const parts = vi.spyOn(commands, "subtitleAiParts").mockResolvedValue({
+      installedBytes: 7.5 * 1024 ** 3,
+      folder: "D:\\MyPikPak\\models",
+      busy: false,
+    });
+    const remove = vi.spyOn(commands, "subtitleAiPartsDelete").mockResolvedValue(null);
+    const { settingsPort } = createSettingsAdapter({ operations: [] } as never);
+    await expect(settingsPort.getSubtitleAiStorage!({ expectedSessionId: "s1" })).resolves.toEqual({
+      installedBytes: 7.5 * 1024 ** 3,
+      folder: "D:\\MyPikPak\\models",
+      busy: false,
+    });
+    expect(parts).toHaveBeenCalledWith({ expectedSessionId: "s1" });
+    await settingsPort.deleteSubtitleAiParts!({ expectedSessionId: "s1" });
+    expect(remove).toHaveBeenCalledWith({ expectedSessionId: "s1" });
   });
 });
 

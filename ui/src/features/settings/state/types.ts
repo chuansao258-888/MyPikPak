@@ -164,7 +164,7 @@ export interface SettingsPort {
   testProxy?(input: { expectedSessionId: string; proxy: ProxyPreference }): Promise<ProxyTestResult>;
   clearCache?(input: { expectedSessionId: string }): Promise<ClearCacheResult>;
   checkUpdate?(input: { expectedSessionId: string }): Promise<UpdateCheckResult>;
-  /** SAI-R13: both are absent while the backend does not offer them. */
+  /** SAI-R13: size and folder of the installed AI subtitle models. */
   getSubtitleAiStorage?(input: { expectedSessionId: string }): Promise<SubtitleAiStorage>;
   deleteSubtitleAiParts?(input: { expectedSessionId: string }): Promise<void>;
   getDiagnosticsStatus?(): Promise<DiagnosticsStatus>;

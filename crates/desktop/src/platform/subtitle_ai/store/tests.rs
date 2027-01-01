@@ -1,15 +1,5 @@
 use super::*;
-
-struct Grants;
-
-impl PartGrants for Grants {
-    fn folder(&self, _: &str) -> Result<PathBuf, DomainError> {
-        Err(DomainError::InvalidInput)
-    }
-    fn file(&self, _: &str) -> Result<PathBuf, DomainError> {
-        Err(DomainError::InvalidInput)
-    }
-}
+use std::sync::atomic::AtomicBool;
 
 struct StalledHttp(tokio::sync::mpsc::UnboundedSender<()>);
 struct StalledBody {
@@ -55,7 +45,7 @@ fn stalled_store(folder: &Path) -> (Store, tokio::sync::mpsc::UnboundedReceiver<
     (
         Store::new(
             folder.to_path_buf(),
-            Arc::new(Grants),
+            Arc::new(ClosedGrants),
             Arc::new(StalledHttp(tx)),
         ),
         rx,
@@ -195,6 +185,36 @@ fn owned(name: &str) -> OwnedFile {
         size: 1,
         sha256: String::new(),
     }
+}
+
+#[test]
+fn sai_r13_the_size_counts_only_own_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("MyPikPak-AI");
+    std::fs::create_dir_all(&root).unwrap();
+    let manifest = Manifest {
+        written: vec![OwnedFile {
+            name: "own.bin".into(),
+            size: 40,
+            sha256: String::new(),
+        }],
+        found: vec![dir.path().join("found.bin")],
+        picked: vec![dir.path().join("picked.bin")],
+        ..Manifest::default()
+    };
+    std::fs::write(
+        root.join("parts.json"),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("found.bin"), vec![0; 90]).unwrap();
+    let (tx, _) = tokio::sync::mpsc::unbounded_channel();
+    let store = Store::new(
+        dir.path().to_path_buf(),
+        Arc::new(super::FileGrant(dir.path().join("found.bin"))),
+        Arc::new(StalledHttp(tx)),
+    );
+    assert_eq!(store.installed_bytes(), 40);
 }
 
 #[tokio::test]
