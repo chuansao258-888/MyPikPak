@@ -242,7 +242,13 @@ async fn cross_account_isolation_and_server_routing_without_silent_fallback() {
         .query(&session_a, "账号A", None, None)
         .await
         .unwrap();
-    fixture.drain().await;
+    // The history is written on another thread: wait for it, at most 5 s.
+    for _ in 0..1000 {
+        if !fixture.service.history_list(&session_a).unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
     assert!(!fixture.service.history_list(&session_a).unwrap().is_empty());
 
     fixture.logout(&session_a).await;

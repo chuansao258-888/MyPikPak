@@ -8,12 +8,16 @@ use std::{
     fs::File,
     io::{Read, Write},
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    ptr::null,
+    ptr::null_mut,
     sync::atomic::{AtomicUsize, Ordering},
     thread::{self, JoinHandle},
 };
 use windows_sys::Win32::{
-    Foundation::INVALID_HANDLE_VALUE,
+    Foundation::{INVALID_HANDLE_VALUE, LocalFree},
+    Security::{
+        Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
+        SECURITY_ATTRIBUTES,
+    },
     Storage::FileSystem::PIPE_ACCESS_DUPLEX,
     System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_TYPE_BYTE},
 };
@@ -65,8 +69,28 @@ impl Host for FakeHost {
 }
 pub(crate) fn make_pipe(name: &str) -> OwnedHandle {
     let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+    // The user owns it, as in the app; an elevated process would make the group of administrators the owner.
+    let user = crate::connect::user_sid().unwrap_or_default();
+    let sddl: Vec<u16> = format!("O:{user}D:P(A;;GA;;;{user})")
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    let mut access = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: null_mut(),
+        bInheritHandle: 0,
+    };
     let handle = unsafe {
-        CreateNamedPipeW(
+        assert_ne!(
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut access.lpSecurityDescriptor,
+                null_mut(),
+            ),
+            0
+        );
+        let handle = CreateNamedPipeW(
             name.as_ptr(),
             PIPE_ACCESS_DUPLEX,
             PIPE_TYPE_BYTE,
@@ -74,8 +98,10 @@ pub(crate) fn make_pipe(name: &str) -> OwnedHandle {
             65536,
             65536,
             0,
-            null(),
-        )
+            &access,
+        );
+        LocalFree(access.lpSecurityDescriptor.cast());
+        handle
     };
     assert_ne!(handle, INVALID_HANDLE_VALUE);
     unsafe { OwnedHandle::from_raw_handle(handle) }

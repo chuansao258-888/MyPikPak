@@ -202,7 +202,7 @@ fn clear_files(directory: &std::path::Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mypikpak_provider_pikpak::{ContentFuture, ContentTransport};
+    use crate::wiring::stream_proxy::standins::NoContent;
 
     struct Remote(std::sync::atomic::AtomicUsize);
     impl PlaybackRemote for Remote {
@@ -261,13 +261,6 @@ mod tests {
             _: &'a str,
         ) -> PinFuture<'a, Result<mypikpak_domain::playback::StreamGrant, DomainError>> {
             Box::pin(async { Err(DomainError::UnsupportedCapability) })
-        }
-    }
-
-    struct NoContent;
-    impl ContentTransport for NoContent {
-        fn get_range<'a>(&'a self, _: &'a SecretText, _: u64, _: u64) -> ContentFuture<'a> {
-            Box::pin(std::future::pending())
         }
     }
 

@@ -10,6 +10,7 @@ export const RUST_PARTS = Object.freeze({
     'mypikpak-scrape',
     'mypikpak-domain',
     'mypikpak-probe',
+    'mypikpak-cli',
   ]),
   desktop: Object.freeze(['mypikpak-desktop']),
 });

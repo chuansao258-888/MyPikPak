@@ -208,6 +208,12 @@ mod tests {
         let access = Access::new(&sid).unwrap();
         let pipe = access.instance(&random_name(), true).unwrap();
         let sddl = descriptor(&pipe);
+        // Windows writes the built-in administrator (RID 500) as its alias "LA".
+        let sid = if sid.ends_with("-500") {
+            "LA".to_owned()
+        } else {
+            sid
+        };
         assert!(sddl.starts_with(&format!("O:{sid}")), "{sddl}");
         assert_eq!(sddl.matches(&sid).count(), 2, "{sddl}");
         assert_eq!(sddl.matches("(A;").count(), 1, "{sddl}");

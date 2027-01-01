@@ -31,6 +31,7 @@ import type {
   RequestScope,
 } from "../state/types";
 import { useFacetScope } from "./useFacetScope";
+import { watchScrollRestore, type ScrollRestoreClock } from "./watchScrollRestore";
 import { peekFacetSnapshot, readFacetSnapshot, saveFacetSnapshot, updateFacetSnapshot } from "../state/facetSnapshots";
 
 const EMPTY_RESTORE_IDS: ReadonlySet<string> = new Set();
@@ -111,7 +112,7 @@ export function useDirectoryListing({
   // the content fade-in (the local answer behaves like the official client's).
   const [suppressArrivalFade, setSuppressArrivalFade] = useState(false);
   const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
-  const pendingScrollRestoreRef = useRef<{ top: number; token: number; frames: number } | null>(null);
+  const pendingScrollRestoreRef = useRef<(ScrollRestoreClock & { top: number; token: number }) | null>(null);
   const scrollRestoreTokenRef = useRef(0);
   const pendingChangeScopeRef = useRef<string | null>(null);
   // BRW-B18-R1: a restore signal that landed while a request was in flight; its deferred
@@ -151,7 +152,10 @@ export function useDirectoryListing({
 
   const restoreFacetScroll = useCallback((top: number) => {
     scrollRestoreTokenRef.current += 1;
-    pendingScrollRestoreRef.current = { top, token: scrollRestoreTokenRef.current, frames: 0 };
+    const startedAt = performance.now();
+    pendingScrollRestoreRef.current = {
+      top, token: scrollRestoreTokenRef.current, startedAt, lastProgressAt: startedAt, progressKey: "",
+    };
   }, []);
 
   const cancelPendingScrollRestore = useCallback(() => {
@@ -332,40 +336,52 @@ export function useDirectoryListing({
       pendingScrollRestoreRef.current = null;
       return;
     }
-    let rafId: number | null = null;
-    let cancelled = false;
-    const onUserScroll = () => {
-      cancelPendingScrollRestore();
-    };
-    const passive: AddEventListenerOptions = { passive: true };
-    scroll.addEventListener("wheel", onUserScroll, passive);
-    scroll.addEventListener("touchstart", onUserScroll, passive);
-    scroll.addEventListener("pointerdown", onUserScroll, passive);
-    scroll.addEventListener("keydown", onUserScroll, passive);
-    // The virtualised list collapses for a frame while the snapshot rows re-measure,
-    // which clamps the restored position back to 0; re-assert until it settles.
-    const apply = () => {
-      rafId = null;
-      if (cancelled || !scroll.isConnected || pendingScrollRestoreRef.current?.token !== request.token) return;
-      if (scroll.scrollTop !== request.top) scroll.scrollTop = request.top;
-      request.frames += 1;
-      const painted = scroll.querySelectorAll("[role=option]").length;
-      if (request.frames > 30 || (request.frames > 5 && painted > 0 && scroll.scrollTop === request.top)) {
+    const scope = stateRef.current;
+    if (scope.parentId !== null || scope.sessionId !== sessionId || scope.facet !== facet) {
+      pendingScrollRestoreRef.current = null;
+      return;
+    }
+    return watchScrollRestore({
+      scroll,
+      top: request.top,
+      clock: request,
+      isCurrent: () => {
+        const current = stateRef.current;
+        return pendingScrollRestoreRef.current?.token === request.token
+          && current.parentId === null && current.sessionId === sessionId && current.facet === facet;
+      },
+      isReady: () => {
+        const current = stateRef.current;
+        // BRW-B15/B16: rows of the restored list, no listing request, and either the
+        // scroller can hold the kept top or paging cannot grow the list again.
+        if (current.inFlight !== null || current.localRefreshItems !== undefined) return false;
+        const ids = new Set(current.items.map((item) => item.id));
+        const rows = pageRef.current?.querySelectorAll<HTMLElement>('[role="option"]');
+        if (!rows?.length || !Array.from(rows).every((row) => {
+          const id = row.dataset.entryId;
+          return !id || ids.has(id);
+        })) return false;
+        const measured = scroll.scrollHeight > 0 && scroll.clientHeight > 0;
+        const maxTop = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+        const canHold = measured && maxTop + 1 >= request.top;
+        const growing = current.paginationStatus === "has_more"
+          || current.paginationStatus === "loading_more"
+          || current.paginationStatus === "idle";
+        return canHold || !growing;
+      },
+      readProgress: () => {
+        const current = stateRef.current;
+        return {
+          key: `${current.items.length}|${current.paginationStatus}|${current.inFlight?.epoch ?? ""}|${current.inFlight?.kind ?? ""}|${current.localRefreshItems?.length ?? ""}`,
+          busy: current.inFlight !== null || current.localRefreshItems !== undefined,
+        };
+      },
+      finish: () => {
         if (pendingScrollRestoreRef.current?.token === request.token) pendingScrollRestoreRef.current = null;
-        return;
-      }
-      rafId = requestAnimationFrame(apply);
-    };
-    apply();
-    return () => {
-      cancelled = true;
-      scroll.removeEventListener("wheel", onUserScroll);
-      scroll.removeEventListener("touchstart", onUserScroll);
-      scroll.removeEventListener("pointerdown", onUserScroll);
-      scroll.removeEventListener("keydown", onUserScroll);
-      if (rafId !== null) cancelAnimationFrame(rafId);
-    };
-  }, [cancelPendingScrollRestore, pageRef, state.facet, state.sessionId, state.loadStatus, state.inFlight]);
+      },
+      cancel: cancelPendingScrollRestore,
+    });
+  }, [cancelPendingScrollRestore, facet, pageRef, sessionId, state.facet, state.sessionId, state.parentId, state.loadStatus, state.inFlight, state.paginationStatus, state.localRefreshItems]);
 
   // BRW-B21a: the drive root keeps a snapshot too; BRW-B16 keeps drilled folders out of it.
   useEffect(() => {
