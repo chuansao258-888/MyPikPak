@@ -302,6 +302,17 @@ impl PurgeSignal {
         *pending = true;
         self.cv.notify_one();
     }
+
+    /// Ends the purge thread. The lock is held, because a thread between its
+    /// look at `shutdown` and its wait would miss the call and wait for ever.
+    fn end(&self) {
+        let _pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        self.shutdown.store(true, Ordering::Release);
+        self.cv.notify_all();
+    }
 }
 
 /// Single-writer SQLite store with a read-only WAL connection pool for UI reads
@@ -327,8 +338,7 @@ pub struct SqliteTransferStore {
 
 impl Drop for SqliteTransferStore {
     fn drop(&mut self) {
-        self.purge_signal.shutdown.store(true, Ordering::Release);
-        self.purge_signal.cv.notify_all();
+        self.purge_signal.end();
         if let Some(handle) = self
             .purge_thread
             .lock()
@@ -494,8 +504,7 @@ impl SqliteTransferStore {
         {
             Ok(handle) => handle,
             Err(_) => {
-                purge_signal.shutdown.store(true, Ordering::Release);
-                purge_signal.cv.notify_all();
+                purge_signal.end();
                 queue.close();
                 let _ = writer_handle.join();
                 return Err(StorageError::Failed);
@@ -851,6 +860,24 @@ mod backend_hardening_tests {
     fn pragma_i64(conn: &Connection, name: &str) -> i64 {
         conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
             .unwrap()
+    }
+
+    #[test]
+    fn the_end_waits_for_a_purge_thread_that_is_about_to_sleep() {
+        let signal = Arc::new(PurgeSignal::new());
+        // The lock a purge thread holds between its look at `shutdown` and its wait.
+        let about_to_sleep = signal.pending.lock().unwrap();
+        let (done_tx, done_rx) = mpsc::channel();
+        let ending = Arc::clone(&signal);
+        let closer = thread::spawn(move || {
+            ending.end();
+            done_tx.send(()).unwrap();
+        });
+        assert!(done_rx.recv_timeout(Duration::from_millis(200)).is_err());
+        drop(about_to_sleep);
+        done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        closer.join().unwrap();
+        assert!(signal.shutdown.load(Ordering::Acquire));
     }
 
     #[test]
