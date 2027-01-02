@@ -1523,7 +1523,7 @@ test('run_all_merge_runs_migrations_append_only', () => {
     });
     assert.equal(res.status, 0, res.stdout + res.stderr);
     const log = readFileSync(logPath, 'utf8');
-    assert.match(log, /cargo test -p mypikpak-desktop --test backend_foundation/);
+    assert.match(log, /cargo test -p mypikpak-gates --test backend_foundation/);
     assert.match(log, /cargo test -p mypikpak-storage-sqlite --test migrations_append_only/);
 
     rmSync(path.join(dir, migrationsRel));
@@ -2030,7 +2030,7 @@ test('run_all_merge_runs_bindings_are_current', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     const log = readFileSync(logPath, 'utf8');
     assert.match(log, /cargo test -p mypikpak-desktop --test ipc_permissions bindings_are_current/);
-    assert.match(log, /cargo test -p mypikpak-desktop --test backend_foundation/);
+    assert.match(log, /cargo test -p mypikpak-gates --test backend_foundation/);
     assert.match(log, /cargo test -p mypikpak-storage-sqlite --test migrations_append_only/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

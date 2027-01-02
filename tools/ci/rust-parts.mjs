@@ -12,7 +12,7 @@ export const RUST_PARTS = Object.freeze({
     'mypikpak-probe',
     'mypikpak-cli',
   ]),
-  desktop: Object.freeze(['mypikpak-desktop']),
+  desktop: Object.freeze(['mypikpak-desktop', 'mypikpak-gates']),
 });
 
 export const RUST_PART_NAMES = Object.freeze(Object.keys(RUST_PARTS));

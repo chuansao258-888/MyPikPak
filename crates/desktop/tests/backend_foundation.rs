@@ -53,6 +53,7 @@ const CRATES: &[&str] = &[
     "storage-sqlite",
     "desktop",
     "cli",
+    "gates",
 ];
 
 const R1: &str = "BE-R1";

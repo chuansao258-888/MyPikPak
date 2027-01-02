@@ -426,7 +426,7 @@ async function main() {
     const cargoGates = [
       {
         name: 'backend_foundation',
-        packageName: 'mypikpak-desktop',
+        packageName: 'mypikpak-gates',
         test: 'backend_foundation',
         testRel: 'crates/desktop/tests/backend_foundation.rs',
       },

@@ -31,6 +31,12 @@ function workspaceMemberPackages() {
   });
 }
 
+function gatesWorkspaceDependencies(cargoToml) {
+  return [...cargoToml.matchAll(/^\s*(mypikpak-[a-z0-9-]+)(?:\.workspace)?\s*=/gm)]
+    .map((match) => match[1])
+    .filter((name) => name !== 'mypikpak-gates');
+}
+
 test('CSP-02 every workspace member stands in exactly one Rust part', () => {
   const members = workspaceMemberPackages();
   const counts = new Map();
@@ -57,9 +63,27 @@ test('CSP-03 mypikpak-desktop is in a Rust part', () => {
   assert.equal(owner[0], 'desktop');
 });
 
+test('CSP-03 mypikpak-gates is in the desktop Rust part and depends on no workspace crate', () => {
+  const owner = Object.entries(RUST_PARTS).find(([, pkgs]) => pkgs.includes('mypikpak-gates'));
+  assert.ok(owner, 'mypikpak-gates must be assigned to a Rust part');
+  assert.equal(owner[0], 'desktop');
+  const cargoToml = readFileSync(path.join(ROOT, 'crates/gates/Cargo.toml'), 'utf8');
+  assert.deepEqual(
+    gatesWorkspaceDependencies(cargoToml),
+    [],
+    'mypikpak-gates must depend on no crate of the workspace'
+  );
+  const planted = `${cargoToml}\n[dependencies]\nmypikpak-core = { path = "../core" }\n`;
+  assert.deepEqual(
+    gatesWorkspaceDependencies(planted),
+    ['mypikpak-core'],
+    'a planted workspace dependency of mypikpak-gates is refused'
+  );
+});
+
 test('CSP-02 argsForPart and CLI reject unknown or empty parts', () => {
   assert.deepEqual(argsForPart('core'), ['-p', 'mypikpak-core']);
-  assert.deepEqual(argsForPart('desktop'), ['-p', 'mypikpak-desktop']);
+  assert.deepEqual(argsForPart('desktop'), ['-p', 'mypikpak-desktop', '-p', 'mypikpak-gates']);
   assert.throws(() => argsForPart('unknown'), /unknown Rust part/);
   assert.throws(() => argsForPart(''), /unknown Rust part/);
 

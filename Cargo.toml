@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/scrape", "crates/domain", "crates/core", "crates/provider-fake", "crates/provider-pikpak", "crates/storage-sqlite", "crates/desktop", "crates/cli", "tools/api-probe"]
+members = ["crates/scrape", "crates/domain", "crates/core", "crates/provider-fake", "crates/provider-pikpak", "crates/storage-sqlite", "crates/desktop", "crates/gates", "crates/cli", "tools/api-probe"]
 resolver = "3"
 
 [workspace.package]

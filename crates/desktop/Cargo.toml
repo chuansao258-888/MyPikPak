@@ -17,6 +17,10 @@ dev-fake = []
 # tests/release_has_no_fake.rs and tools/check-release-fake.ps1.
 unused_dependencies = "allow"
 
+[lints.rust]
+# Declared so architecture_boundaries can leave the desktop export checks out of mypikpak-gates.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(mypikpak_gates)'] }
+
 [dependencies]
 getrandom.workspace = true
 mypikpak-core.workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "mypikpak-gates"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints.rust]
+# The build script sets this cfg; desktop declares the same name and leaves it unset.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(mypikpak_gates)'] }
+
+[dev-dependencies]
+serde_json.workspace = true
+syn = { version = "=2.0.119", features = ["full", "visit"] }
+tempfile = "=3.27.0"
+
+[[test]]
+name = "backend_foundation"
+path = "../desktop/tests/backend_foundation.rs"
+
+[[test]]
+name = "architecture_boundaries"
+path = "../desktop/tests/architecture_boundaries.rs"

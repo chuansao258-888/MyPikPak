@@ -6,12 +6,7 @@
     clippy::panic
 )]
 use serde_json::Value;
-use std::{
-    collections::BTreeSet,
-    fs,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{collections::BTreeSet, fs, path::Path, process::Command};
 use syn::visit::Visit;
 
 #[path = "support/mod.rs"]
@@ -19,7 +14,8 @@ mod support;
 
 use support::{is_cfg_test, root, rust_files};
 
-fn binding() -> PathBuf {
+#[cfg(not(mypikpak_gates))]
+fn binding() -> std::path::PathBuf {
     root().join("ui/src/ipc/generated/bindings.ts")
 }
 
@@ -241,12 +237,14 @@ fn javdb_site_addresses_are_built_only_in_the_javdb_module() {
     );
 }
 
+#[cfg(not(mypikpak_gates))]
 #[test]
 #[ignore = "tool: writes the repository bindings"]
 fn regenerate_specta_bindings() {
     mypikpak_desktop::ipc::export::export(&binding()).unwrap();
 }
 
+#[cfg(not(mypikpak_gates))]
 #[test]
 fn tauri_specta_types_are_up_to_date() {
     let directory = std::env::temp_dir().join(format!("mypikpak-specta-{}", std::process::id()));
@@ -297,7 +295,8 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-desktop",
             "mypikpak-cli",
             "mypikpak-scrape",
-            "mypikpak-probe"
+            "mypikpak-probe",
+            "mypikpak-gates"
         ])
     );
     for package in packages {
@@ -408,6 +407,8 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "serde_json",
                 "tokio",
             ],
+            // Source gates read files; syn, serde_json and tempfile are dev-dependencies only.
+            "mypikpak-gates" => &[],
             _ => unreachable!(),
         };
         for dep in package["dependencies"].as_array().unwrap() {
@@ -425,6 +426,68 @@ fn cargo_workspace_members_and_dependency_edges() {
             );
         }
     }
+}
+
+fn gates_workspace_dependencies<'a>(
+    dependencies: &'a Value,
+    workspace: &BTreeSet<&str>,
+) -> Vec<&'a str> {
+    dependencies
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|dep| {
+            let name = dep["name"].as_str().unwrap();
+            workspace.contains(name).then_some(name)
+        })
+        .collect()
+}
+
+#[test]
+fn the_gates_crate_depends_on_no_crate_of_the_workspace() {
+    let output = Command::new(env!("CARGO"))
+        .args(["metadata", "--format-version", "1", "--no-deps", "--locked"])
+        .current_dir(root())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let metadata: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let packages = metadata["packages"].as_array().unwrap();
+    let workspace: BTreeSet<_> = packages
+        .iter()
+        .map(|package| package["name"].as_str().unwrap())
+        .collect();
+    let gates = packages
+        .iter()
+        .find(|package| package["name"].as_str() == Some("mypikpak-gates"))
+        .expect("mypikpak-gates");
+    let found = gates_workspace_dependencies(&gates["dependencies"], &workspace);
+    assert!(
+        found.is_empty(),
+        "mypikpak-gates must depend on no crate of the workspace: {found:?}"
+    );
+    let planted: Value =
+        serde_json::from_str(r#"[{"name":"mypikpak-core","path":"../core","kind":null}]"#).unwrap();
+    assert_eq!(
+        gates_workspace_dependencies(&planted, &workspace),
+        ["mypikpak-core"],
+        "a planted workspace dependency of mypikpak-gates is refused"
+    );
+    let core_areas = BTreeSet::new();
+    assert!(
+        !violations(
+            "gates",
+            Path::new("lib.rs"),
+            "use mypikpak_desktop::ipc::export;",
+            &core_areas,
+        )
+        .is_empty(),
+        "a planted import of a workspace crate is refused"
+    );
 }
 
 #[derive(Default)]
@@ -539,6 +602,19 @@ fn violations(
                 .any(has),
                 "provider-pikpak" => ["tauri", "rusqlite", "windows_sys"].into_iter().any(has),
                 "cli" => has("net"),
+                "gates" => [
+                    "mypikpak_domain",
+                    "mypikpak_core",
+                    "mypikpak_provider_fake",
+                    "mypikpak_provider_pikpak",
+                    "mypikpak_storage_sqlite",
+                    "mypikpak_desktop",
+                    "mypikpak_cli",
+                    "mypikpak_scrape",
+                    "mypikpak_probe",
+                ]
+                .into_iter()
+                .any(has),
                 "core" => {
                     io() || (own == "ledger"
                         && path.first().is_some_and(|part| part == "crate")
@@ -593,6 +669,7 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
         "storage-sqlite",
         "desktop",
         "cli",
+        "gates",
     ] {
         let dir = root().join("crates").join(layer).join("src");
         for file in rust_files(&dir) {
@@ -743,6 +820,7 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "fn f() { std::env::var(\"MYPIKPAK_FAKE_SCENARIO\"); }",
         ),
         ("cli", "connect/pipe.rs", "use std::net::TcpStream;"),
+        ("gates", "lib.rs", "use mypikpak_core::tasks::TaskRegistry;"),
         ("provider-pikpak", "lib.rs", "use tauri::Manager;"),
         ("provider-pikpak", "lib.rs", "use rusqlite::Connection;"),
         (

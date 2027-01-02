@@ -2528,6 +2528,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mypikpak-gates"
+version = "0.13.0-beta.3"
+dependencies = [
+ "serde_json",
+ "syn 2.0.119",
+ "tempfile",
+]
+
+[[package]]
 name = "mypikpak-probe"
 version = "0.13.0-beta.3"
 dependencies = [
