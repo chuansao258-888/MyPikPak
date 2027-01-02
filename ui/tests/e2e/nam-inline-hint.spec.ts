@@ -34,6 +34,8 @@ for (const width of [1440, 980]) {
     const renameDialog = page.getByRole("dialog", { name: "重命名" });
     const renameInput = renameDialog.getByRole("textbox");
     const renameButton = renameDialog.getByRole("button", { name: "重命名" });
+    // The dialog puts the present name in just after it opens; typing before that adds to it.
+    await expect(renameInput).toHaveValue("旅行照片");
     await renameInput.fill("2026 夏季归档");
     await expect(renameDialog.getByText("此文件夹中已有同名文件夹。")).toBeVisible();
     await expect(renameDialog.getByRole("button", { name: "改用建议名称：2026 夏季归档(1)" })).toBeVisible();
